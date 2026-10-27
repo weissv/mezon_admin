@@ -3,6 +3,7 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../prisma";
+import { ScheduleImportExportService } from "../services/ScheduleImportExportService";
 
 const router = Router();
 
@@ -259,23 +260,26 @@ router.delete("/classes/:id", async (req: Request, res: Response) => {
     }
     const userRole = req.user?.role;
 
-    if (!["ADMIN", "DIRECTOR", "DEPUTY"].includes(userRole || "")) {
+    if (!["ADMIN", "DIRECTOR", "DEPUTY", "DEVELOPER"].includes(userRole || "")) {
       return res.status(403).json({ error: "Not authorized" });
     }
 
-    // Проверяем, есть ли дети в классе
-    const childrenCount = await prisma.child.count({ where: { groupId: classId } });
-    if (childrenCount > 0) {
-      return res.status(400).json({ 
-        error: `В этом классе ${childrenCount} детей. Сначала переведите их в другой класс.` 
-      });
-    }
+    const force = req.query.force === "true";
+    const result = await ScheduleImportExportService.deleteGroup(classId, { force });
 
-    await prisma.group.delete({ where: { id: classId } });
-    res.json({ success: true });
-  } catch (error) {
+    res.json({
+      success: true,
+      message: `Класс «${result.groupName}» успешно удалён${
+        result.movedChildrenCount > 0
+          ? ` (переведено ${result.movedChildrenCount} учеников в ${result.targetGroupName})`
+          : ""
+      }`,
+    });
+  } catch (error: any) {
     console.error("Error deleting class:", error);
-    res.status(500).json({ error: "Failed to delete class" });
+    res.status(error?.statusCode || 500).json({
+      error: error?.message || "Failed to delete class",
+    });
   }
 });
 

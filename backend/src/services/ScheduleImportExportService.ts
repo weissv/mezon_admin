@@ -2,6 +2,7 @@
 import * as XLSX from "xlsx";
 import { parse } from "csv-parse/sync";
 import { prisma } from "../prisma";
+import { ValidationError, NotFoundError } from "../utils/errors";
 
 export const DAYS_MAP: Record<string, number> = {
   понедельник: 1,
@@ -664,6 +665,162 @@ export class ScheduleImportExportService {
         });
       }
     });
+  }
+
+  /**
+   * Безопасное удаление класса / группы со всеми связанными записями:
+   * слоты расписания, LMS-данные, экзамены, события и безопасный перевод
+   * неактивных (или всех при options.force) учеников в параллельный класс.
+   */
+  static async deleteGroup(
+    groupId: number,
+    options: { force?: boolean } = {}
+  ): Promise<{
+    success: boolean;
+    groupName: string;
+    movedChildrenCount: number;
+    targetGroupName?: string;
+  }> {
+    const group = await prisma.group.findUnique({
+      where: { id: groupId },
+      include: {
+        children: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!group) {
+      throw new NotFoundError("Класс");
+    }
+
+    const activeChildren = group.children.filter((c) => c.status === "ACTIVE");
+
+    // Если есть активные ученики и флаг force не передан - не удаляем, даём понятное сообщение
+    if (activeChildren.length > 0 && !options.force) {
+      const studentNames = activeChildren
+        .slice(0, 3)
+        .map((c) => `${c.lastName} ${c.firstName}`)
+        .join(", ");
+      const moreCount = activeChildren.length > 3 ? ` и ещё ${activeChildren.length - 3}` : "";
+      throw new ValidationError(
+        `В классе «${group.name}» числится ${activeChildren.length} активных учеников (${studentNames}${moreCount}). Сначала переведите их в другой класс.`
+      );
+    }
+
+    let movedChildrenCount = 0;
+    let targetGroupName: string | undefined;
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Дети в классе (неактивные/архивные со статусом LEFT, либо при force=true)
+      const allChildren = await tx.child.findMany({
+        where: { groupId },
+        select: { id: true },
+      });
+
+      if (allChildren.length > 0) {
+        // Ищем целевой класс для безопасного перевода (предпочтительно параллельный, напр. 2-А для 2-Б)
+        let targetGroup = await tx.group.findFirst({
+          where: {
+            id: { not: groupId },
+            grade: group.grade ?? undefined,
+          },
+          orderBy: { name: "asc" },
+        });
+
+        if (!targetGroup) {
+          targetGroup = await tx.group.findFirst({
+            where: { id: { not: groupId } },
+            orderBy: { id: "asc" },
+          });
+        }
+
+        if (!targetGroup) {
+          throw new ValidationError(
+            "Невозможно удалить единственный оставшийся класс в системе, пока в нём есть ученики."
+          );
+        }
+
+        targetGroupName = targetGroup.name;
+        movedChildrenCount = allChildren.length;
+
+        // Переводим детей в целевой класс
+        await tx.child.updateMany({
+          where: { groupId },
+          data: { groupId: targetGroup.id },
+        });
+
+        // Обновляем связи в LmsSchoolStudent
+        for (const child of allChildren) {
+          const exists = await tx.lmsSchoolStudent.findUnique({
+            where: {
+              studentId_classId: {
+                studentId: child.id,
+                classId: targetGroup.id,
+              },
+            },
+          });
+          if (exists) {
+            await tx.lmsSchoolStudent.deleteMany({
+              where: { studentId: child.id, classId: groupId },
+            });
+          } else {
+            await tx.lmsSchoolStudent.updateMany({
+              where: { studentId: child.id, classId: groupId },
+              data: { classId: targetGroup.id },
+            });
+          }
+        }
+      }
+
+      // 2. Удаляем слоты расписания (ScheduleSlot)
+      await tx.scheduleSlot.deleteMany({
+        where: { groupId },
+      });
+
+      // 3. Удаляем связанные LMS данные
+      await tx.lmsHomeworkSubmission.deleteMany({
+        where: { homework: { classId: groupId } },
+      });
+      await tx.lmsHomework.deleteMany({ where: { classId: groupId } });
+      await tx.lmsGrade.deleteMany({ where: { classId: groupId } });
+      await tx.lmsStudentAttendance.deleteMany({ where: { classId: groupId } });
+      await tx.lmsClassAnnouncement.deleteMany({ where: { classId: groupId } });
+      await tx.lmsScheduleItem.deleteMany({ where: { classId: groupId } });
+      await tx.lmsSchoolStudent.deleteMany({ where: { classId: groupId } });
+
+      // 4. Удаляем ExamTargetGroup
+      await tx.examTargetGroup.deleteMany({
+        where: { groupId },
+      });
+
+      // 5. Отвязываем события и уведомления
+      await tx.event.updateMany({
+        where: { groupId },
+        data: { groupId: null },
+      });
+      await tx.notification.updateMany({
+        where: { targetGroupId: groupId },
+        data: { targetGroupId: null },
+      });
+
+      // 6. Удаляем сам класс
+      await tx.group.delete({
+        where: { id: groupId },
+      });
+    });
+
+    return {
+      success: true,
+      groupName: group.name,
+      movedChildrenCount,
+      targetGroupName,
+    };
   }
 
   /**

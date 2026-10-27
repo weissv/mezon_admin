@@ -1,6 +1,7 @@
 // src/index.ts
 import app from "./app";
 import { config } from "./config";
+import { prisma } from "./prisma";
 import { AiService } from "./services/AiService";
 import { initTelegramBot } from "./services/TelegramService";
 import { ScheduleImportExportService } from "./services/ScheduleImportExportService";
@@ -53,6 +54,33 @@ app.listen(config.port, () => {
         `✅ Schedule subjects consolidated: merged ${res.mergedCount}, cleaned ${res.cleanedCount}, colored ${res.coloredCount}, Bahodur Eshonov employeeId=${res.bahodurEshonovId}`
       );
       console.log("📋 Consolidation details:", JSON.stringify(res.details));
+
+      // Проверяем и выводим статус классов для аудита
+      const allGroups = await prisma.group.findMany({
+        include: {
+          _count: {
+            select: {
+              children: { where: { status: "ACTIVE" } },
+            },
+          },
+          children: {
+            select: { id: true, firstName: true, lastName: true, status: true },
+          },
+        },
+        orderBy: { name: "asc" },
+      });
+      console.log(
+        "🏫 Current school classes in DB (count=" + allGroups.length + "):",
+        JSON.stringify(
+          allGroups.map((g) => ({
+            id: g.id,
+            name: g.name,
+            activeCount: g._count.children,
+            totalCount: g.children.length,
+            children: g.children.map((c) => `${c.lastName} ${c.firstName} (${c.status})`),
+          }))
+        )
+      );
     } catch (err) {
       console.error("❌ Schedule subjects consolidation error:", err);
     }

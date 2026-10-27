@@ -101,25 +101,27 @@ router.put("/:id", checkRole(["ADMIN", "DEPUTY"]), async (req, res) => {
 });
 
 // DELETE /api/groups/:id - удалить класс
-router.delete("/:id", checkRole(["ADMIN", "DEPUTY"]), async (req, res) => {
-  const { id } = req.params;
-  
-  // Проверяем, есть ли дети в этом классе
-  const childrenCount = await prisma.child.count({
-    where: { groupId: Number(id) }
-  });
-  
-  if (childrenCount > 0) {
-    return res.status(400).json({ 
-      error: `В этом классе ${childrenCount} детей. Сначала переведите их в другой класс.` 
+router.delete("/:id", checkRole(["ADMIN", "DEPUTY", "DIRECTOR"]), async (req, res, next) => {
+  try {
+    const groupId = Number(req.params.id);
+    if (!groupId || isNaN(groupId)) {
+      return res.status(400).json({ error: "Некорректный ID класса" });
+    }
+
+    const force = req.query.force === "true";
+    const result = await ScheduleImportExportService.deleteGroup(groupId, { force });
+
+    return res.json({
+      success: true,
+      message: `Класс «${result.groupName}» успешно удалён${
+        result.movedChildrenCount > 0
+          ? ` (переведено ${result.movedChildrenCount} учеников в ${result.targetGroupName})`
+          : ""
+      }`,
     });
+  } catch (err) {
+    next(err);
   }
-  
-  await prisma.group.delete({
-    where: { id: Number(id) }
-  });
-  
-  return res.status(204).send();
 });
 
 export default router;

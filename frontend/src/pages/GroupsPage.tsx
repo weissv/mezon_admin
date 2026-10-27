@@ -57,6 +57,7 @@ export default function GroupsPage() {
   const [isViewMode, setIsViewMode] = useState(false);
   const [editingGroup, setEditingGroup] = useState<Group | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<Group | null>(null);
+  const [deleteForce, setDeleteForce] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -225,12 +226,23 @@ export default function GroupsPage() {
     if (!deleteConfirm) return;
     setIsDeleting(true);
     try {
-      await api.delete(`/api/groups/${deleteConfirm.id}`);
-      toast.success('Класс удалён');
+      const url = deleteForce
+        ? `/api/groups/${deleteConfirm.id}?force=true`
+        : `/api/groups/${deleteConfirm.id}`;
+      const res = await api.delete(url);
+      const successMessage = res.data?.message || 'Класс успешно удалён';
+      toast.success(successMessage);
       setDeleteConfirm(null);
+      setDeleteForce(false);
       await loadData();
     } catch (error: any) {
-      toast.error('Ошибка удаления', { description: error?.message });
+      const serverError =
+        error?.response?.data?.error?.message ||
+        (typeof error?.response?.data?.error === 'string' ? error?.response?.data?.error : null) ||
+        error?.response?.data?.message ||
+        error?.message ||
+        'Произошла ошибка при удалении класса';
+      toast.error('Ошибка удаления', { description: serverError });
     } finally {
       setIsDeleting(false);
     }
@@ -528,17 +540,27 @@ export default function GroupsPage() {
 
       <Modal
         isOpen={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
+        onClose={() => {
+          setDeleteConfirm(null);
+          setDeleteForce(false);
+        }}
         title="Удаление класса"
         eyebrow="Опасное действие"
-        description="Удаление класса повлияет на связанных учеников и организационные данные. Подтверждайте действие только после проверки последствий."
+        description="Удаление класса очистит связанное расписание и безопасно перенесёт неактивных учеников в параллельный класс."
         icon={<AlertTriangle className="h-5 w-5" />}
         tone="danger"
         closeOnBackdrop={!isDeleting}
         closeOnEscape={!isDeleting}
         footer={
           <ModalActions>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)} disabled={isDeleting}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeleteConfirm(null);
+                setDeleteForce(false);
+              }}
+              disabled={isDeleting}
+            >
               Отмена
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
@@ -549,11 +571,11 @@ export default function GroupsPage() {
       >
         {deleteConfirm ? (
           <>
-            <ModalNotice title="Удаление затронет связанные записи" tone="danger">
-              Класс будет удалён без возможности восстановления. Если в нём уже есть ученики, их данные также потребуют отдельной проверки и переноса.
+            <ModalNotice title="Удаление класса" tone="danger">
+              Класс будет удалён без возможности восстановления. Всё расписание этого класса будет очищено.
             </ModalNotice>
 
-            <ModalSection title="Проверка перед удалением" description="Убедитесь, что удаляете нужный класс и понимаете масштаб изменений.">
+            <ModalSection title="Проверка перед удалением" description="Убедитесь, что удаляете нужный класс.">
               <div className="mezon-modal-facts">
                 <div className="mezon-modal-fact">
                   <span className="mezon-modal-fact__label">Класс</span>
@@ -564,10 +586,24 @@ export default function GroupsPage() {
                   <span className="mezon-modal-fact__value">{deleteConfirm.academicYear || 'Не указан'}</span>
                 </div>
                 <div className="mezon-modal-fact">
-                  <span className="mezon-modal-fact__label">Учеников в классе</span>
+                  <span className="mezon-modal-fact__label">Активных учеников</span>
                   <span className="mezon-modal-fact__value">{deleteConfirm._count?.children || 0}</span>
                 </div>
               </div>
+
+              {deleteConfirm._count?.children ? (
+                <label className="flex items-center gap-2 mt-4 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={deleteForce}
+                    onChange={(e) => setDeleteForce(e.target.checked)}
+                    className="rounded border-gray-300 text-primary focus:ring-primary"
+                  />
+                  <span>
+                    В классе числится {deleteConfirm._count.children} активных учеников. Перевести их в параллельный класс и принудительно удалить?
+                  </span>
+                </label>
+              ) : null}
             </ModalSection>
           </>
         ) : null}
