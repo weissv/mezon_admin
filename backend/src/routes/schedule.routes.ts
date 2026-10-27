@@ -227,7 +227,7 @@ router.get("/grid/:groupId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
   const { groupId } = req.params;
 
   const slots = await prisma.scheduleSlot.findMany({
-    where: { groupId: Number(groupId), isActive: true },
+    where: { groupId: Number(groupId), isActive: true, dayOfWeek: { lte: 5 } },
     include: {
       timeSlot: true,
       subject: true,
@@ -244,13 +244,14 @@ router.get("/grid/:groupId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
   }) : [];
   const teacherMap = Object.fromEntries(teachers.map((t) => [t.id, t]));
 
-  // Формируем сетку: dayOfWeek -> timeSlotNumber -> slot
+  // Формируем сетку: dayOfWeek (1..5 Пн-Пт) -> timeSlotNumber -> slot
   const grid: Record<number, Record<number, any>> = {};
-  for (let day = 1; day <= 6; day++) {
+  for (let day = 1; day <= 5; day++) {
     grid[day] = {};
   }
 
   for (const slot of slots) {
+    if (!grid[slot.dayOfWeek]) continue;
     const teacher = slot.teacherId ? teacherMap[slot.teacherId] : null;
     grid[slot.dayOfWeek][slot.timeSlot.number] = {
       ...slot,
@@ -266,7 +267,7 @@ router.get("/teacher-grid/:teacherId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN",
   const { teacherId } = req.params;
 
   const slots = await prisma.scheduleSlot.findMany({
-    where: { teacherId: Number(teacherId), isActive: true },
+    where: { teacherId: Number(teacherId), isActive: true, dayOfWeek: { lte: 5 } },
     include: {
       timeSlot: true,
       subject: true,
@@ -283,13 +284,14 @@ router.get("/teacher-grid/:teacherId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN",
   });
   const groupMap = Object.fromEntries(groups.map((g) => [g.id, g]));
 
-  // Формируем сетку
+  // Формируем сетку (1..5 Пн-Пт)
   const grid: Record<number, Record<number, any>> = {};
-  for (let day = 1; day <= 6; day++) {
+  for (let day = 1; day <= 5; day++) {
     grid[day] = {};
   }
 
   for (const slot of slots) {
+    if (!grid[slot.dayOfWeek]) continue;
     const group = groupMap[slot.groupId];
     const key = slot.timeSlot.number;
     

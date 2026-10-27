@@ -18,7 +18,7 @@ import { LoadingCard } from "../../components/ui/LoadingState";
 import { PageHeader, PageSection, PageStack, PageToolbar } from "../../components/ui/page";
 import { Button } from "../../components/ui/button";
 
-const DAYS = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+const DAYS = ["Понедельник","Вторник","Среда","Четверг","Пятница"];
 const TIME_SLOTS = [
  { start:"08:30", end:"09:15"},
  { start:"09:25", end:"10:10"},

@@ -108,7 +108,6 @@ const DAY_NAMES: Record<number, string> = {
  3:"Среда",
  4:"Четверг",
  5:"Пятница",
- 6:"Суббота",
 };
 
 const DAY_NAMES_SHORT: Record<number, string> = {
@@ -117,7 +116,6 @@ const DAY_NAMES_SHORT: Record<number, string> = {
  3:"Ср",
  4:"Чт",
  5:"Пт",
- 6:"Сб",
 };
 
 const SUBJECT_COLORS = [
@@ -617,7 +615,7 @@ export default function SchedulePage() {
 
  for (const ts of sortedSlots) {
  const row = [`${ts.number}. ${ts.startTime}-${ts.endTime}`];
- for (let day = 1; day <= 6; day++) {
+ for (let day = 1; day <= 5; day++) {
  const slot = scheduleGrid[day]?.[ts.number];
  if (slot) {
  row.push(`${slot.subject.name} (${slot.teacherName ||"—"})`);
@@ -940,7 +938,7 @@ export default function SchedulePage() {
  <th className="p-3 text-left text-[11px] font-medium uppercase tracking-widest text-secondary border-b border-[var(--separator)] w-24">
  Урок
  </th>
- {[1, 2, 3, 4, 5, 6].map((day) => (
+ {[1, 2, 3, 4, 5].map((day) => (
  <th
  key={day}
  className="p-3 text-center text-[11px] font-medium uppercase tracking-widest text-secondary border-b border-[var(--separator)]"
@@ -961,7 +959,7 @@ export default function SchedulePage() {
  {ts.startTime} – {ts.endTime}
  </div>
  </td>
- {[1, 2, 3, 4, 5, 6].map((day) => {
+ {[1, 2, 3, 4, 5].map((day) => {
  const slotData = scheduleGrid[day]?.[ts.number];
  
  // Для режима учителя может быть массив (несколько классов)
@@ -1273,7 +1271,7 @@ export default function SchedulePage() {
  value={slotForm.dayOfWeek}
  onChange={(e) => setSlotForm({ ...slotForm, dayOfWeek: Number(e.target.value)})}
  >
- {[1, 2, 3, 4, 5, 6].map((d) => (
+ {[1, 2, 3, 4, 5].map((d) => (
  <option key={d} value={d}>{DAY_NAMES[d]}</option>
  ))}
  </select>

@@ -277,7 +277,7 @@ class ScheduleSolverService {
     job.status = "PROCESSING";
     job.updatedAt = new Date();
 
-    const days = options.days && options.days.length > 0 ? options.days : [1, 2, 3, 4, 5, 6];
+    const days = options.days && options.days.length > 0 ? options.days : [1, 2, 3, 4, 5];
     
     let timeSlots = options.timeSlotIds;
     if (!timeSlots || timeSlots.length === 0) {

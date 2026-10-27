@@ -24,10 +24,6 @@ export const DAYS_MAP: Record<string, number> = {
   пт: 5,
   fri: 5,
   friday: 5,
-  суббота: 6,
-  сб: 6,
-  sat: 6,
-  saturday: 6,
 };
 
 export const DAY_NAMES: Record<number, string> = {
@@ -36,7 +32,6 @@ export const DAY_NAMES: Record<number, string> = {
   3: "Среда",
   4: "Четверг",
   5: "Пятница",
-  6: "Суббота",
 };
 
 export interface ParsedSlot {
@@ -860,14 +855,13 @@ export class ScheduleImportExportService {
     let unchangedCount = 0;
     const affectedDaysSet = new Set<number>();
 
-    // Считаем дни
+    // Считаем дни (Пн - Пт)
     const dayStats: Record<number, { changed: number; total: number }> = {
       1: { changed: 0, total: 0 },
       2: { changed: 0, total: 0 },
       3: { changed: 0, total: 0 },
       4: { changed: 0, total: 0 },
       5: { changed: 0, total: 0 },
-      6: { changed: 0, total: 0 },
     };
 
     for (const key of allKeys) {
