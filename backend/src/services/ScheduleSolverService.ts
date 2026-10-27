@@ -257,7 +257,7 @@ class ScheduleSolverService {
           timeSlotId: Number(slot.timeSlotId),
           groupId: Number(slot.groupId),
           subjectId: Number(slot.subjectId),
-          teacherId: Number(slot.teacherId),
+          teacherId: slot.teacherId ? Number(slot.teacherId) : null,
           roomId: slot.roomId ? Number(slot.roomId) : null,
           isActive: true,
         })),

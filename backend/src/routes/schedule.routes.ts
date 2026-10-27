@@ -422,7 +422,7 @@ interface ConflictCheckParams {
   dayOfWeek: number;
   timeSlotId: number;
   groupId: number;
-  teacherId: number;
+  teacherId?: number | null;
   roomId?: number;
 }
 
@@ -505,7 +505,7 @@ router.post("/check-conflicts", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), asyn
       dayOfWeek: Number(dayOfWeek),
       timeSlotId: Number(timeSlotId),
       groupId: Number(groupId),
-      teacherId: Number(teacherId),
+      teacherId: teacherId ? Number(teacherId) : undefined,
       roomId: roomId ? Number(roomId) : undefined,
     },
     excludeSlotId ? Number(excludeSlotId) : undefined

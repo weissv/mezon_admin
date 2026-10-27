@@ -588,8 +588,8 @@ router.get("/schedule", async (req: Request, res: Response) => {
       orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
     });
 
-    // Получаем информацию об учителях
-    const teacherIds = [...new Set(erpSchedule.map((s) => s.teacherId))];
+    // Получаем информацию об учителях (только существующие teacherId)
+    const teacherIds = [...new Set(erpSchedule.map((s) => s.teacherId).filter((id): id is number => typeof id === "number"))];
     const teachers = teacherIds.length > 0 ? await prisma.employee.findMany({
       where: { id: { in: teacherIds } },
       select: { id: true, firstName: true, lastName: true },
@@ -616,7 +616,7 @@ router.get("/schedule", async (req: Request, res: Response) => {
       room: slot.room?.name || null,
       class: groupMap[slot.groupId] || null,
       subject: slot.subject ? { id: String(slot.subject.id), name: slot.subject.name } : null,
-      teacher: teacherMap[slot.teacherId] || null,
+      teacher: slot.teacherId ? teacherMap[slot.teacherId] || null : null,
       createdAt: slot.createdAt.toISOString(),
       updatedAt: slot.updatedAt.toISOString(),
     }));
