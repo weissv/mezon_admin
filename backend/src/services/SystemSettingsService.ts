@@ -1,7 +1,5 @@
 // src/services/SystemSettingsService.ts
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import { prisma } from "../prisma";
 
 // Категории настроек
 export enum SettingCategory {

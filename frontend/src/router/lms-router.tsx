@@ -1,18 +1,20 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import LmsLayout from "../layouts/LmsLayout";
-import LoginPage from "../pages/LoginPage";
 import AuthLayout from "../layouts/AuthLayout";
 import { Spinner } from "../components/ui/LoadingState";
 
-// LMS Pages - School (Primary)
-import LmsSchoolDashboard from "../pages/lms/LmsSchoolDashboard";
-import LmsClassesPage from "../pages/lms/LmsClassesPage";
-import LmsGradebookPage from "../pages/lms/LmsGradebookPage";
-import LmsSchedulePage from "../pages/lms/LmsSchedulePage";
-import LmsAssignmentsPage from "../pages/lms/LmsAssignmentsPage";
-import LmsProgressPage from "../pages/lms/LmsProgressPage";
-import LmsDiaryPage from "../pages/lms/LmsDiaryPage";
+const LoginPage = lazy(() => import("../pages/LoginPage"));
+
+// LMS Pages - School (Lazy loaded)
+const LmsSchoolDashboard = lazy(() => import("../pages/lms/LmsSchoolDashboard"));
+const LmsClassesPage = lazy(() => import("../pages/lms/LmsClassesPage"));
+const LmsGradebookPage = lazy(() => import("../pages/lms/LmsGradebookPage"));
+const LmsSchedulePage = lazy(() => import("../pages/lms/LmsSchedulePage"));
+const LmsAssignmentsPage = lazy(() => import("../pages/lms/LmsAssignmentsPage"));
+const LmsProgressPage = lazy(() => import("../pages/lms/LmsProgressPage"));
+const LmsDiaryPage = lazy(() => import("../pages/lms/LmsDiaryPage"));
 
 function LoadingScreen() {
   return (
@@ -39,35 +41,37 @@ function PrivateRoute() {
 
 export default function LmsRouter() {
   return (
-    <Routes>
-      <Route path="/auth" element={<AuthLayout />}>
-        <Route index element={<Navigate to="login" replace />} />
-        <Route path="login" element={<LoginPage />} />
-      </Route>
-
-      <Route element={<PrivateRoute />}>
-        <Route path="/" element={<LmsLayout />}>
-          {/* Redirect root to School Dashboard */}
-          <Route index element={<Navigate to="school" replace />} />
-          
-          {/* Main School Routes */}
-          <Route path="school" element={<LmsSchoolDashboard />} />
-          <Route path="school/classes" element={<LmsClassesPage />} />
-          <Route path="school/classes/:classId" element={<LmsClassesPage />} />
-          <Route path="school/gradebook" element={<LmsGradebookPage />} />
-          <Route path="school/schedule" element={<LmsSchedulePage />} />
-          <Route path="school/homework" element={<LmsAssignmentsPage />} />
-          <Route path="school/attendance" element={<LmsProgressPage />} />
-          
-          {/* Diary for Students/Parents */}
-          <Route path="diary" element={<LmsDiaryPage />} />
-
-          {/* Legacy alias mapping */}
-          <Route path="dashboard" element={<Navigate to="school" replace />} />
+    <Suspense fallback={<LoadingScreen />}>
+      <Routes>
+        <Route path="/auth" element={<AuthLayout />}>
+          <Route index element={<Navigate to="login" replace />} />
+          <Route path="login" element={<LoginPage />} />
         </Route>
-      </Route>
 
-      <Route path="*" element={<Navigate to="/lms/school" replace />} />
-    </Routes>
+        <Route element={<PrivateRoute />}>
+          <Route path="/" element={<LmsLayout />}>
+            {/* Redirect root to School Dashboard */}
+            <Route index element={<Navigate to="school" replace />} />
+            
+            {/* Main School Routes */}
+            <Route path="school" element={<LmsSchoolDashboard />} />
+            <Route path="school/classes" element={<LmsClassesPage />} />
+            <Route path="school/classes/:classId" element={<LmsClassesPage />} />
+            <Route path="school/gradebook" element={<LmsGradebookPage />} />
+            <Route path="school/schedule" element={<LmsSchedulePage />} />
+            <Route path="school/homework" element={<LmsAssignmentsPage />} />
+            <Route path="school/attendance" element={<LmsProgressPage />} />
+            
+            {/* Diary for Students/Parents */}
+            <Route path="diary" element={<LmsDiaryPage />} />
+
+            {/* Legacy alias mapping */}
+            <Route path="dashboard" element={<Navigate to="school" replace />} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/lms/school" replace />} />
+      </Routes>
+    </Suspense>
   );
 }

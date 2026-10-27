@@ -1,9 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import { PrismaClient } from '@prisma/client';
 import FoodApiService from '../services/FoodApiService';
-
-const prisma = new PrismaClient();
+import { prisma } from '../prisma';
 
 // Zod schema for hybrid ingredient creation
 const createIngredientSchema = z.object({

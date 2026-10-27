@@ -5,11 +5,12 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
 import { JWT } from "../constants";
+import { authRateLimiter } from "../middleware/rateLimiter";
 
 const router = Router();
 
-// Публичный роут для входа
-router.post("/login", async (req, res) => {
+// Публичный роут для входа (с защитой от брутфорса)
+router.post("/login", authRateLimiter, async (req, res) => {
   const { email, login, password } = req.body;
   const identifier = login || email;
 

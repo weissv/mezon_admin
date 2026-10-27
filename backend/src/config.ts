@@ -12,7 +12,7 @@ const defaultOrigins = [
 ];
 
 const resolveOrigins = () => {
-  const raw = process.env.CORS_ORIGINS;
+  const raw = process.env.CORS_ORIGIN || process.env.CORS_ORIGINS;
   if (!raw) return defaultOrigins;
   return raw
     .split(",")
@@ -20,9 +20,17 @@ const resolveOrigins = () => {
     .filter(Boolean);
 };
 
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET || (process.env.NODE_ENV === "production" ? "" : "dev_secret_change_me");
+  if (process.env.NODE_ENV === "production" && (!secret || secret === "dev_secret_change_me")) {
+    throw new Error("FATAL: JWT_SECRET must be explicitly set to a strong secret in production");
+  }
+  return secret;
+};
+
 export const config = {
   port: parseInt(process.env.PORT || "4000", 10),
-  jwtSecret: process.env.JWT_SECRET || "",
+  jwtSecret: getJwtSecret(),
   jwtExpiresIn: "12h",
   nodeEnv: process.env.NODE_ENV || "development",
   corsOrigins: resolveOrigins(),

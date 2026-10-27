@@ -1,10 +1,11 @@
-import { PrismaClient, InventoryType } from '@prisma/client';
+import { InventoryType } from '@prisma/client';
+import { prisma } from '../prisma';
 
 export class AnalyticsService {
-  private prisma: PrismaClient;
+  private prisma = prisma;
 
-  constructor() {
-    this.prisma = new PrismaClient();
+  constructor(prismaClient = prisma) {
+    this.prisma = prismaClient;
   }
 
   /**

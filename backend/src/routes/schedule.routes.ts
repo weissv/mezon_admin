@@ -1,10 +1,16 @@
 // src/routes/schedule.routes.ts
 import { Router } from "express";
+import multer from "multer";
 import { prisma } from "../prisma";
 import { checkRole } from "../middleware/checkRole";
 import { scheduleSolverService } from "../services/ScheduleSolverService";
+import { ScheduleImportExportService } from "../services/ScheduleImportExportService";
 
 const router = Router();
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+});
 
 // =====================
 // ПРЕДМЕТЫ (Subjects)
@@ -696,5 +702,95 @@ router.post("/validate-move", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER
     return res.status(500).json({ error: error.message || "Ошибка при валидации перемещения" });
   }
 });
+
+// =====================
+// ИМПОРТ И ЭКСПОРТ РАСПИСАНИЯ
+// =====================
+
+// GET /api/schedule/export - Экспорт всей сетки расписания (Excel или CSV)
+router.get("/export", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
+  try {
+    const format = (req.query.format as string)?.toLowerCase() || "xlsx";
+    const dateStr = new Date().toISOString().split("T")[0];
+
+    if (format === "csv") {
+      const csvData = await ScheduleImportExportService.exportToCsv();
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="mezon-schedule-${dateStr}.csv"`);
+      return res.send("\uFEFF" + csvData); // BOM для корректного открытия кириллицы в Excel
+    }
+
+    const excelBuffer = await ScheduleImportExportService.exportToExcel();
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="mezon-schedule-${dateStr}.xlsx"`);
+    return res.send(excelBuffer);
+  } catch (error: any) {
+    console.error("Schedule export error:", error);
+    return res.status(500).json({ error: error.message || "Ошибка при экспорте расписания" });
+  }
+});
+
+// POST /api/schedule/import/preview - Загрузка и расчет Diff изменений (ТОЛЬКО ЗАВУЧ И ВЫШЕ)
+router.post(
+  "/import/preview",
+  checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]),
+  memoryUpload.single("file"),
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Файл расписания не был передан" });
+      }
+
+      // Парсим файл в 2D сетку
+      const grid = ScheduleImportExportService.fileToGrid(req.file.buffer, req.file.originalname);
+      // Извлекаем уроки
+      const parsedSlots = ScheduleImportExportService.parseGrid(grid);
+
+      if (parsedSlots.length === 0) {
+        return res.status(400).json({
+          error: "В файле не найдено корректных уроков. Проверьте заголовки дней и классов.",
+        });
+      }
+
+      // Вычисляем Diff с текущей БД
+      const diffResult = await ScheduleImportExportService.computeDiff(parsedSlots);
+      return res.json(diffResult);
+    } catch (error: any) {
+      console.error("Schedule import preview error:", error);
+      return res.status(400).json({ error: error.message || "Ошибка при разборе файла расписания" });
+    }
+  }
+);
+
+// POST /api/schedule/import/apply - Подтверждение и применение Diff изменений (ТОЛЬКО ЗАВУЧ И ВЫШЕ)
+router.post(
+  "/import/apply",
+  checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]),
+  async (req, res) => {
+    try {
+      const { diffItems, applyDays } = req.body;
+
+      if (!Array.isArray(diffItems) || diffItems.length === 0) {
+        return res.status(400).json({ error: "Список изменений пуст или некорректен" });
+      }
+
+      const result = await ScheduleImportExportService.applyDiff(
+        diffItems,
+        { applyDays: Array.isArray(applyDays) ? applyDays : undefined },
+        req.user?.id
+      );
+
+      return res.json({
+        success: true,
+        message: `Успешно применено ${result.appliedCount} изменений`,
+        appliedCount: result.appliedCount,
+        affectedDays: result.affectedDays,
+      });
+    } catch (error: any) {
+      console.error("Schedule import apply error:", error);
+      return res.status(500).json({ error: error.message || "Ошибка при сохранении расписания" });
+    }
+  }
+);
 
 export default router;

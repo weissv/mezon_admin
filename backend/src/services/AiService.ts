@@ -1,13 +1,11 @@
 // src/services/AiService.ts
 import OpenAI from "openai";
-import { PrismaClient } from "@prisma/client";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import mammoth from "mammoth";
 import { EventEmitter } from "events";
 import { SystemSettingsService } from "./SystemSettingsService";
 import { config } from "../config";
-
-const prisma = new PrismaClient();
+import { prisma } from "../prisma";
 
 // Event emitter для синхронизации
 export const syncEvents = new EventEmitter();

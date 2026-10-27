@@ -44,6 +44,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate
 RUN npm run build
+# Ensure python helper scripts are available alongside compiled dist
+RUN mkdir -p dist/scripts && cp src/scripts/*.py dist/scripts/ 2>/dev/null || true
 
 # Этап 3: Запуск в продакшене
 FROM node:20-slim AS runner
@@ -57,9 +59,10 @@ COPY package*.json ./
 # Keep network-heavy apt-get after builder artifacts are copied.
 # This prevents BuildKit from contending with npm registry downloads in deps stage.
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends postgresql-client \
+	&& apt-get install -y --no-install-recommends postgresql-client python3 python3-pip \
+	&& pip3 install --no-cache-dir --break-system-packages ortools \
 	&& rm -rf /var/lib/apt/lists/*
 
 EXPOSE 4000
-# Run database schema push, then start server
-CMD ["sh", "-c", "npx prisma db push --accept-data-loss && node dist/index.js"]
+# Run database migrations deploy (safe, non-destructive), then start server
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]

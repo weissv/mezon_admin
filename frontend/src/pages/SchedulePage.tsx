@@ -14,6 +14,9 @@ import {
  ChevronLeft,
  ChevronRight,
  Download,
+ Upload,
+ FileSpreadsheet,
+ ChevronDown,
  Settings,
  Eye,
  UserCheck,
@@ -29,6 +32,9 @@ import { Modal} from"../components/Modal";
 import { EmptyListState } from "../components/ui/EmptyState";
 import { LoadingCard } from "../components/ui/LoadingState";
 import { PageHeader, PageSection, PageStack, PageToolbar } from "../components/ui/page";
+import { useAuth } from "../hooks/useAuth";
+import { ScheduleImportModal } from "../components/schedule/ScheduleImportModal";
+import { ScheduleDiffModal, type ScheduleDiffResult } from "../components/schedule/ScheduleDiffModal";
 
 // ========== TYPES ==========
 
@@ -138,6 +144,15 @@ export default function SchedulePage() {
  const [employees, setEmployees] = useState<Employee[]>([]);
  const [scheduleGrid, setScheduleGrid] = useState<Record<number, Record<number, ScheduleSlot>>>({});
  const [allConflicts, setAllConflicts] = useState<AllConflict[]>([]);
+
+ const { user } = useAuth();
+ const canImportSchedule = Boolean(user && ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"].includes(user.role));
+
+ // Import & Export states
+ const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+ const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
+ const [diffResult, setDiffResult] = useState<ScheduleDiffResult | null>(null);
+ const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
 
  // UI states
  const [loading, setLoading] = useState(true);
@@ -581,6 +596,40 @@ export default function SchedulePage() {
  URL.revokeObjectURL(url);
 };
 
+ const handleDownloadSchedule = async (format: "xlsx" | "csv") => {
+  setIsExportMenuOpen(false);
+  try {
+    const token = localStorage.getItem("auth_token");
+    const res = await fetch(`/api/schedule/export?format=${format}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.error || "Ошибка при экспорте файла");
+    }
+
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const dateStr = new Date().toISOString().split("T")[0];
+    a.download = `mezon-schedule-${dateStr}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+
+    toast.success(
+      format === "xlsx"
+        ? "Расписание в красивом Excel (.xlsx) успешно скачано!"
+        : "Расписание в CSV успешно выгружено!"
+    );
+  } catch (err: any) {
+    toast.error("Не удалось экспортировать расписание", { description: err?.message });
+  }
+};
+
  // ========== RENDER ==========
 
   if (loading) {
@@ -625,6 +674,7 @@ export default function SchedulePage() {
   />
 
   <PageToolbar>
+  <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
   <div className="flex flex-wrap gap-2">
   <Button
   variant={activeTab ==="schedule"?"default":"outline"}
@@ -672,6 +722,68 @@ export default function SchedulePage() {
  </span>
   )}
   </Button>
+  </div>
+
+  <div className="flex items-center gap-2 relative">
+  {/* Меню экспорта */}
+  <div className="relative">
+  <Button
+  variant="outline"
+  size="sm"
+  onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+  className="flex items-center gap-1.5"
+  >
+  <Download className="h-4 w-4"/>
+  <span>Экспорт</span>
+  <ChevronDown className="h-3.5 w-3.5 opacity-60"/>
+  </Button>
+
+  {isExportMenuOpen && (
+  <div className="absolute right-0 mt-1 w-60 rounded-xl bg-surface-primary border border-[var(--separator)] shadow-floating z-50 py-1.5 text-[13px] animate-in fade-in-50 zoom-in-95">
+  <button
+  type="button"
+  onClick={() => handleDownloadSchedule("xlsx")}
+  className="w-full text-left px-3.5 py-2 hover:bg-fill-quaternary flex items-center gap-2.5 transition-colors"
+  >
+  <div className="p-1 rounded-md bg-macos-green/15 text-macos-green">
+  <FileSpreadsheet className="w-4 h-4"/>
+  </div>
+  <div>
+  <div className="font-semibold text-text-primary text-[13px]">Красивый Excel (.xlsx)</div>
+  <div className="text-[11px] text-text-tertiary">Школьная сетка с цветами и стилями</div>
+  </div>
+  </button>
+
+  <button
+  type="button"
+  onClick={() => handleDownloadSchedule("csv")}
+  className="w-full text-left px-3.5 py-2 hover:bg-fill-quaternary flex items-center gap-2.5 transition-colors border-t border-[var(--separator)]"
+  >
+  <div className="p-1 rounded-md bg-macos-blue/15 text-macos-blue">
+  <Download className="w-4 h-4"/>
+  </div>
+  <div>
+  <div className="font-semibold text-text-primary text-[13px]">Таблица CSV (.csv)</div>
+  <div className="text-[11px] text-text-tertiary">Строгий формат Mezon School</div>
+  </div>
+  </button>
+  </div>
+  )}
+  </div>
+
+  {/* Кнопка импорта (ТОЛЬКО ДЛЯ ЗАВУЧА И ВЫШЕ) */}
+  {canImportSchedule && (
+  <Button
+  variant="default"
+  size="sm"
+  onClick={() => setIsImportModalOpen(true)}
+  className="flex items-center gap-1.5 bg-macos-blue hover:bg-macos-blue-hover text-white shadow-subtle"
+  >
+  <Upload className="h-4 w-4"/>
+  <span>Импорт</span>
+  </Button>
+  )}
+  </div>
   </div>
   </PageToolbar>
 
@@ -1350,6 +1462,28 @@ export default function SchedulePage() {
  </div>
  </div>
  </Modal>
+
+ {/* Модалки импорта и сравнения Diff */}
+ <ScheduleImportModal
+   isOpen={isImportModalOpen}
+   onClose={() => setIsImportModalOpen(false)}
+   onPreviewReady={(result) => {
+     setDiffResult(result);
+     setIsDiffModalOpen(true);
+   }}
+ />
+
+ <ScheduleDiffModal
+   isOpen={isDiffModalOpen}
+   onClose={() => {
+     setIsDiffModalOpen(false);
+     setDiffResult(null);
+   }}
+   diffResult={diffResult}
+   onSuccess={() => {
+     loadAllData();
+   }}
+ />
  </PageStack>
  );
 }

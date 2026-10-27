@@ -1,10 +1,9 @@
 // src/services/KnowledgeBaseService.ts
 // Сервис для управления статьями Базы Знаний с поддержкой векторного поиска (RAG)
 
-import { PrismaClient, Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { AiService } from "./AiService";
-
-const prisma = new PrismaClient();
+import { prisma } from "../prisma";
 
 // ============================================================================
 // ТИПЫ
@@ -210,36 +209,35 @@ async function search(
       const queryEmbedding = await AiService.generateEmbedding(q);
       const embeddingStr = `[${queryEmbedding.join(",")}]`;
 
-      // Строим WHERE-условия для ролей и тегов
-      const conditions: string[] = [`embedding IS NOT NULL`];
+      // Строим WHERE-условия для ролей и тегов безопасным способом (Prisma.sql)
+      const conditions: Prisma.Sql[] = [Prisma.sql`embedding IS NOT NULL`];
 
       // Пользователь видит статьи: без ограничений по ролям ИЛИ его роль в списке
-      conditions.push(`(roles = '{}' OR '${userRole}' = ANY(roles))`);
+      conditions.push(Prisma.sql`(roles = '{}' OR ${userRole}::text = ANY(roles))`);
 
       if (tags && tags.length > 0) {
-        const tagsLiteral = `{${tags.map((t) => `"${t}"`).join(",")}}`;
-        conditions.push(`tags && '${tagsLiteral}'::text[]`);
+        conditions.push(Prisma.sql`tags && ${tags}::text[]`);
       }
 
-      const whereClause = conditions.join(" AND ");
+      const whereSql = Prisma.join(conditions, " AND ");
 
-      const articles = await prisma.$queryRawUnsafe<ArticleResult[]>(`
+      const articles = await prisma.$queryRaw<ArticleResult[]>`
         SELECT 
           id, title, slug, content, summary, tags, roles,
           "authorId", "createdAt", "updatedAt",
-          1 - (embedding <=> '${embeddingStr}'::vector) as similarity
+          1 - (embedding <=> ${embeddingStr}::vector) as similarity
         FROM "KnowledgeBaseArticle"
-        WHERE ${whereClause}
-        ORDER BY embedding <=> '${embeddingStr}'::vector
+        WHERE ${whereSql}
+        ORDER BY embedding <=> ${embeddingStr}::vector
         LIMIT ${limit} OFFSET ${offset}
-      `);
+      `;
 
       // Считаем total
-      const countResult = await prisma.$queryRawUnsafe<{ count: bigint }[]>(`
+      const countResult = await prisma.$queryRaw<{ count: bigint }[]>`
         SELECT COUNT(*) as count
         FROM "KnowledgeBaseArticle"
-        WHERE ${whereClause}
-      `);
+        WHERE ${whereSql}
+      `;
       const total = Number(countResult[0]?.count ?? 0);
 
       // Подгружаем авторов
@@ -335,25 +333,25 @@ async function getBySlug(slug: string, userRole: Role): Promise<ArticleResult | 
  */
 async function getRelated(articleId: number, userRole: Role, limit: number = 5): Promise<ArticleResult[]> {
   try {
-    const conditions = [
-      `id != ${articleId}`,
-      `embedding IS NOT NULL`,
-      `(roles = '{}' OR '${userRole}' = ANY(roles))`,
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`a.id != ${articleId}`,
+      Prisma.sql`a.embedding IS NOT NULL`,
+      Prisma.sql`(a.roles = '{}' OR ${userRole}::text = ANY(a.roles))`,
     ];
-    const whereClause = conditions.join(" AND ");
+    const whereSql = Prisma.join(conditions, " AND ");
 
-    const articles = await prisma.$queryRawUnsafe<ArticleResult[]>(`
+    const articles = await prisma.$queryRaw<ArticleResult[]>`
       SELECT 
         a.id, a.title, a.slug, a.summary, a.tags, a.roles,
         a."authorId", a."createdAt", a."updatedAt",
         1 - (a.embedding <=> source.embedding) as similarity
       FROM "KnowledgeBaseArticle" a,
            (SELECT embedding FROM "KnowledgeBaseArticle" WHERE id = ${articleId}) source
-      WHERE ${whereClause}
+      WHERE ${whereSql}
         AND source.embedding IS NOT NULL
       ORDER BY a.embedding <=> source.embedding
       LIMIT ${limit}
-    `);
+    `;
 
     return articles;
   } catch (err) {

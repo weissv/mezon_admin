@@ -50,17 +50,19 @@ import path from "path";
 
 const app = express();
 
-const corsOriginEnv = process.env.CORS_ORIGIN || '*';
-const allowedOrigins = corsOriginEnv.split(',').map(o => o.trim());
-
 app.use(cors({
   origin: (origin, callback) => {
-    // Если CORS_ORIGIN='*' или входящий домен есть в списке через запятую — пропускаем
-    if (!origin || corsOriginEnv === '*' || allowedOrigins.includes(origin)) {
-      callback(null, true); // динамически отдает ровно тот Origin, с которого пришел запрос
-    } else {
-      callback(null, false);
+    // Разрешаем запросы без Origin (мобильные клиенты, curl, server-to-server)
+    if (!origin) return callback(null, true);
+
+    // Сверяем с белым списком разрешенных доменов из config.corsOrigins
+    if (
+      config.corsOrigins.includes(origin) ||
+      (config.nodeEnv !== "production" && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:")))
+    ) {
+      return callback(null, true);
     }
+    callback(null, false);
   },
   credentials: true,
 }));
@@ -81,9 +83,20 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/public/exams", publicExamsRoutes); // Публичный доступ к контрольным для студентов
 
-// Статика для загруженных файлов
+// Статика для загруженных файлов с защитными заголовками
 const UPLOADS_DIR = path.join(__dirname, "../../uploads");
-app.use("/uploads", express.static(UPLOADS_DIR));
+app.use(
+  "/uploads",
+  (_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'"
+    );
+    next();
+  },
+  express.static(UPLOADS_DIR)
+);
 
 // Защита всех остальных маршрутов
 app.use(authMiddleware);
