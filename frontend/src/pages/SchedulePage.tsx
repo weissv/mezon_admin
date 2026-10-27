@@ -23,6 +23,7 @@ import {
  AlertCircle,
  Check,
  X,
+ Sparkles,
 } from"lucide-react";
 import { api} from"../lib/api";
 import { Card} from"../components/Card";
@@ -119,16 +120,33 @@ const DAY_NAMES_SHORT: Record<number, string> = {
 };
 
 const SUBJECT_COLORS = [
-"#4CAF50", // зелёный
-"#2196F3", // синий
-"#FF9800", // оранжевый
-"#9C27B0", // фиолетовый
-"#E91E63", // розовый
-"#00BCD4", // бирюзовый
-"#795548", // коричневый
-"#607D8B", // серо-синий
-"#F44336", // красный
-"#3F51B5", // индиго
+  "#2563EB", // королевский синий (математика, алгебра, геометрия)
+  "#4F46E5", // индиго (логика — Баходур Эшонов)
+  "#0284C7", // лазурный (информатика, ИКТ)
+  "#0891B2", // бирюзовый кибер (робототехника)
+  "#059669", // изумрудный (science)
+  "#10B981", // зеленый (биология)
+  "#16A34A", // природный зеленый (естествознание)
+  "#0D9488", // аквамарин (химия)
+  "#0EA5E9", // небесный (физика)
+  "#84CC16", // оливково-зеленый (география)
+  "#B45309", // янтарь (русский язык)
+  "#D97706", // золото (литература, каллиграфия)
+  "#F59E0B", // теплый янтарь (чтение)
+  "#FBBF24", // золотистый (букварь, письмо)
+  "#7C3AED", // фиолетовый (английский язык)
+  "#8B5CF6", // яркий фиолетовый (speaking club)
+  "#14B8A6", // бирюзовый (узбекский язык, келажак)
+  "#E11D48", // малина (ИЗО)
+  "#DB2777", // маджента (музыка)
+  "#BE185D", // бордовый (актёрское мастерство)
+  "#EF4444", // красный (физкультура)
+  "#06B6D4", // океан (плавание)
+  "#F43F5E", // коралл (акробатика)
+  "#DC2626", // рубин (айкидо, таэквондо)
+  "#64748B", // сланец (СР, самоподготовка)
+  "#475569", // графит (шахматы, ДЗ)
+  "#6366F1", // мезоновский индиго (мезоновская среда)
 ];
 
 // ========== MAIN COMPONENT ==========
@@ -482,6 +500,23 @@ export default function SchedulePage() {
  toast.error("Ошибка удаления", { description: error?.message});
 }
 };
+
+  const [isConsolidating, setIsConsolidating] = useState(false);
+
+  const handleConsolidateSubjects = async () => {
+    try {
+      setIsConsolidating(true);
+      const res: any = await api.post("/api/schedule/consolidate-subjects");
+      await loadAllData();
+      toast.success("Предметы приведены в порядок!", {
+        description: `Объединено дубликатов: ${res.result?.mergedCount ?? 0}, удалено мусорных: ${res.result?.cleanedCount ?? 0}, обновлено цветов: ${res.result?.coloredCount ?? 0}`,
+      });
+    } catch (error: any) {
+      toast.error("Ошибка при объединении предметов", { description: error?.message });
+    } finally {
+      setIsConsolidating(false);
+    }
+  };
 
  // ========== ROOM HANDLERS ==========
 
@@ -1035,10 +1070,22 @@ export default function SchedulePage() {
  <BookOpen className="h-5 w-5"/>
  Предметы ({subjects.length})
  </h2>
- <Button size="sm"onClick={handleCreateSubject}>
- <PlusCircle className="h-4 w-4 mr-2"/>
- Добавить
- </Button>
+ <div className="flex items-center gap-2">
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={handleConsolidateSubjects}
+      disabled={isConsolidating}
+      className="text-xs"
+    >
+      <Sparkles className="h-4 w-4 mr-1.5" />
+      {isConsolidating ? "Наводим порядок..." : "Привести в порядок"}
+    </Button>
+    <Button size="sm" onClick={handleCreateSubject}>
+      <PlusCircle className="h-4 w-4 mr-1.5" />
+      Добавить
+    </Button>
+  </div>
  </div>
 
  {subjects.length === 0 ? (

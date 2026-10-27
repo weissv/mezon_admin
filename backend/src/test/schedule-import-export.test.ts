@@ -3,6 +3,9 @@ import * as fs from "fs";
 import {
   ScheduleImportExportService,
   ParsedSlot,
+  resolveCanonicalSubject,
+  getSubjectColor,
+  CANONICAL_SUBJECT_PROFILES,
 } from "../services/ScheduleImportExportService";
 
 describe("ScheduleImportExportService", () => {
@@ -45,6 +48,62 @@ describe("ScheduleImportExportService", () => {
       const res = ScheduleImportExportService.parseLessonCell("Музыка Латыпова Э.Р.");
       expect(res.subjectName).toBe("Музыка");
       expect(res.teacherName).toBe("Латыпова Э.Р.");
+    });
+
+    it("should recognize Логика Б / Логика (Б.) as subject Логика with teacher Баходур Эшонов", () => {
+      const res1 = ScheduleImportExportService.parseLessonCell("Логика (Б.)");
+      expect(res1.subjectName).toBe("Логика");
+      expect(res1.teacherName).toBe("Эшонов Баходур");
+
+      const res2 = ScheduleImportExportService.parseLessonCell("Логика  (Б.)");
+      expect(res2.subjectName).toBe("Логика");
+      expect(res2.teacherName).toBe("Эшонов Баходур");
+
+      const res3 = ScheduleImportExportService.parseLessonCell("Логика Б");
+      expect(res3.subjectName).toBe("Логика");
+      expect(res3.teacherName).toBe("Эшонов Баходур");
+
+      const res4 = ScheduleImportExportService.parseLessonCell("Логика Б.");
+      expect(res4.subjectName).toBe("Логика");
+      expect(res4.teacherName).toBe("Эшонов Баходур");
+
+      const res5 = ScheduleImportExportService.parseLessonCell("ЛОГИКА (Б.)");
+      expect(res5.subjectName).toBe("Логика");
+      expect(res5.teacherName).toBe("Эшонов Баходур");
+    });
+
+    it("should normalize variant subjects into canonical subjects", () => {
+      expect(ScheduleImportExportService.parseLessonCell("С.Р.").subjectName).toBe("СР");
+      expect(ScheduleImportExportService.parseLessonCell("СР.").subjectName).toBe("СР");
+      expect(ScheduleImportExportService.parseLessonCell("СР").subjectName).toBe("СР");
+      expect(ScheduleImportExportService.parseLessonCell("Самостоятельная работа").subjectName).toBe("СР");
+
+      expect(ScheduleImportExportService.parseLessonCell("Актерское мастерство").subjectName).toBe("Актёрское мастерство");
+      expect(ScheduleImportExportService.parseLessonCell("АМ").subjectName).toBe("Актёрское мастерство");
+
+      expect(ScheduleImportExportService.parseLessonCell("Science 5-А физика").subjectName).toBe("Science");
+      expect(ScheduleImportExportService.parseLessonCell("Science 6-А химия").subjectName).toBe("Science");
+    });
+  });
+
+  describe("resolveCanonicalSubject & getSubjectColor", () => {
+    it("should correctly resolve canonical names and colors", () => {
+      expect(resolveCanonicalSubject("Логика (Б.)").canonicalName).toBe("Логика");
+      expect(resolveCanonicalSubject("Логика (Б.)").isLogikaB).toBe(true);
+
+      expect(resolveCanonicalSubject("С.Р.").canonicalName).toBe("СР");
+      expect(resolveCanonicalSubject("Актерское мастерство").canonicalName).toBe("Актёрское мастерство");
+      expect(resolveCanonicalSubject("Science 5-А физика").canonicalName).toBe("Science");
+
+      expect(getSubjectColor("Логика")).toBe("#4F46E5");
+      expect(getSubjectColor("Математика")).toBe("#2563EB");
+      expect(getSubjectColor("Science")).toBe("#059669");
+      expect(getSubjectColor("СР")).toBe("#64748B");
+      expect(getSubjectColor("Английский язык")).toBe("#7C3AED");
+      expect(getSubjectColor("Узбекский язык")).toBe("#14B8A6");
+      expect(getSubjectColor("Музыка")).toBe("#DB2777");
+      expect(getSubjectColor("Актёрское мастерство")).toBe("#BE185D");
+      expect(getSubjectColor("Физкультура")).toBe("#EF4444");
     });
   });
 

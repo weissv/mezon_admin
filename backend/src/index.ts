@@ -3,6 +3,7 @@ import app from "./app";
 import { config } from "./config";
 import { AiService } from "./services/AiService";
 import { initTelegramBot } from "./services/TelegramService";
+import { ScheduleImportExportService } from "./services/ScheduleImportExportService";
 
 // Интервал синхронизации Google Drive (30 минут)
 const SYNC_INTERVAL_MS = 30 * 60 * 1000;
@@ -42,4 +43,17 @@ app.listen(config.port, () => {
   // Запускаем синхронизацию Google Drive через 5 секунд после старта
   // чтобы дать время для инициализации базы данных
   setTimeout(startGoogleDriveSync, 5000);
+
+  // Выполняем нормализацию и приведение в порядок предметов и групп
+  setTimeout(async () => {
+    try {
+      console.log("🧹 Running schedule subjects consolidation...");
+      const res = await ScheduleImportExportService.consolidateSubjects();
+      console.log(
+        `✅ Schedule subjects consolidated: merged ${res.mergedCount}, cleaned ${res.cleanedCount}, colored ${res.coloredCount}, Bahodur Eshonov employeeId=${res.bahodurEshonovId}`
+      );
+    } catch (err) {
+      console.error("❌ Schedule subjects consolidation error:", err);
+    }
+  }, 2000);
 });

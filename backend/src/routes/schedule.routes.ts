@@ -65,6 +65,22 @@ router.delete("/subjects/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async
   return res.status(204).send();
 });
 
+// POST /api/schedule/consolidate-subjects
+// Объединяет дубликаты предметов, назначает Баходура Эшонова на Логику Б, раздает концептуальные цвета и чистит неиспользуемые
+router.post("/consolidate-subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (_req, res) => {
+  try {
+    const result = await ScheduleImportExportService.consolidateSubjects();
+    return res.json({
+      success: true,
+      message: "Предметы успешно приведены в порядок",
+      result,
+    });
+  } catch (error: any) {
+    console.error("Consolidate subjects error:", error);
+    return res.status(500).json({ error: error.message || "Ошибка при объединении предметов" });
+  }
+});
+
 // =====================
 // КАБИНЕТЫ (Rooms)
 // =====================

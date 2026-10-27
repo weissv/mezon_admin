@@ -88,6 +88,294 @@ export interface ScheduleDiffResult {
   selectedSheet?: string;
 }
 
+export interface ConsolidateSubjectsResult {
+  mergedCount: number;
+  cleanedCount: number;
+  coloredCount: number;
+  bahodurEshonovId: number;
+  logikaSubjectId: number;
+  details: string[];
+}
+
+export const CANONICAL_SUBJECT_PROFILES: Record<
+  string,
+  { shortName: string; color: string; description?: string }
+> = {
+  // Точные науки: Синие / Индиго
+  "Математика": { shortName: "Мат.", color: "#2563EB", description: "Математика" },
+  "Алгебра": { shortName: "Алг.", color: "#1D4ED8", description: "Алгебра" },
+  "Геометрия": { shortName: "Геом.", color: "#3B82F6", description: "Геометрия" },
+  "Логика": { shortName: "Лог.", color: "#4F46E5", description: "Логика и алгоритмика" },
+  "Информатика": { shortName: "Инф.", color: "#0284C7", description: "Информатика и ИКТ" },
+  "Робототехника": { shortName: "Робот.", color: "#0891B2", description: "Робототехника и конструирование" },
+  "Черчение": { shortName: "Черт.", color: "#6366F1", description: "Черчение и графика" },
+
+  // Естественные науки: Изумрудные / Зеленые / Бирюзовые
+  "Science": { shortName: "Science", color: "#059669", description: "Интегрированные естественные науки" },
+  "Биология": { shortName: "Биол.", color: "#10B981", description: "Биология" },
+  "Естествознание": { shortName: "Естеств.", color: "#16A34A", description: "Естествознание" },
+  "Окружающий мир": { shortName: "Окр.мир", color: "#65A30D", description: "Окружающий мир" },
+  "Химия": { shortName: "Хим.", color: "#0D9488", description: "Химия" },
+  "Физика": { shortName: "Физ.", color: "#0EA5E9", description: "Физика" },
+  "География": { shortName: "Геогр.", color: "#84CC16", description: "География" },
+
+  // Языки и Литература: Теплые Янтарные / Золотистые / Фиолетовые / Бирюзовые
+  "Русский язык": { shortName: "Рус.яз.", color: "#B45309", description: "Русский язык" },
+  "Литература": { shortName: "Лит.", color: "#D97706", description: "Литература" },
+  "Чтение": { shortName: "Чтение", color: "#F59E0B", description: "Литературное чтение" },
+  "Букварь": { shortName: "Букварь", color: "#FBBF24", description: "Обучение грамоте (Букварь)" },
+  "Письмо": { shortName: "Письмо", color: "#FBBF24", description: "Письмо и прописи" },
+  "Каллиграфия": { shortName: "Каллигр.", color: "#D97706", description: "Каллиграфия и чистописание" },
+  "Родной язык": { shortName: "Родн.яз.", color: "#14B8A6", description: "Родной язык" },
+  "Английский язык": { shortName: "Англ.яз.", color: "#7C3AED", description: "Английский язык" },
+  "Speaking club": { shortName: "Speak.", color: "#8B5CF6", description: "Разговорный английский клуб" },
+  "Узбекский язык": { shortName: "Узб.яз.", color: "#14B8A6", description: "Узбекский язык" },
+
+  // Искусство и Творчество: Розовые / Малиновые / Бордовые
+  "ИЗО": { shortName: "ИЗО", color: "#E11D48", description: "Изобразительное искусство" },
+  "Музыка": { shortName: "Муз.", color: "#DB2777", description: "Музыка и вокал" },
+  "Актёрское мастерство": { shortName: "АМ", color: "#BE185D", description: "Актёрское мастерство и театр" },
+  "Технология": { shortName: "Технол.", color: "#A21CAF", description: "Технология и труд" },
+
+  // Спорт и Здоровье: Атлетические Красные / Коралловые / Океанические
+  "Физкультура": { shortName: "Физ-ра", color: "#EF4444", description: "Физическая культура" },
+  "Плавание": { shortName: "Плав.", color: "#06B6D4", description: "Плавание" },
+  "Акробатика": { shortName: "Акроб.", color: "#F43F5E", description: "Акробатика и гимнастика" },
+  "Айкидо": { shortName: "Айкидо", color: "#DC2626", description: "Айкидо / единоборства" },
+  "Таэквондо/ОФП": { shortName: "ОФП", color: "#DC2626", description: "Таэквондо и общая физподготовка" },
+  "Баскетбол (секция)": { shortName: "Баскет.", color: "#F97316", description: "Баскетбол (секция)" },
+  "Волейбол": { shortName: "Волейб.", color: "#F97316", description: "Волейбол" },
+  "Шахматы": { shortName: "Шахматы", color: "#475569", description: "Шахматы" },
+
+  // Общественные науки и Воспитание: Терракотовые / Гранатовые / Оранжевые
+  "История": { shortName: "Ист.", color: "#C2410C", description: "История" },
+  "История Узбекистана": { shortName: "Ист.Узб.", color: "#B91C1C", description: "История Узбекистана" },
+  "Воспитание": { shortName: "Воспит.", color: "#EA580C", description: "Воспитание и этика" },
+  "Основы экономических знаний": { shortName: "Эконом.", color: "#9A3412", description: "Основы экономических знаний" },
+  "Келажак соати": { shortName: "Келажак", color: "#4338CA", description: "Келажак соати (Час будущего)" },
+
+  // Школьная деятельность и Самоподготовка: Спокойные Графитовые / Сланцевые
+  "Мезоновская среда": { shortName: "МС", color: "#6366F1", description: "Мезоновская среда (проектный день)" },
+  "СР": { shortName: "СР", color: "#64748B", description: "Самостоятельная работа" },
+  "ДЗ": { shortName: "ДЗ", color: "#475569", description: "Домашнее задание" },
+};
+
+export function getSubjectColor(name: string): string {
+  const profile = CANONICAL_SUBJECT_PROFILES[name];
+  if (profile) return profile.color;
+
+  const lower = name.toLowerCase();
+  if (/мат|алгебр|геом/i.test(lower)) return "#2563EB";
+  if (/логик/i.test(lower)) return "#4F46E5";
+  if (/информ|робот|компьют|програм/i.test(lower)) return "#0284C7";
+  if (/science|естеств|биол/i.test(lower)) return "#059669";
+  if (/хим/i.test(lower)) return "#0D9488";
+  if (/физик/i.test(lower)) return "#0EA5E9";
+  if (/геогр/i.test(lower)) return "#84CC16";
+  if (/русск|лит|чтен/i.test(lower)) return "#B45309";
+  if (/англ|speaking/i.test(lower)) return "#7C3AED";
+  if (/узбек|келажак|родн/i.test(lower)) return "#14B8A6";
+  if (/изо|музык|акт[её]р|театр|танец|хорео/i.test(lower)) return "#DB2777";
+  if (/физ|плав|спорт|акроб|айкидо|баскет|волей/i.test(lower)) return "#EF4444";
+  if (/истор|обществ/i.test(lower)) return "#C2410C";
+  if (/ср|дз|самостоят/i.test(lower)) return "#64748B";
+
+  return "#6366F1";
+}
+
+export function isJunkSubjectName(name: string): boolean {
+  const lower = name.toLowerCase();
+  const junkPatterns = [
+    "утверждаю",
+    "директор школы",
+    "согласовано",
+    "завуч школы",
+    "медсестра",
+    "психолог",
+    "расписание звонков",
+    "таймлайн",
+    "обед +",
+    "обед+",
+    "сбор и построение",
+    "урок независимости",
+    "проект презентации",
+    "месяц ",
+    "праздник ",
+    "первый звонок",
+    "день школьных",
+    "день видеоигр",
+    "день чист",
+    "день учител",
+    "день принят",
+    "день конституц",
+    "новый год",
+    "обязательные праздники",
+    "торжественная линейка",
+    "фруктовый перекус",
+    "второй завтрак",
+    "свободное время",
+  ];
+  return junkPatterns.some((pattern) => lower.includes(pattern));
+}
+
+export function resolveCanonicalSubject(rawName: string): {
+  canonicalName: string;
+  isLogikaB?: boolean;
+  extraNote?: string;
+} {
+  const clean = rawName.replace(/\s+/g, " ").trim();
+  const lower = clean.toLowerCase();
+
+  // 1. Логика Б / Логика (Б.) / Логика Б. -> Учитель Баходур Эшонов
+  if (/^логика\s*(?:\(?\s*б\.?\s*\)?|б\.?)$/i.test(clean)) {
+    return { canonicalName: "Логика", isLogikaB: true, extraNote: clean };
+  }
+  if (lower === "логика") {
+    return { canonicalName: "Логика" };
+  }
+
+  // 2. СР / С.Р. / Самостоятельная работа
+  if (/^(?:с\.?р\.?|самостоятельная\s+работа)$/i.test(clean)) {
+    return { canonicalName: "СР" };
+  }
+  if (lower.startsWith("ср - ") || lower.startsWith("ср-")) {
+    return { canonicalName: "СР", extraNote: clean.replace(/^ср\s*[-–—]\s*/i, "") };
+  }
+  if (lower.startsWith("самостоятельная работа -")) {
+    return { canonicalName: "СР", extraNote: clean.replace(/^самостоятельная работа\s*[-–—]\s*/i, "") };
+  }
+
+  // 3. Актёрское мастерство / Актерское мастерство / АМ
+  if (/^(?:акт[её]рское\s+мастерство(?:\s*-\s*)?|ам)$/i.test(clean)) {
+    return { canonicalName: "Актёрское мастерство" };
+  }
+
+  // 4. Science split variations
+  const sciMatch = clean.match(/^science\s+(?:(?:\d{1,2}-[А-ЯЁA-Z]\s+)?(.*))$/i);
+  if (sciMatch) {
+    return { canonicalName: "Science", extraNote: sciMatch[1]?.trim() };
+  }
+  if (lower === "science") {
+    return { canonicalName: "Science" };
+  }
+
+  // 5. Естествознание split variations
+  if (/^естествознание\s*\(([^)]+)\)$/i.test(clean)) {
+    const noteMatch = clean.match(/^естествознание\s*\(([^)]+)\)$/i);
+    return { canonicalName: "Естествознание", extraNote: noteMatch ? noteMatch[1].trim() : undefined };
+  }
+  if (/^(?:естетвенные\s+науки|естественные\s+науки(?:\s+\d{1,2}-[А-ЯЁA-Z]\s+класс)?)$/i.test(clean)) {
+    return { canonicalName: "Естествознание" };
+  }
+  if (lower === "физика естествознание") {
+    return { canonicalName: "Естествознание", extraNote: "Физика" };
+  }
+
+  // 6. Математика variations
+  if (/^математика\s*\(([^)]+)\)$/i.test(clean)) {
+    const mNote = clean.match(/^математика\s*\(([^)]+)\)$/i);
+    return { canonicalName: "Математика", extraNote: mNote ? mNote[1].trim() : undefined };
+  }
+  if (/^математика\s*[-–—]?\s*(?:\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс)$/i.test(clean)) {
+    return { canonicalName: "Математика" };
+  }
+
+  // 7. Калиграфия -> Каллиграфия
+  if (lower === "калиграфия") {
+    return { canonicalName: "Каллиграфия" };
+  }
+
+  // 8. Английский язык variations
+  if (lower === "английский зык" || /^английский язык\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Английский язык" };
+  }
+  if (/^английский язык\s*[-–—]?\s*3\s+группы$/i.test(clean)) {
+    return { canonicalName: "Английский язык", extraNote: "3 группы" };
+  }
+
+  // 9. Русский язык variations
+  if (/^русский язык\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Русский язык" };
+  }
+
+  // 10. Чтение variations
+  if (/^чтение\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Чтение" };
+  }
+
+  // 11. Музыка variations
+  if (/^музыка\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Музыка" };
+  }
+
+  // 12. Физика / Химия variations
+  if (/^физика\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Физика" };
+  }
+  if (/^химия\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Химия" };
+  }
+
+  // 13. География variations
+  if (/^география\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+классс?$/i.test(clean)) {
+    return { canonicalName: "География" };
+  }
+  if (/^география\s*[\/]\s*(?:основы экономических знаний|экономика)$/i.test(clean)) {
+    return { canonicalName: "География", extraNote: "Основы экономических знаний" };
+  }
+
+  // 14. История variations
+  if (/^(?:история\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс|истори\s+5\s+класся)$/i.test(clean)) {
+    return { canonicalName: "История" };
+  }
+  if (/^история\s+всемирна(?:я)?$/i.test(clean)) {
+    return { canonicalName: "История", extraNote: "Всемирная" };
+  }
+  if (/^история\s+древнего\s+мира$/i.test(clean)) {
+    return { canonicalName: "История", extraNote: "Древний мир" };
+  }
+
+  // 15. Узбекский язык variations
+  if (/^узбекский язык\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+класс$/i.test(clean)) {
+    return { canonicalName: "Узбекский язык" };
+  }
+
+  // 16. Плавание variations
+  if (/^плавание\s*[\/]\s*ср$/i.test(clean)) {
+    return { canonicalName: "Плавание", extraNote: "СР" };
+  }
+
+  // 17. Мезоновские среды -> Мезоновская среда
+  if (lower === "мезоновские среды") {
+    return { canonicalName: "Мезоновская среда" };
+  }
+
+  // 18. Келажак соати split variations
+  if (/^келажак соати\s*[\/]\s*(.+)$/i.test(clean)) {
+    const kMatch = clean.match(/^келажак соати\s*[\/]\s*(.+)$/i);
+    return { canonicalName: "Келажак соати", extraNote: kMatch ? kMatch[1].trim() : undefined };
+  }
+
+  // 19. Физическая культура -> Физкультура
+  if (lower === "физическая культура") {
+    return { canonicalName: "Физкультура" };
+  }
+
+  // 20. Домашнее задание -> ДЗ
+  if (lower === "домашнее задание") {
+    return { canonicalName: "ДЗ" };
+  }
+
+  // Точные совпадения с каноническими профилями без учета регистра
+  for (const cName of Object.keys(CANONICAL_SUBJECT_PROFILES)) {
+    if (cName.toLowerCase() === lower) {
+      return { canonicalName: cName };
+    }
+  }
+
+  return { canonicalName: clean };
+}
+
 export class ScheduleImportExportService {
   /**
    * Нормализует строку времени (например "08:30-9:10" или "12-00-12-40" -> "08:30 - 09:10")
@@ -363,6 +651,318 @@ export class ScheduleImportExportService {
   }
 
   /**
+   * Безопасно объединяет дублирующиеся предметы в БД,
+   * привязывает уроки "Логика (Б.)" к Баходуру Эшонову,
+   * раздает всем предметам концептуальные цвета и очищает мусорные записи без слотов.
+   */
+  static async consolidateSubjects(): Promise<ConsolidateSubjectsResult> {
+    const details: string[] = [];
+    let mergedCount = 0;
+    let cleanedCount = 0;
+    let coloredCount = 0;
+
+    let bahodurId = 0;
+    let logikaId = 0;
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Находим или создаем Баходура Эшонова в таблице Employee
+      let bahodur = await tx.employee.findFirst({
+        where: {
+          lastName: { equals: "Эшонов", mode: "insensitive" },
+          firstName: { startsWith: "Б", mode: "insensitive" },
+        },
+      });
+
+      if (!bahodur) {
+        bahodur = await tx.employee.create({
+          data: {
+            firstName: "Баходур",
+            lastName: "Эшонов",
+            position: "Учитель логики",
+            rate: 1.0,
+            hireDate: new Date("2022-09-01"),
+            status: "ACTIVE",
+          },
+        });
+        details.push(`Создан сотрудник Баходур Эшонов (id: ${bahodur.id})`);
+      }
+      bahodurId = bahodur.id;
+
+      // 2. Находим или создаем канонический предмет "Логика"
+      let canonicalLogika = await tx.subject.findFirst({
+        where: { name: { equals: "Логика", mode: "insensitive" } },
+      });
+
+      if (!canonicalLogika) {
+        canonicalLogika = await tx.subject.create({
+          data: {
+            name: "Логика",
+            shortName: "Лог.",
+            color: "#4F46E5",
+            description: "Логика и алгоритмика",
+          },
+        });
+        details.push(`Создан канонический предмет Логика (id: ${canonicalLogika.id})`);
+      } else {
+        await tx.subject.update({
+          where: { id: canonicalLogika.id },
+          data: {
+            name: "Логика",
+            shortName: "Лог.",
+            color: "#4F46E5",
+            description: "Логика и алгоритмика",
+          },
+        });
+      }
+      logikaId = canonicalLogika.id;
+
+      // Привязываем Баходура Эшонова к предмету Логика в TeacherSubject
+      const existingTS = await tx.teacherSubject.findUnique({
+        where: {
+          employeeId_subjectId: {
+            employeeId: bahodur.id,
+            subjectId: canonicalLogika.id,
+          },
+        },
+      });
+      if (!existingTS) {
+        await tx.teacherSubject.create({
+          data: {
+            employeeId: bahodur.id,
+            subjectId: canonicalLogika.id,
+            isPrimary: true,
+          },
+        });
+        details.push(`Баходур Эшонов привязан к предмету Логика в TeacherSubject`);
+      }
+
+      // 3. Загружаем все предметы из БД
+      const allSubjects = await tx.subject.findMany({
+        include: {
+          schedules: true,
+          TeacherSubject: true,
+        },
+      });
+
+      // Группируем предметы по каноническому имени
+      const groups = new Map<
+        string,
+        {
+          primarySubject?: (typeof allSubjects)[0];
+          duplicates: Array<{
+            subject: (typeof allSubjects)[0];
+            isLogikaB?: boolean;
+            extraNote?: string;
+          }>;
+        }
+      >();
+
+      for (const s of allSubjects) {
+        // Проверяем на явный мусор с 0 слотов
+        if (isJunkSubjectName(s.name) && s.schedules.length === 0 && s.TeacherSubject.length === 0) {
+          await tx.subject.delete({ where: { id: s.id } });
+          cleanedCount++;
+          details.push(`Удален пустой мусорный предмет: "${s.name}" (id: ${s.id})`);
+          continue;
+        }
+
+        const resolved = resolveCanonicalSubject(s.name);
+        const cName = resolved.canonicalName;
+
+        let entry = groups.get(cName);
+        if (!entry) {
+          entry = { duplicates: [] };
+          groups.set(cName, entry);
+        }
+
+        if (s.name === cName && !resolved.isLogikaB) {
+          if (!entry.primarySubject) {
+            entry.primarySubject = s;
+          } else {
+            entry.duplicates.push({ subject: s, isLogikaB: resolved.isLogikaB, extraNote: resolved.extraNote });
+          }
+        } else {
+          entry.duplicates.push({ subject: s, isLogikaB: resolved.isLogikaB, extraNote: resolved.extraNote });
+        }
+      }
+
+      // 4. Выполняем слияние дубликатов в канонический предмет
+      for (const [canonicalName, group] of groups.entries()) {
+        let primary = group.primarySubject;
+
+        if (!primary) {
+          if (canonicalName === "Логика") {
+            primary = canonicalLogika;
+          } else {
+            const bestCandidate = group.duplicates.find(
+              (d) => d.subject.name.toLowerCase() === canonicalName.toLowerCase()
+            );
+            if (bestCandidate) {
+              primary = bestCandidate.subject;
+              await tx.subject.update({
+                where: { id: primary.id },
+                data: {
+                  name: canonicalName,
+                  color: CANONICAL_SUBJECT_PROFILES[canonicalName]?.color || getSubjectColor(canonicalName),
+                  shortName: CANONICAL_SUBJECT_PROFILES[canonicalName]?.shortName || primary.shortName,
+                  description: CANONICAL_SUBJECT_PROFILES[canonicalName]?.description || primary.description,
+                },
+              });
+              group.duplicates = group.duplicates.filter((d) => d.subject.id !== primary!.id);
+            } else {
+              primary = await tx.subject.create({
+                data: {
+                  name: canonicalName,
+                  color: CANONICAL_SUBJECT_PROFILES[canonicalName]?.color || getSubjectColor(canonicalName),
+                  shortName: CANONICAL_SUBJECT_PROFILES[canonicalName]?.shortName || null,
+                  description: CANONICAL_SUBJECT_PROFILES[canonicalName]?.description || null,
+                },
+                include: {
+                  schedules: true,
+                  TeacherSubject: true,
+                },
+              });
+              details.push(`Создан целевой канонический предмет: "${canonicalName}" (id: ${primary.id})`);
+            }
+          }
+        }
+
+        const primaryId = primary.id;
+
+        for (const item of group.duplicates) {
+          const dup = item.subject;
+          if (dup.id === primaryId) continue;
+
+          // 4.1 Переносим слоты расписания
+          const dupSlots = await tx.scheduleSlot.findMany({
+            where: { subjectId: dup.id },
+          });
+
+          for (const slot of dupSlots) {
+            const existingInCell = await tx.scheduleSlot.findUnique({
+              where: {
+                dayOfWeek_timeSlotId_groupId: {
+                  dayOfWeek: slot.dayOfWeek,
+                  timeSlotId: slot.timeSlotId,
+                  groupId: slot.groupId,
+                },
+              },
+            });
+
+            const newTeacherId = item.isLogikaB ? bahodurId : (slot.teacherId ?? null);
+            let combinedNotes = slot.notes;
+            if (item.isLogikaB && (!combinedNotes || !combinedNotes.includes("Логика"))) {
+              combinedNotes = combinedNotes ? `${combinedNotes} (Логика Б)` : "Логика (Б.)";
+            } else if (item.extraNote && (!combinedNotes || !combinedNotes.includes(item.extraNote))) {
+              combinedNotes = combinedNotes ? `${combinedNotes} (${item.extraNote})` : item.extraNote;
+            }
+
+            if (existingInCell && existingInCell.id !== slot.id) {
+              await tx.scheduleSlot.update({
+                where: { id: existingInCell.id },
+                data: {
+                  subjectId: primaryId,
+                  teacherId: existingInCell.teacherId || newTeacherId,
+                  notes: existingInCell.notes || combinedNotes || null,
+                },
+              });
+              await tx.scheduleSlot.delete({ where: { id: slot.id } });
+            } else {
+              await tx.scheduleSlot.update({
+                where: { id: slot.id },
+                data: {
+                  subjectId: primaryId,
+                  teacherId: newTeacherId,
+                  notes: combinedNotes || null,
+                },
+              });
+            }
+          }
+
+          // 4.2 Переносим TeacherSubject
+          const dupTeacherSubjects = await tx.teacherSubject.findMany({
+            where: { subjectId: dup.id },
+          });
+          for (const ts of dupTeacherSubjects) {
+            const exists = await tx.teacherSubject.findUnique({
+              where: {
+                employeeId_subjectId: {
+                  employeeId: ts.employeeId,
+                  subjectId: primaryId,
+                },
+              },
+            });
+            if (exists) {
+              await tx.teacherSubject.delete({ where: { id: ts.id } });
+            } else {
+              await tx.teacherSubject.update({
+                where: { id: ts.id },
+                data: { subjectId: primaryId },
+              });
+            }
+          }
+
+          // 4.3 Переносим LmsSubject
+          const dupLmsSubjects = await tx.lmsSubject.findMany({
+            where: { erpSubjectId: dup.id },
+          });
+          for (const lms of dupLmsSubjects) {
+            const exists = await tx.lmsSubject.findUnique({
+              where: { erpSubjectId: primaryId },
+            });
+            if (exists) {
+              await tx.lmsSubject.update({
+                where: { id: lms.id },
+                data: { erpSubjectId: null },
+              });
+            } else {
+              await tx.lmsSubject.update({
+                where: { id: lms.id },
+                data: { erpSubjectId: primaryId },
+              });
+            }
+          }
+
+          // 4.4 Удаляем дублирующий предмет
+          await tx.subject.delete({ where: { id: dup.id } });
+          mergedCount++;
+          details.push(`Предмет "${dup.name}" (id: ${dup.id}) слит с "${canonicalName}" (id: ${primaryId})`);
+        }
+      }
+
+      // 5. Обновляем цвета и краткие имена для ВСЕХ оставшихся предметов
+      const remainingSubjects = await tx.subject.findMany();
+      for (const sub of remainingSubjects) {
+        const profile = CANONICAL_SUBJECT_PROFILES[sub.name];
+        const newColor = profile?.color || getSubjectColor(sub.name);
+        const newShort = profile?.shortName || sub.shortName || sub.name.slice(0, 7);
+        const newDesc = profile?.description || sub.description;
+
+        if (sub.color !== newColor || sub.shortName !== newShort || (newDesc && sub.description !== newDesc)) {
+          await tx.subject.update({
+            where: { id: sub.id },
+            data: {
+              color: newColor,
+              shortName: newShort,
+              description: newDesc || sub.description,
+            },
+          });
+          coloredCount++;
+        }
+      }
+    });
+
+    return {
+      mergedCount,
+      cleanedCount,
+      coloredCount,
+      bahodurEshonovId: bahodurId,
+      logikaSubjectId: logikaId,
+      details,
+    };
+  }
+
+  /**
    * Проверяет, является ли строка перерывом / приемом пищи
    */
   static isBreakText(text: string): boolean {
@@ -400,11 +1000,38 @@ export class ScheduleImportExportService {
       return { subjectName: "" };
     }
 
+    // 0. Специальный паттерн: Логика Б / Логика (Б.) / Логика Б. -> Учитель Баходур Эшонов
+    if (/^логика\s*(?:\(?\s*б\.?\s*\)?|б\.?)$/i.test(trimmed)) {
+      return {
+        subjectName: "Логика",
+        teacherName: "Эшонов Баходур",
+        notes: trimmed,
+      };
+    }
+
+    // 0.1 Нормализация сокращений и типичных вариантов
+    // СР / С.Р. / Самостоятельная работа
+    if (/^(?:с\.?р\.?|самостоятельная\s+работа)$/i.test(trimmed)) {
+      return { subjectName: "СР", notes: trimmed };
+    }
+
+    // Актёрское мастерство / Актерское мастерство / АМ
+    if (/^(?:акт[её]рское\s+мастерство(?:\s*-\s*)?|ам)$/i.test(trimmed)) {
+      return { subjectName: "Актёрское мастерство", notes: trimmed };
+    }
+
+    // Science split patterns (например Science 5-А физика)
+    const scienceSplit = trimmed.match(/^science\s+(?:(?:\d{1,2}-[А-ЯЁA-Z]\s+)?(.*))$/i);
+    if (scienceSplit) {
+      return { subjectName: "Science", notes: trimmed };
+    }
+
     // 1. Паттерн "Музыка Латыпова Э.Р." или "Русский яз. Темлянцева В." (ФИО учителя в ячейке)
     const teacherMatch = trimmed.match(/^(.*?)\s+([А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.?(?:[А-ЯЁ]\.?)?)$/);
     if (teacherMatch && teacherMatch[1].length > 2) {
+      const resolved = resolveCanonicalSubject(teacherMatch[1].trim());
       return {
-        subjectName: teacherMatch[1].trim(),
+        subjectName: resolved.canonicalName,
         teacherName: teacherMatch[2].trim(),
         notes: trimmed,
       };
@@ -415,8 +1042,9 @@ export class ScheduleImportExportService {
       /^(.*?)\s+((?:\d+\/\d+|\d+\/лаб\.?|\d+\/мини зал|\d+|каб\.?\s*\d+|мини зал|лаб\.?))$/i
     );
     if (roomMatch && roomMatch[1].length > 2) {
+      const resolved = resolveCanonicalSubject(roomMatch[1].trim());
       return {
-        subjectName: roomMatch[1].trim(),
+        subjectName: resolved.canonicalName,
         roomName: roomMatch[2].trim(),
         notes: trimmed,
       };
@@ -425,14 +1053,21 @@ export class ScheduleImportExportService {
     // 3. Дополнительный паттерн для кабинетов с префиксом Кабинет/каб./зал
     const genericRoomMatch = trimmed.match(/^(.*?)\s+(?:Кабинеты?|каб\.?|зал|лаб\.?|№)\s*(.*)$/i);
     if (genericRoomMatch && genericRoomMatch[1].length > 2) {
+      const resolved = resolveCanonicalSubject(genericRoomMatch[1].trim());
       return {
-        subjectName: genericRoomMatch[1].trim(),
+        subjectName: resolved.canonicalName,
         roomName: genericRoomMatch[2].trim() || genericRoomMatch[0].replace(genericRoomMatch[1], "").trim(),
         notes: trimmed,
       };
     }
 
-    return { subjectName: trimmed };
+    // 4. Общая каноническая нормализация предмета
+    const resolved = resolveCanonicalSubject(trimmed);
+    return {
+      subjectName: resolved.canonicalName,
+      teacherName: resolved.isLogikaB ? "Эшонов Баходур" : undefined,
+      notes: resolved.extraNote ? `${trimmed} (${resolved.extraNote})` : trimmed,
+    };
   }
 
   /**
@@ -782,8 +1417,9 @@ export class ScheduleImportExportService {
    * Сравнивает входящие слоты с существующими в базе данных
    */
   static async computeDiff(incomingSlots: ParsedSlot[]): Promise<ScheduleDiffResult> {
-    // Сначала безопасно дедуплицируем классы (например "1A" и "1-А")
+    // Сначала безопасно дедуплицируем классы (например "1A" и "1-А") и предметы
     await this.consolidateGroups();
+    await this.consolidateSubjects();
 
     // Загружаем справочники
     const [groups, subjects, timeSlots, rooms, employees, existingSlots] = await Promise.all([
@@ -1133,14 +1769,19 @@ export class ScheduleImportExportService {
         } else if (item.status === "ADDED" || item.status === "MODIFIED") {
           if (!item.newValue) continue;
 
-          // Находим или создаем предмет
-          const subKey = item.newValue.subjectName.trim().toLowerCase();
+          // Находим или создаем предмет с каноническим профилем и концептуальным цветом
+          const resolved = resolveCanonicalSubject(item.newValue.subjectName);
+          const canonicalName = resolved.canonicalName;
+          const subKey = canonicalName.trim().toLowerCase();
           let subjectId = subjectMap.get(subKey);
           if (!subjectId) {
+            const profile = CANONICAL_SUBJECT_PROFILES[canonicalName];
             const newSub = await tx.subject.create({
               data: {
-                name: item.newValue.subjectName.trim(),
-                color: "#007AFF",
+                name: canonicalName,
+                color: profile?.color || getSubjectColor(canonicalName),
+                shortName: profile?.shortName || null,
+                description: profile?.description || null,
               },
             });
             subjectId = newSub.id;
@@ -1165,13 +1806,17 @@ export class ScheduleImportExportService {
           let targetTeacherId: number | null = null;
           if (item.newValue.teacherName) {
             const rawTeacher = item.newValue.teacherName.trim().toLowerCase();
+            const words = rawTeacher.split(/\s+/).filter(Boolean);
             const found = employees.find((e) => {
               const full = `${e.lastName} ${e.firstName}`.toLowerCase();
+              const fullRev = `${e.firstName} ${e.lastName}`.toLowerCase();
               const short = `${e.lastName} ${e.firstName[0]}.`.toLowerCase();
               return (
                 full.includes(rawTeacher) ||
+                fullRev.includes(rawTeacher) ||
                 short.includes(rawTeacher) ||
-                rawTeacher.includes(e.lastName.toLowerCase())
+                rawTeacher.includes(e.lastName.toLowerCase()) ||
+                (words.length > 1 && words.every((w) => full.includes(w) || fullRev.includes(w)))
               );
             });
             if (found) {
