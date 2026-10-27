@@ -1048,7 +1048,7 @@ model ScheduleSlot {
   groupId    Int // Класс
   subjectId  Int
   subject    Subject  @relation(fields: [subjectId], references: [id])
-  teacherId  Int // Учитель (employeeId)
+  teacherId  Int? // Учитель (employeeId) - опционально
   roomId     Int?
   room       Room?    @relation(fields: [roomId], references: [id])
   isActive   Boolean  @default(true)

@@ -236,12 +236,12 @@ router.get("/grid/:groupId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
     orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
   });
 
-  // Получаем информацию об учителях
-  const teacherIds = [...new Set(slots.map((s) => s.teacherId))];
-  const teachers = await prisma.employee.findMany({
+  // Получаем информацию об учителях (только если teacherId задан)
+  const teacherIds = [...new Set(slots.map((s) => s.teacherId).filter((id): id is number => typeof id === "number"))];
+  const teachers = teacherIds.length > 0 ? await prisma.employee.findMany({
     where: { id: { in: teacherIds } },
     select: { id: true, firstName: true, lastName: true },
-  });
+  }) : [];
   const teacherMap = Object.fromEntries(teachers.map((t) => [t.id, t]));
 
   // Формируем сетку: dayOfWeek -> timeSlotNumber -> slot
@@ -251,10 +251,10 @@ router.get("/grid/:groupId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
   }
 
   for (const slot of slots) {
-    const teacher = teacherMap[slot.teacherId];
+    const teacher = slot.teacherId ? teacherMap[slot.teacherId] : null;
     grid[slot.dayOfWeek][slot.timeSlot.number] = {
       ...slot,
-      teacherName: teacher ? `${teacher.lastName} ${teacher.firstName[0]}.` : "—",
+      teacherName: teacher ? `${teacher.lastName} ${teacher.firstName[0]}.` : "",
     };
   }
 
@@ -310,18 +310,18 @@ router.get("/teacher-grid/:teacherId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN",
 router.post("/slots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
   const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, notes } = req.body;
 
-  if (!dayOfWeek || !timeSlotId || !groupId || !subjectId || !teacherId) {
+  if (!dayOfWeek || !timeSlotId || !groupId || !subjectId) {
     return res.status(400).json({
-      error: "День недели, урок, класс, предмет и учитель обязательны",
+      error: "День недели, урок, класс и предмет обязательны",
     });
   }
 
-  // Проверка конфликтов
+  // Проверка конфликтов (только если учитель указан)
   const conflicts = await checkConflicts({
     dayOfWeek: Number(dayOfWeek),
     timeSlotId: Number(timeSlotId),
     groupId: Number(groupId),
-    teacherId: Number(teacherId),
+    teacherId: teacherId ? Number(teacherId) : undefined,
     roomId: roomId ? Number(roomId) : undefined,
   });
 
@@ -338,7 +338,7 @@ router.post("/slots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, re
       timeSlotId: Number(timeSlotId),
       groupId: Number(groupId),
       subjectId: Number(subjectId),
-      teacherId: Number(teacherId),
+      teacherId: teacherId ? Number(teacherId) : null,
       roomId: roomId ? Number(roomId) : null,
       notes,
     },
@@ -364,24 +364,26 @@ router.put("/slots/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req,
       return res.status(404).json({ error: "Слот не найден" });
     }
 
+    const tId = teacherId !== undefined ? (teacherId ? Number(teacherId) : undefined) : currentSlot.teacherId ?? undefined;
+
     const conflicts = await checkConflicts(
       {
         dayOfWeek: Number(dayOfWeek ?? currentSlot.dayOfWeek),
         timeSlotId: Number(timeSlotId ?? currentSlot.timeSlotId),
         groupId: Number(groupId ?? currentSlot.groupId),
-        teacherId: Number(teacherId ?? currentSlot.teacherId),
+        teacherId: tId,
         roomId: roomId !== undefined ? (roomId ? Number(roomId) : undefined) : currentSlot.roomId ?? undefined,
       },
       Number(id)
     );
 
-    if (conflicts.length > 0) {
-      return res.status(409).json({
-        error: "Обнаружены конфликты в расписании",
-        conflicts,
-      });
-    }
+  if (conflicts.length > 0) {
+    return res.status(409).json({
+      error: "Обнаружены конфликты в расписании",
+      conflicts,
+    });
   }
+}
 
   const slot = await prisma.scheduleSlot.update({
     where: { id: Number(id) },
@@ -390,7 +392,7 @@ router.put("/slots/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req,
       ...(timeSlotId !== undefined && { timeSlotId: Number(timeSlotId) }),
       ...(groupId !== undefined && { groupId: Number(groupId) }),
       ...(subjectId !== undefined && { subjectId: Number(subjectId) }),
-      ...(teacherId !== undefined && { teacherId: Number(teacherId) }),
+      ...(teacherId !== undefined && { teacherId: teacherId ? Number(teacherId) : null }),
       ...(roomId !== undefined && { roomId: roomId ? Number(roomId) : null }),
       ...(notes !== undefined && { notes }),
       ...(isActive !== undefined && { isActive }),
@@ -441,22 +443,24 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
     ...(excludeSlotId && { id: { not: excludeSlotId } }),
   };
 
-  // 1. Проверка: учитель уже занят в это время
-  const teacherConflict = await prisma.scheduleSlot.findFirst({
-    where: { ...baseWhere, teacherId },
-    include: { subject: true, room: true },
-  });
-  if (teacherConflict) {
-    const teacher = await prisma.employee.findUnique({
-      where: { id: teacherId },
-      select: { firstName: true, lastName: true },
+  // 1. Проверка: учитель уже занят в это время (если учитель указан)
+  if (teacherId) {
+    const teacherConflict = await prisma.scheduleSlot.findFirst({
+      where: { ...baseWhere, teacherId },
+      include: { subject: true, room: true },
     });
-    const group = await prisma.group.findUnique({ where: { id: teacherConflict.groupId } });
-    conflicts.push({
-      type: "teacher",
-      message: `Учитель ${teacher?.lastName} ${teacher?.firstName} уже ведёт урок в классе ${group?.name || teacherConflict.groupId}`,
-      slotId: teacherConflict.id,
-    });
+    if (teacherConflict) {
+      const teacher = await prisma.employee.findUnique({
+        where: { id: teacherId },
+        select: { firstName: true, lastName: true },
+      });
+      const group = await prisma.group.findUnique({ where: { id: teacherConflict.groupId } });
+      conflicts.push({
+        type: "teacher",
+        message: `Учитель ${teacher?.lastName} ${teacher?.firstName} уже ведёт урок в классе ${group?.name || teacherConflict.groupId}`,
+        slotId: teacherConflict.id,
+      });
+    }
   }
 
   // 2. Проверка: класс уже занят в это время
@@ -541,6 +545,7 @@ router.get("/all-conflicts", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (
     // Проверка учителей
     const teacherGroups: Record<number, typeof allSlots> = {};
     for (const slot of slots) {
+      if (!slot.teacherId) continue;
       if (!teacherGroups[slot.teacherId]) teacherGroups[slot.teacherId] = [];
       teacherGroups[slot.teacherId].push(slot);
     }
@@ -741,20 +746,44 @@ router.post(
         return res.status(400).json({ error: "Файл расписания не был передан" });
       }
 
+      const isXlsx =
+        req.file.originalname.toLowerCase().endsWith(".xlsx") ||
+        req.file.originalname.toLowerCase().endsWith(".xls");
+      let availableSheets: string[] = [];
+      let defaultSheet = "";
+      if (isXlsx) {
+        const sheetInfo = ScheduleImportExportService.getAvailableSheets(req.file.buffer);
+        availableSheets = sheetInfo.sheets;
+        defaultSheet = sheetInfo.defaultSheet;
+      }
+
+      const requestedSheet =
+        (req.body?.sheetName as string) || (req.query?.sheetName as string) || defaultSheet;
+
       // Парсим файл в 2D сетку
-      const grid = ScheduleImportExportService.fileToGrid(req.file.buffer, req.file.originalname);
+      const grid = ScheduleImportExportService.fileToGrid(
+        req.file.buffer,
+        req.file.originalname,
+        requestedSheet
+      );
       // Извлекаем уроки
       const parsedSlots = ScheduleImportExportService.parseGrid(grid);
 
       if (parsedSlots.length === 0) {
         return res.status(400).json({
-          error: "В файле не найдено корректных уроков. Проверьте заголовки дней и классов.",
+          error: "В файле (или выбранном листе) не найдено корректных уроков. Проверьте заголовки дней и классов.",
+          availableSheets,
+          selectedSheet: requestedSheet,
         });
       }
 
       // Вычисляем Diff с текущей БД
       const diffResult = await ScheduleImportExportService.computeDiff(parsedSlots);
-      return res.json(diffResult);
+      return res.json({
+        ...diffResult,
+        availableSheets,
+        selectedSheet: requestedSheet,
+      });
     } catch (error: any) {
       console.error("Schedule import preview error:", error);
       return res.status(400).json({ error: error.message || "Ошибка при разборе файла расписания" });

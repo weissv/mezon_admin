@@ -89,6 +89,8 @@ export interface ScheduleDiffResult {
     totalCount: number;
   }>;
   diffItems: DiffItem[];
+  availableSheets?: string[];
+  selectedSheet?: string;
 }
 
 export class ScheduleImportExportService {
@@ -168,16 +170,33 @@ export class ScheduleImportExportService {
   }
 
   /**
-   * Разбирает текст ячейки урока (выделяет предмет, кабинет, заметки)
+   * Разбирает текст ячейки урока (выделяет предмет, кабинет, учителя, заметки)
    */
-  static parseLessonCell(cellText: string): { subjectName: string; roomName?: string; notes?: string } {
+  static parseLessonCell(cellText: string): {
+    subjectName: string;
+    roomName?: string;
+    teacherName?: string;
+    notes?: string;
+  } {
     const trimmed = cellText.trim();
     if (!trimmed || trimmed === "—" || trimmed === "-") {
       return { subjectName: "" };
     }
 
-    // Проверяем паттерны вроде "Узбекский язык 4/мини зал" или "Информатика / лаб."
-    const roomMatch = trimmed.match(/^(.*?)\s+(?:Кабинеты?|каб\.?|зал|лаб\.?|№|\d+\/)(.*)$/i);
+    // 1. Паттерн "Музыка Латыпова Э.Р." или "Русский яз. Темлянцева В." (ФИО учителя в ячейке)
+    const teacherMatch = trimmed.match(/^(.*?)\s+([А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.?(?:[А-ЯЁ]\.?)?)$/);
+    if (teacherMatch && teacherMatch[1].length > 2) {
+      return {
+        subjectName: teacherMatch[1].trim(),
+        teacherName: teacherMatch[2].trim(),
+        notes: trimmed,
+      };
+    }
+
+    // 2. Паттерны кабинетов: "Speaking club 3/мини зал", "Узбекский язык  4/мини зал", "Английский язык 7/3", "Узбекский язык 3/лаб.", "Узбекский язык 7"
+    const roomMatch = trimmed.match(
+      /^(.*?)\s+((?:\d+\/\d+|\d+\/лаб\.?|\d+\/мини зал|\d+|каб\.?\s*\d+|мини зал|лаб\.?))$/i
+    );
     if (roomMatch && roomMatch[1].length > 2) {
       return {
         subjectName: roomMatch[1].trim(),
@@ -186,12 +205,13 @@ export class ScheduleImportExportService {
       };
     }
 
-    // Паттерн "Музыка Латыпова Э.Р." (ФИО учителя в ячейке)
-    const teacherMatch = trimmed.match(/^(.*?)\s+([А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.[А-ЯЁ]\.?)$/);
-    if (teacherMatch && teacherMatch[1].length > 2) {
+    // 3. Дополнительный паттерн для кабинетов с префиксом Кабинет/каб./зал
+    const genericRoomMatch = trimmed.match(/^(.*?)\s+(?:Кабинеты?|каб\.?|зал|лаб\.?|№)\s*(.*)$/i);
+    if (genericRoomMatch && genericRoomMatch[1].length > 2) {
       return {
-        subjectName: teacherMatch[1].trim(),
-        notes: teacherMatch[2].trim(),
+        subjectName: genericRoomMatch[1].trim(),
+        roomName: genericRoomMatch[2].trim() || genericRoomMatch[0].replace(genericRoomMatch[1], "").trim(),
+        notes: trimmed,
       };
     }
 
@@ -199,9 +219,41 @@ export class ScheduleImportExportService {
   }
 
   /**
-   * Читает файл (CSV или XLSX) в 2D массив строк
+   * Возвращает список всех листов книги и рекомендуемый активный лист расписания
    */
-  static fileToGrid(buffer: Buffer, filename: string): string[][] {
+  static getAvailableSheets(buffer: Buffer): { sheets: string[]; defaultSheet: string } {
+    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const sheets = workbook.SheetNames || [];
+    if (sheets.length === 0) {
+      return { sheets: ["Sheet1"], defaultSheet: "Sheet1" };
+    }
+
+    let bestSheet = sheets[0];
+
+    // Проверяем листы на наличие ключевых слов дней недели
+    for (const name of sheets) {
+      const lower = name.toLowerCase();
+      const ws = workbook.Sheets[name];
+      if (!ws) continue;
+      const sample = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }) as string[][];
+      const hasDays = sample.slice(0, 10).some((row) =>
+        row.some((cell) => DAYS_MAP[(cell || "").toString().trim().toLowerCase()])
+      );
+      if (hasDays) {
+        bestSheet = name;
+        if (lower.includes("начальн") || lower.includes("1 полугодие") || lower.includes("(н)")) {
+          return { sheets, defaultSheet: name };
+        }
+      }
+    }
+
+    return { sheets, defaultSheet: bestSheet };
+  }
+
+  /**
+   * Читает файл (CSV или XLSX) в 2D массив строк с поддержкой выбора листа
+   */
+  static fileToGrid(buffer: Buffer, filename: string, sheetName?: string): string[][] {
     const isCsv = filename.toLowerCase().endsWith(".csv");
     if (isCsv) {
       const text = buffer.toString("utf-8");
@@ -219,8 +271,11 @@ export class ScheduleImportExportService {
 
     // Excel workbook
     const workbook = XLSX.read(buffer, { type: "buffer" });
-    const sheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[sheetName];
+    const targetSheet =
+      sheetName && workbook.Sheets[sheetName]
+        ? sheetName
+        : this.getAvailableSheets(buffer).defaultSheet;
+    const sheet = workbook.Sheets[targetSheet] || workbook.Sheets[workbook.SheetNames[0]];
     return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as string[][];
   }
 
@@ -337,6 +392,9 @@ export class ScheduleImportExportService {
         continue;
       }
 
+      let rowHasLessons = false;
+      const rowSlots: ParsedSlot[] = [];
+
       // Ищем время для каждого дня
       for (const span of daySpans) {
         // Находим время для этого дня в текущей строке
@@ -384,19 +442,26 @@ export class ScheduleImportExportService {
 
           const parsed = this.parseLessonCell(cellValue);
           if (parsed.subjectName) {
-            slots.push({
+            rowSlots.push({
               dayOfWeek: span.dayOfWeek,
+              timeSlotNumber: currentLessonNumber,
               startTime: timeRange.startTime,
               endTime: timeRange.endTime,
               groupName: meta.groupName,
               subjectName: parsed.subjectName,
               roomName: parsed.roomName,
+              teacherName: parsed.teacherName,
               notes: parsed.notes,
             });
+            rowHasLessons = true;
           }
         }
       }
-      currentLessonNumber++;
+
+      if (rowHasLessons) {
+        slots.push(...rowSlots);
+        currentLessonNumber++;
+      }
     }
 
     return slots;
@@ -522,6 +587,7 @@ export class ScheduleImportExportService {
           newValue: {
             subjectName: incoming.subjectName,
             roomName: incoming.roomName,
+            teacherName: incoming.teacherName,
             notes: incoming.notes,
           },
         });
@@ -542,7 +608,7 @@ export class ScheduleImportExportService {
           oldValue: {
             subjectName: existing.subject.name,
             roomName: existing.room?.name,
-            teacherName: employeeMap.get(existing.teacherId),
+            teacherName: existing.teacherId ? employeeMap.get(existing.teacherId) : undefined,
           },
         });
       } else if (existing && incoming) {
@@ -551,8 +617,12 @@ export class ScheduleImportExportService {
         const isRoomDiff = incoming.roomName
           ? existing.room?.name?.trim().toLowerCase() !== incoming.roomName.trim().toLowerCase()
           : false;
+        const oldTeacher = existing.teacherId ? employeeMap.get(existing.teacherId) : undefined;
+        const isTeacherDiff = incoming.teacherName
+          ? oldTeacher?.trim().toLowerCase() !== incoming.teacherName.trim().toLowerCase()
+          : false;
 
-        if (isSubjectDiff || isRoomDiff) {
+        if (isSubjectDiff || isRoomDiff || isTeacherDiff) {
           // MODIFIED
           modifiedCount++;
           affectedDaysSet.add(dayOfWeek);
@@ -569,11 +639,12 @@ export class ScheduleImportExportService {
             oldValue: {
               subjectName: existing.subject.name,
               roomName: existing.room?.name,
-              teacherName: employeeMap.get(existing.teacherId),
+              teacherName: oldTeacher,
             },
             newValue: {
               subjectName: incoming.subjectName,
               roomName: incoming.roomName,
+              teacherName: incoming.teacherName,
               notes: incoming.notes,
             },
           });
@@ -591,11 +662,12 @@ export class ScheduleImportExportService {
             oldValue: {
               subjectName: existing.subject.name,
               roomName: existing.room?.name,
-              teacherName: employeeMap.get(existing.teacherId),
+              teacherName: oldTeacher,
             },
             newValue: {
               subjectName: incoming.subjectName,
               roomName: incoming.roomName,
+              teacherName: incoming.teacherName,
             },
           });
         }
@@ -753,11 +825,23 @@ export class ScheduleImportExportService {
             }
           }
 
-          // Подбираем профильного учителя для предмета или классного руководителя
-          const targetTeacherId =
-            teacherBySubject.get(subjectId) ||
-            groups.find((g) => g.id === groupId)?.teacherId ||
-            fallbackTeacherId;
+          // Назначаем учителя ТОЛЬКО если он явно указан в файле (если нет - teacherId: null)
+          let targetTeacherId: number | null = null;
+          if (item.newValue.teacherName) {
+            const rawTeacher = item.newValue.teacherName.trim().toLowerCase();
+            const found = employees.find((e) => {
+              const full = `${e.lastName} ${e.firstName}`.toLowerCase();
+              const short = `${e.lastName} ${e.firstName[0]}.`.toLowerCase();
+              return (
+                full.includes(rawTeacher) ||
+                short.includes(rawTeacher) ||
+                rawTeacher.includes(e.lastName.toLowerCase())
+              );
+            });
+            if (found) {
+              targetTeacherId = found.id;
+            }
+          }
 
           // Сохраняем (upsert по уникальному ключу [dayOfWeek, timeSlotId, groupId])
           await tx.scheduleSlot.upsert({
@@ -780,6 +864,7 @@ export class ScheduleImportExportService {
             },
             update: {
               subjectId,
+              teacherId: targetTeacherId,
               roomId,
               notes: item.newValue.notes || null,
               isActive: true,

@@ -152,6 +152,8 @@ export default function SchedulePage() {
  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
  const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
  const [diffResult, setDiffResult] = useState<ScheduleDiffResult | null>(null);
+ const [lastImportFile, setLastImportFile] = useState<File | null>(null);
+ const [isChangingSheet, setIsChangingSheet] = useState(false);
  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
 
  // UI states
@@ -206,7 +208,12 @@ export default function SchedulePage() {
  setSubjects(Array.isArray(subjectsData) ? subjectsData : []);
  setRooms(Array.isArray(roomsData) ? roomsData : []);
  setTimeSlots(Array.isArray(timeSlotsData) ? timeSlotsData : []);
- setGroups(Array.isArray(groupsData) ? groupsData : []);
+
+ // Естественная сортировка классов: 1-А, 1-Б, 2-А ... 11-Б
+ const groupsList = (Array.isArray(groupsData) ? groupsData : []).sort((a: Group, b: Group) =>
+   a.name.localeCompare(b.name, "ru", { numeric: true, sensitivity: "base" })
+ );
+ setGroups(groupsList);
  
  // employees может вернуть {items: [], total: number} или массив
  const employeesList = Array.isArray(employeesData) 
@@ -215,7 +222,6 @@ export default function SchedulePage() {
  setEmployees(employeesList);
 
  // Auto-select first group
- const groupsList = Array.isArray(groupsData) ? groupsData : [];
  if (groupsList.length > 0 && !selectedGroupId) {
  setSelectedGroupId(groupsList[0].id);
 }
@@ -225,6 +231,23 @@ export default function SchedulePage() {
  setLoading(false);
 }
 };
+
+ const handleSheetChange = async (sheetName: string) => {
+   if (!lastImportFile) return;
+   setIsChangingSheet(true);
+   try {
+     const formData = new FormData();
+     formData.append("file", lastImportFile);
+     formData.append("sheetName", sheetName);
+     const response = await api.post<ScheduleDiffResult>("/api/schedule/import/preview", formData);
+     setDiffResult(response);
+     toast.success(`Переключено на лист: ${sheetName}`);
+   } catch (err: any) {
+     toast.error("Не удалось разобрать лист", { description: err?.message });
+   } finally {
+     setIsChangingSheet(false);
+   }
+ };
 
  const loadScheduleGrid = async () => {
  if (viewMode ==="group"&& selectedGroupId) {
@@ -290,7 +313,7 @@ export default function SchedulePage() {
  dayOfWeek,
  timeSlotId,
  subjectId: subjects[0]?.id || 0,
- teacherId: teachers[0]?.id || 0,
+ teacherId: 0,
  roomId: 0,
  notes:"",
 });
@@ -304,7 +327,7 @@ export default function SchedulePage() {
  dayOfWeek: slot.dayOfWeek,
  timeSlotId: slot.timeSlotId,
  subjectId: slot.subjectId,
- teacherId: slot.teacherId,
+ teacherId: slot.teacherId || 0,
  roomId: slot.roomId || 0,
  notes: slot.notes ||"",
 });
@@ -320,7 +343,7 @@ export default function SchedulePage() {
  dayOfWeek: slotForm.dayOfWeek,
  timeSlotId: slotForm.timeSlotId,
  groupId: selectedGroupId,
- teacherId: slotForm.teacherId,
+ teacherId: slotForm.teacherId ? Number(slotForm.teacherId) : undefined,
  roomId: slotForm.roomId || undefined,
  excludeSlotId: editingSlot?.id,
 });
@@ -331,7 +354,7 @@ export default function SchedulePage() {
 };
 
  useEffect(() => {
- if (isSlotModalOpen && slotForm.teacherId && slotForm.timeSlotId) {
+ if (isSlotModalOpen && slotForm.timeSlotId) {
  checkSlotConflicts();
 }
 }, [slotForm.dayOfWeek, slotForm.timeSlotId, slotForm.teacherId, slotForm.roomId]);
@@ -348,6 +371,7 @@ export default function SchedulePage() {
  const payload = {
  ...slotForm,
  groupId: selectedGroupId,
+ teacherId: slotForm.teacherId ? Number(slotForm.teacherId) : null,
  roomId: slotForm.roomId || null,
 };
 
@@ -640,28 +664,31 @@ export default function SchedulePage() {
 
  const currentSelector = viewMode ==="group"? selectedGroupId : selectedTeacherId;
  const currentList = viewMode ==="group"? groups : teachers;
+ const currentIndex = currentList.findIndex((item) => item.id === currentSelector);
+ const canPrev = currentIndex > 0;
+ const canNext = currentIndex >= 0 && currentIndex < currentList.length - 1;
 
  const navigatePrev = () => {
- const idx = currentList.findIndex((item) => item.id === currentSelector);
- if (idx > 0) {
- if (viewMode ==="group") {
- setSelectedGroupId(currentList[idx - 1].id);
-} else {
- setSelectedTeacherId(currentList[idx - 1].id);
-}
-}
-};
+   if (canPrev) {
+     const prevId = currentList[currentIndex - 1].id;
+     if (viewMode ==="group") {
+       setSelectedGroupId(prevId);
+     } else {
+       setSelectedTeacherId(prevId);
+     }
+   }
+ };
 
  const navigateNext = () => {
- const idx = currentList.findIndex((item) => item.id === currentSelector);
- if (idx < currentList.length - 1) {
- if (viewMode ==="group") {
- setSelectedGroupId(currentList[idx + 1].id);
-} else {
- setSelectedTeacherId(currentList[idx + 1].id);
-}
-}
-};
+   if (canNext) {
+     const nextId = currentList[currentIndex + 1].id;
+     if (viewMode ==="group") {
+       setSelectedGroupId(nextId);
+     } else {
+       setSelectedTeacherId(nextId);
+     }
+   }
+ };
 
   return (
   <PageStack>
@@ -823,40 +850,55 @@ export default function SchedulePage() {
  </Button>
  </div>
 
- {/* Selector */}
- <div className="flex items-center gap-2 flex-1">
- <Button variant="outline"size="sm"onClick={navigatePrev} disabled={!currentSelector}>
- <ChevronLeft className="h-4 w-4"/>
- </Button>
+            {/* Redesigned Sleek Segmented Selector */}
+            <div className="inline-flex items-center rounded-2xl bg-fill-tertiary/40 border border-[var(--separator)] p-1 shadow-subtle">
+              <button
+                type="button"
+                onClick={navigatePrev}
+                disabled={!canPrev}
+                title="Предыдущий (влево)"
+                className="p-1.5 rounded-xl text-secondary hover:text-primary hover:bg-fill-secondary active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
 
- <select
- className="flex-1 max-w-xs mezon-field"
- value={currentSelector ||""}
- onChange={(e) => {
- const id = Number(e.target.value);
- if (viewMode ==="group") {
- setSelectedGroupId(id);
-} else {
- setSelectedTeacherId(id);
-}
-}}
- >
- <option value="">
- {viewMode ==="group"?"Выберите класс":"Выберите учителя"}
- </option>
- {currentList.map((item) => (
- <option key={item.id} value={item.id}>
- {viewMode ==="group"
- ? (item as Group).name
- : `${(item as Employee).lastName} ${(item as Employee).firstName}`}
- </option>
- ))}
- </select>
+              <div className="relative mx-1">
+                <select
+                  className="appearance-none bg-surface-primary hover:bg-fill-secondary text-primary font-semibold text-xs sm:text-sm rounded-xl pl-3 pr-8 py-1.5 border border-[var(--separator)]/70 focus:outline-none focus:ring-2 focus:ring-macos-blue cursor-pointer transition-all min-w-[140px] max-w-[240px] shadow-xs truncate"
+                  value={currentSelector || ""}
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    if (viewMode === "group") {
+                      setSelectedGroupId(id);
+                    } else {
+                      setSelectedTeacherId(id);
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    {viewMode === "group" ? "Выберите класс" : "Выберите учителя"}
+                  </option>
+                  {currentList.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {viewMode === "group"
+                        ? (item as Group).name
+                        : `${(item as Employee).lastName} ${(item as Employee).firstName}`}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="h-3.5 w-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-tertiary pointer-events-none" />
+              </div>
 
- <Button variant="outline"size="sm"onClick={navigateNext} disabled={!currentSelector}>
- <ChevronRight className="h-4 w-4"/>
- </Button>
- </div>
+              <button
+                type="button"
+                onClick={navigateNext}
+                disabled={!canNext}
+                title="Следующий (вправо)"
+                className="p-1.5 rounded-xl text-secondary hover:text-primary hover:bg-fill-secondary active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
 
  {/* Export */}
  {viewMode ==="group"&& (
@@ -922,9 +964,13 @@ export default function SchedulePage() {
  <div className="font-medium truncate">
  {slot.subject.shortName || slot.subject.name}
  </div>
- <div className="text-[10px] opacity-90 truncate">
- {viewMode ==="group"? slot.teacherName : slot.groupName}
- </div>
+ {viewMode === "group" ? (
+   slot.teacherName && slot.teacherName !== "—" ? (
+     <div className="text-[10px] opacity-90 truncate">{slot.teacherName}</div>
+   ) : null
+ ) : (
+   <div className="text-[10px] opacity-90 truncate">{slot.groupName}</div>
+ )}
  {slot.room && (
  <div className="text-[10px] opacity-75 truncate">
  {slot.room.name}
@@ -1245,12 +1291,13 @@ export default function SchedulePage() {
  </div>
 
  <div>
- <label className="block mb-1 font-medium text-sm">Учитель</label>
+ <label className="block mb-1 font-medium text-sm">Учитель (опционально)</label>
  <select
  className="mezon-field w-full"
- value={slotForm.teacherId}
- onChange={(e) => setSlotForm({ ...slotForm, teacherId: Number(e.target.value)})}
+ value={slotForm.teacherId || 0}
+ onChange={(e) => setSlotForm({ ...slotForm, teacherId: Number(e.target.value) || 0})}
  >
+ <option value={0}>— Не назначен —</option>
  {teachers.map((t) => (
  <option key={t.id} value={t.id}>
  {t.lastName} {t.firstName}
@@ -1467,7 +1514,8 @@ export default function SchedulePage() {
  <ScheduleImportModal
    isOpen={isImportModalOpen}
    onClose={() => setIsImportModalOpen(false)}
-   onPreviewReady={(result) => {
+   onPreviewReady={(result, file) => {
+     setLastImportFile(file);
      setDiffResult(result);
      setIsDiffModalOpen(true);
    }}
@@ -1478,8 +1526,11 @@ export default function SchedulePage() {
    onClose={() => {
      setIsDiffModalOpen(false);
      setDiffResult(null);
+     setLastImportFile(null);
    }}
    diffResult={diffResult}
+   onSheetChange={handleSheetChange}
+   isChangingSheet={isChangingSheet}
    onSuccess={() => {
      loadAllData();
    }}

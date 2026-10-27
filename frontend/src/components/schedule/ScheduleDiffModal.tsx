@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Layers,
   Sparkles,
+  ChevronDown,
 } from "lucide-react";
 
 export interface DiffItem {
@@ -55,6 +56,8 @@ export interface ScheduleDiffResult {
     totalCount: number;
   }>;
   diffItems: DiffItem[];
+  availableSheets?: string[];
+  selectedSheet?: string;
 }
 
 interface ScheduleDiffModalProps {
@@ -62,6 +65,8 @@ interface ScheduleDiffModalProps {
   onClose: () => void;
   diffResult: ScheduleDiffResult | null;
   onSuccess: () => void;
+  onSheetChange?: (sheetName: string) => Promise<void>;
+  isChangingSheet?: boolean;
 }
 
 export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
@@ -69,6 +74,8 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
   onClose,
   diffResult,
   onSuccess,
+  onSheetChange,
+  isChangingSheet,
 }) => {
   const [onlyChanges, setOnlyChanges] = useState<boolean>(true);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
@@ -146,6 +153,41 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
       size="2xl"
     >
       <div className="space-y-4 max-h-[80vh] flex flex-col">
+        {/* Выбор листа книги Excel (если в файле несколько листов) */}
+        {diffResult?.availableSheets && diffResult.availableSheets.length > 1 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-tint-blue/10 border border-macos-blue/25">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-macos-blue/15 text-macos-blue shrink-0">
+                <Layers className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-xs font-semibold text-text-primary block">
+                  Лист книги Excel
+                </span>
+                <span className="text-[11px] text-text-tertiary">
+                  Книга содержит {diffResult.availableSheets.length} листов. Выберите нужный для импорта:
+                </span>
+              </div>
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={diffResult.selectedSheet || ""}
+                onChange={(e) => onSheetChange?.(e.target.value)}
+                disabled={isChangingSheet}
+                className="appearance-none bg-surface-primary text-text-primary font-semibold text-xs rounded-xl pl-3 pr-8 py-2 border border-macos-blue/30 focus:outline-none focus:ring-2 focus:ring-macos-blue cursor-pointer shadow-sm disabled:opacity-50"
+              >
+                {diffResult.availableSheets.map((sh) => (
+                  <option key={sh} value={sh}>
+                    {sh}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-macos-blue pointer-events-none" />
+            </div>
+          </div>
+        )}
+
         {/* 1. Bento карточки статистики */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="p-3 rounded-xl bg-fill-quaternary border border-[var(--separator)] flex flex-col">
@@ -417,7 +459,10 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-text-tertiary">
-                        {item.newValue?.roomName || item.newValue?.notes || item.oldValue?.roomName || "—"}
+                        {item.newValue?.teacherName && (
+                          <div className="text-text-secondary font-medium">{item.newValue.teacherName}</div>
+                        )}
+                        <div>{item.newValue?.roomName || item.oldValue?.roomName || item.newValue?.notes || "—"}</div>
                       </td>
                     </tr>
                   );

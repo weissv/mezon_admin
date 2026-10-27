@@ -10,7 +10,7 @@ import type { ScheduleDiffResult } from "./ScheduleDiffModal";
 interface ScheduleImportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onPreviewReady: (result: ScheduleDiffResult) => void;
+  onPreviewReady: (result: ScheduleDiffResult, file: File) => void;
 }
 
 export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
@@ -60,7 +60,7 @@ export const ScheduleImportModal: React.FC<ScheduleImportModalProps> = ({
         }`,
       });
 
-      onPreviewReady(response);
+      onPreviewReady(response, file);
       onClose();
     } catch (err: any) {
       toast.error("Ошибка при разборе расписания", {
