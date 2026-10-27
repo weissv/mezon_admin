@@ -739,21 +739,26 @@ export class ScheduleImportExportService {
       // 3. Загружаем все предметы из БД
       const allSubjects = await tx.subject.findMany({
         include: {
-          schedules: true,
-          TeacherSubject: true,
+          schedules: { select: { id: true } },
+          TeacherSubject: { select: { id: true } },
         },
       });
 
       // Группируем предметы по каноническому имени
+      interface DuplicateItem {
+        id: number;
+        name: string;
+        shortName?: string | null;
+        description?: string | null;
+        isLogikaB?: boolean;
+        extraNote?: string;
+      }
+
       const groups = new Map<
         string,
         {
-          primarySubject?: (typeof allSubjects)[0];
-          duplicates: Array<{
-            subject: (typeof allSubjects)[0];
-            isLogikaB?: boolean;
-            extraNote?: string;
-          }>;
+          primary?: DuplicateItem;
+          duplicates: DuplicateItem[];
         }
       >();
 
@@ -775,67 +780,71 @@ export class ScheduleImportExportService {
           groups.set(cName, entry);
         }
 
+        const item: DuplicateItem = {
+          id: s.id,
+          name: s.name,
+          shortName: s.shortName,
+          description: s.description,
+          isLogikaB: resolved.isLogikaB,
+          extraNote: resolved.extraNote,
+        };
+
         if (s.name === cName && !resolved.isLogikaB) {
-          if (!entry.primarySubject) {
-            entry.primarySubject = s;
+          if (!entry.primary) {
+            entry.primary = item;
           } else {
-            entry.duplicates.push({ subject: s, isLogikaB: resolved.isLogikaB, extraNote: resolved.extraNote });
+            entry.duplicates.push(item);
           }
         } else {
-          entry.duplicates.push({ subject: s, isLogikaB: resolved.isLogikaB, extraNote: resolved.extraNote });
+          entry.duplicates.push(item);
         }
       }
 
       // 4. Выполняем слияние дубликатов в канонический предмет
       for (const [canonicalName, group] of groups.entries()) {
-        let primary = group.primarySubject;
+        let primaryId = group.primary?.id;
 
-        if (!primary) {
+        if (!primaryId) {
           if (canonicalName === "Логика") {
-            primary = canonicalLogika;
+            primaryId = canonicalLogika.id;
           } else {
             const bestCandidate = group.duplicates.find(
-              (d) => d.subject.name.toLowerCase() === canonicalName.toLowerCase()
+              (d) => d.name.toLowerCase() === canonicalName.toLowerCase()
             );
             if (bestCandidate) {
-              primary = bestCandidate.subject;
+              primaryId = bestCandidate.id;
               await tx.subject.update({
-                where: { id: primary.id },
+                where: { id: primaryId },
                 data: {
                   name: canonicalName,
                   color: CANONICAL_SUBJECT_PROFILES[canonicalName]?.color || getSubjectColor(canonicalName),
-                  shortName: CANONICAL_SUBJECT_PROFILES[canonicalName]?.shortName || primary.shortName,
-                  description: CANONICAL_SUBJECT_PROFILES[canonicalName]?.description || primary.description,
+                  shortName: CANONICAL_SUBJECT_PROFILES[canonicalName]?.shortName || bestCandidate.shortName,
+                  description: CANONICAL_SUBJECT_PROFILES[canonicalName]?.description || bestCandidate.description,
                 },
               });
-              group.duplicates = group.duplicates.filter((d) => d.subject.id !== primary!.id);
+              group.duplicates = group.duplicates.filter((d) => d.id !== primaryId);
             } else {
-              primary = await tx.subject.create({
+              const newSub = await tx.subject.create({
                 data: {
                   name: canonicalName,
                   color: CANONICAL_SUBJECT_PROFILES[canonicalName]?.color || getSubjectColor(canonicalName),
                   shortName: CANONICAL_SUBJECT_PROFILES[canonicalName]?.shortName || null,
                   description: CANONICAL_SUBJECT_PROFILES[canonicalName]?.description || null,
                 },
-                include: {
-                  schedules: true,
-                  TeacherSubject: true,
-                },
               });
-              details.push(`Создан целевой канонический предмет: "${canonicalName}" (id: ${primary.id})`);
+              primaryId = newSub.id;
+              details.push(`Создан целевой канонический предмет: "${canonicalName}" (id: ${primaryId})`);
             }
           }
         }
 
-        const primaryId = primary.id;
-
         for (const item of group.duplicates) {
-          const dup = item.subject;
-          if (dup.id === primaryId) continue;
+          const dupId = item.id;
+          if (dupId === primaryId) continue;
 
           // 4.1 Переносим слоты расписания
           const dupSlots = await tx.scheduleSlot.findMany({
-            where: { subjectId: dup.id },
+            where: { subjectId: dupId },
           });
 
           for (const slot of dupSlots) {
@@ -881,7 +890,7 @@ export class ScheduleImportExportService {
 
           // 4.2 Переносим TeacherSubject
           const dupTeacherSubjects = await tx.teacherSubject.findMany({
-            where: { subjectId: dup.id },
+            where: { subjectId: dupId },
           });
           for (const ts of dupTeacherSubjects) {
             const exists = await tx.teacherSubject.findUnique({
@@ -904,7 +913,7 @@ export class ScheduleImportExportService {
 
           // 4.3 Переносим LmsSubject
           const dupLmsSubjects = await tx.lmsSubject.findMany({
-            where: { erpSubjectId: dup.id },
+            where: { erpSubjectId: dupId },
           });
           for (const lms of dupLmsSubjects) {
             const exists = await tx.lmsSubject.findUnique({
@@ -924,9 +933,9 @@ export class ScheduleImportExportService {
           }
 
           // 4.4 Удаляем дублирующий предмет
-          await tx.subject.delete({ where: { id: dup.id } });
+          await tx.subject.delete({ where: { id: dupId } });
           mergedCount++;
-          details.push(`Предмет "${dup.name}" (id: ${dup.id}) слит с "${canonicalName}" (id: ${primaryId})`);
+          details.push(`Предмет "${item.name}" (id: ${dupId}) слит с "${canonicalName}" (id: ${primaryId})`);
         }
       }
 
