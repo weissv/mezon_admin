@@ -125,25 +125,246 @@ export class ScheduleImportExportService {
   }
 
   /**
-   * Нормализует название класса: '1 "А" класс' -> '1-А', '5-А' -> '5-А', '5А' -> '5-А'
+   * Проверяет и нормализует название школьного класса:
+   * '1 "А" класс' -> '1-А', '5-А' -> '5-А', '5А' -> '5-А', '1A' (лат.) -> '1-А', '1B' (лат.) -> '1-Б'
    */
   static normalizeGroupName(raw: string): string {
     if (!raw) return "";
-    let clean = raw.trim().replace(/["'\\]/g, "");
-    clean = clean.replace(/класс/gi, "").trim();
+    let clean = raw.trim().replace(/["'«»\\]/g, "");
+    clean = clean.replace(/\bкласс\b/gi, "").trim();
 
-    const match = clean.match(/^(\d{1,2})\s*[-_]?\s*([А-Яа-яA-Za-z])/);
+    const latinToCyrillic: Record<string, string> = {
+      A: "А",
+      B: "Б",
+      V: "В",
+      G: "Г",
+      D: "Д",
+      E: "Е",
+      K: "К",
+      M: "М",
+      H: "Н",
+      O: "О",
+      P: "Р",
+      C: "С",
+      T: "Т",
+      X: "Х",
+    };
+
+    const match = clean.match(/^(\d{1,2})\s*[-–—_]?\s*([А-ЯЁа-яёA-Za-z])$/u);
     if (match) {
-      return `${match[1]}-${match[2].toUpperCase()}`;
+      const gradeNum = parseInt(match[1], 10);
+      if (gradeNum >= 1 && gradeNum <= 12) {
+        const rawLetter = match[2].toUpperCase();
+        const letter = latinToCyrillic[rawLetter] || rawLetter;
+        return `${gradeNum}-${letter}`;
+      }
     }
 
-    // Если просто цифра класса, например "5"
+    // Если просто цифра класса, например "5".."11"
     const digitMatch = clean.match(/^(\d{1,2})$/);
     if (digitMatch) {
-      return `${digitMatch[1]}-А`;
+      const gradeNum = parseInt(digitMatch[1], 10);
+      if (gradeNum >= 1 && gradeNum <= 12) {
+        return `${gradeNum}-А`;
+      }
     }
 
     return clean;
+  }
+
+  /**
+   * Проверяет, является ли ячейка заголовком школьного класса (например "1-А", "5-Б", "9")
+   */
+  static isClassHeaderCell(raw: string): boolean {
+    if (!raw) return false;
+    const norm = this.normalizeGroupName(raw);
+    return /^(\d{1,2})-[А-ЯЁA-Z]$/u.test(norm);
+  }
+
+  /**
+   * Безопасно объединяет дублирующиеся записи классов в БД (например "1A", "1А", "1-А класс" -> "1-А")
+   * без потери связанных учеников, расписания, оценок и договоров.
+   */
+  static async consolidateGroups(): Promise<void> {
+    const groups = await prisma.group.findMany({
+      orderBy: { id: "asc" },
+    });
+
+    const byCanonical = new Map<string, typeof groups>();
+    let needsConsolidation = false;
+
+    for (const g of groups) {
+      const norm = this.normalizeGroupName(g.name);
+      if (!/^(\d{1,2})-[А-ЯЁ]$/u.test(norm)) continue;
+
+      const gradeMatch = norm.match(/^(\d{1,2})-/);
+      const expectedGrade = gradeMatch ? parseInt(gradeMatch[1], 10) : null;
+
+      if (g.name !== norm || (expectedGrade !== null && g.grade !== expectedGrade)) {
+        needsConsolidation = true;
+      }
+
+      const list = byCanonical.get(norm) || [];
+      if (list.length > 0) {
+        needsConsolidation = true;
+      }
+      list.push(g);
+      byCanonical.set(norm, list);
+    }
+
+    if (!needsConsolidation) return;
+
+    await prisma.$transaction(async (tx) => {
+      for (const [canonicalName, list] of byCanonical.entries()) {
+        const gradeMatch = canonicalName.match(/^(\d{1,2})-/);
+        const expectedGrade = gradeMatch ? parseInt(gradeMatch[1], 10) : null;
+
+        // Выбираем основную группу: предпочитаем ту, у которой уже каноническое имя, иначе первую по id
+        const primary = list.find((g) => g.name === canonicalName) || list[0];
+        const duplicates = list.filter((g) => g.id !== primary.id);
+
+        for (const dup of duplicates) {
+          // 1. Дети (Child)
+          await tx.child.updateMany({
+            where: { groupId: dup.id },
+            data: { groupId: primary.id },
+          });
+
+          // 2. Уведомления и события
+          await tx.notification.updateMany({
+            where: { targetGroupId: dup.id },
+            data: { targetGroupId: primary.id },
+          });
+          await tx.event.updateMany({
+            where: { groupId: dup.id },
+            data: { groupId: primary.id },
+          });
+
+          // 3. LMS таблицы
+          await tx.lmsScheduleItem.updateMany({
+            where: { classId: dup.id },
+            data: { classId: primary.id },
+          });
+          await tx.lmsGrade.updateMany({
+            where: { classId: dup.id },
+            data: { classId: primary.id },
+          });
+          await tx.lmsHomework.updateMany({
+            where: { classId: dup.id },
+            data: { classId: primary.id },
+          });
+          await tx.lmsStudentAttendance.updateMany({
+            where: { classId: dup.id },
+            data: { classId: primary.id },
+          });
+          await tx.lmsClassAnnouncement.updateMany({
+            where: { classId: dup.id },
+            data: { classId: primary.id },
+          });
+
+          // 4. LmsSchoolStudent (unique [studentId, classId])
+          const dupLmsStudents = await tx.lmsSchoolStudent.findMany({
+            where: { classId: dup.id },
+          });
+          for (const ls of dupLmsStudents) {
+            const existingInPrimary = await tx.lmsSchoolStudent.findUnique({
+              where: {
+                studentId_classId: {
+                  studentId: ls.studentId,
+                  classId: primary.id,
+                },
+              },
+            });
+            if (existingInPrimary) {
+              await tx.lmsGrade.updateMany({
+                where: { studentId: ls.id },
+                data: { studentId: existingInPrimary.id },
+              });
+              await tx.lmsStudentAttendance.updateMany({
+                where: { studentId: ls.id },
+                data: { studentId: existingInPrimary.id },
+              });
+              await tx.lmsHomeworkSubmission.updateMany({
+                where: { studentId: ls.id },
+                data: { studentId: existingInPrimary.id },
+              });
+              await tx.lmsSchoolStudent.delete({ where: { id: ls.id } });
+            } else {
+              await tx.lmsSchoolStudent.update({
+                where: { id: ls.id },
+                data: { classId: primary.id },
+              });
+            }
+          }
+
+          // 5. ExamTargetGroup (unique [examId, groupId])
+          const dupExamTargets = await tx.examTargetGroup.findMany({
+            where: { groupId: dup.id },
+          });
+          for (const et of dupExamTargets) {
+            const exists = await tx.examTargetGroup.findUnique({
+              where: {
+                examId_groupId: {
+                  examId: et.examId,
+                  groupId: primary.id,
+                },
+              },
+            });
+            if (exists) {
+              await tx.examTargetGroup.delete({ where: { id: et.id } });
+            } else {
+              await tx.examTargetGroup.update({
+                where: { id: et.id },
+                data: { groupId: primary.id },
+              });
+            }
+          }
+
+          // 6. ScheduleSlot (unique [dayOfWeek, timeSlotId, groupId])
+          const dupSlots = await tx.scheduleSlot.findMany({
+            where: { groupId: dup.id },
+          });
+          for (const slot of dupSlots) {
+            const existsInPrimary = await tx.scheduleSlot.findUnique({
+              where: {
+                dayOfWeek_timeSlotId_groupId: {
+                  dayOfWeek: slot.dayOfWeek,
+                  timeSlotId: slot.timeSlotId,
+                  groupId: primary.id,
+                },
+              },
+            });
+            if (existsInPrimary) {
+              await tx.scheduleSlot.delete({ where: { id: slot.id } });
+            } else {
+              await tx.scheduleSlot.update({
+                where: { id: slot.id },
+                data: { groupId: primary.id },
+              });
+            }
+          }
+
+          // Сохраняем кл. руководителя / завуча если у основной группы они не были заполнены
+          if (!primary.teacherId && dup.teacherId) primary.teacherId = dup.teacherId;
+          if (!primary.deputyId && dup.deputyId) primary.deputyId = dup.deputyId;
+          if (!primary.academicYear && dup.academicYear) primary.academicYear = dup.academicYear;
+
+          await tx.group.delete({ where: { id: dup.id } });
+        }
+
+        // Обновляем каноническое имя и параллель (grade) у основной группы
+        await tx.group.update({
+          where: { id: primary.id },
+          data: {
+            name: canonicalName,
+            grade: expectedGrade ?? primary.grade,
+            teacherId: primary.teacherId,
+            deputyId: primary.deputyId,
+            academicYear: primary.academicYear,
+          },
+        });
+      }
+    });
   }
 
   /**
@@ -163,8 +384,6 @@ export class ScheduleImportExportService {
       "свободное время",
       "сбор и построение",
       "линейка",
-      "мезоновская среда",
-      "мезоновские среды",
     ];
     return breakKeywords.some((kw) => lower.includes(kw));
   }
@@ -178,7 +397,10 @@ export class ScheduleImportExportService {
     teacherName?: string;
     notes?: string;
   } {
-    const trimmed = cellText.trim();
+    const trimmed = cellText
+      .replace(/\s+/g, " ")
+      .replace(/\s*\/\s*/g, "/")
+      .trim();
     if (!trimmed || trimmed === "—" || trimmed === "-") {
       return { subjectName: "" };
     }
@@ -193,7 +415,7 @@ export class ScheduleImportExportService {
       };
     }
 
-    // 2. Паттерны кабинетов: "Speaking club 3/мини зал", "Узбекский язык  4/мини зал", "Английский язык 7/3", "Узбекский язык 3/лаб.", "Узбекский язык 7"
+    // 2. Паттерны кабинетов: "Speaking club 3/мини зал", "Узбекский язык 4/мини зал", "Английский язык 7/3", "Узбекский язык 3/лаб.", "Узбекский язык 7"
     const roomMatch = trimmed.match(
       /^(.*?)\s+((?:\d+\/\d+|\d+\/лаб\.?|\d+\/мини зал|\d+|каб\.?\s*\d+|мини зал|лаб\.?))$/i
     );
@@ -228,22 +450,47 @@ export class ScheduleImportExportService {
       return { sheets: ["Sheet1"], defaultSheet: "Sheet1" };
     }
 
+    const activeTabIdx = (workbook.Workbook?.Views?.[0] as any)?.activeTab;
     let bestSheet = sheets[0];
+    let bestScore = -1;
 
-    // Проверяем листы на наличие ключевых слов дней недели
-    for (const name of sheets) {
+    for (let idx = 0; idx < sheets.length; idx++) {
+      const name = sheets[idx];
       const lower = name.toLowerCase();
       const ws = workbook.Sheets[name];
       if (!ws) continue;
+
       const sample = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }) as string[][];
-      const hasDays = sample.slice(0, 10).some((row) =>
-        row.some((cell) => DAYS_MAP[(cell || "").toString().trim().toLowerCase()])
-      );
-      if (hasDays) {
+      const hasDays = sample.slice(0, 12).some((row) => {
+        const dayMatches = row.filter((cell) => DAYS_MAP[(cell || "").toString().trim().toLowerCase()]);
+        return dayMatches.length >= 2;
+      });
+      if (!hasDays) continue;
+
+      let score = 100 + idx; // Более поздние листы имеют небольшой приоритет над старыми
+      if (typeof activeTabIdx === "number" && idx === activeTabIdx) {
+        score += 500;
+      }
+      if (lower.includes("2026") || lower.includes("2027")) {
+        score += 300;
+      } else if (lower.includes("2025")) {
+        score += 100;
+      } else if (lower.includes("2024")) {
+        score += 20;
+      }
+      if (lower.includes("расписание")) {
+        score += 150;
+      }
+      if (lower.includes("1 полугодие") || lower.includes("2 полугодие")) {
+        score += 100;
+      }
+      if (lower.includes("(н)") || lower.includes("(с)")) {
+        score += 80;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
         bestSheet = name;
-        if (lower.includes("начальн") || lower.includes("1 полугодие") || lower.includes("(н)")) {
-          return { sheets, defaultSheet: name };
-        }
       }
     }
 
@@ -251,7 +498,7 @@ export class ScheduleImportExportService {
   }
 
   /**
-   * Читает файл (CSV или XLSX) в 2D массив строк с поддержкой выбора листа
+   * Читает файл (CSV или XLSX) в 2D массив строк с поддержкой выбора листа и раскрытием объединенных ячеек (!merges)
    */
   static fileToGrid(buffer: Buffer, filename: string, sheetName?: string): string[][] {
     const isCsv = filename.toLowerCase().endsWith(".csv");
@@ -276,7 +523,39 @@ export class ScheduleImportExportService {
         ? sheetName
         : this.getAvailableSheets(buffer).defaultSheet;
     const sheet = workbook.Sheets[targetSheet] || workbook.Sheets[workbook.SheetNames[0]];
-    return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as string[][];
+    const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as string[][];
+
+    // Находим индекс строки с днями недели, чтобы раскрыть объединенные ячейки (!merges) только ниже строки дней
+    let dayRowIndex = -1;
+    for (let r = 0; r < Math.min(grid.length, 12); r++) {
+      const row = grid[r] || [];
+      const dayCount = row.filter((c) => DAYS_MAP[(c || "").toString().trim().toLowerCase()]).length;
+      if (dayCount >= 2) {
+        dayRowIndex = r;
+        break;
+      }
+    }
+
+    const merges = sheet["!merges"] || [];
+    if (merges.length > 0 && grid.length > 0) {
+      for (const m of merges) {
+        // Не раскрываем заголовки дней недели, чтобы день не дублировался во все колонки
+        if (dayRowIndex !== -1 && m.s.r <= dayRowIndex) continue;
+        const topVal = grid[m.s.r]?.[m.s.c];
+        if (topVal === undefined || topVal === null || topVal.toString().trim() === "") continue;
+
+        for (let r = m.s.r; r <= m.e.r; r++) {
+          if (!grid[r]) grid[r] = [];
+          for (let c = m.s.c; c <= m.e.c; c++) {
+            if (!grid[r][c] || grid[r][c].toString().trim() === "") {
+              grid[r][c] = topVal;
+            }
+          }
+        }
+      }
+    }
+
+    return grid;
   }
 
   /**
@@ -292,12 +571,15 @@ export class ScheduleImportExportService {
     for (let r = 0; r < Math.min(grid.length, 12); r++) {
       const row = grid[r] || [];
       const currentDays: typeof daysFound = [];
+      const seenDays = new Set<number>();
       for (let c = 0; c < row.length; c++) {
         const val = (row[c] || "").toString().trim().toLowerCase();
-        if (DAYS_MAP[val]) {
+        const mappedDay = DAYS_MAP[val];
+        if (mappedDay && !seenDays.has(mappedDay)) {
+          seenDays.add(mappedDay);
           currentDays.push({
-            dayOfWeek: DAYS_MAP[val],
-            dayName: DAY_NAMES[DAYS_MAP[val]],
+            dayOfWeek: mappedDay,
+            dayName: DAY_NAMES[mappedDay],
             colIndex: c,
           });
         }
@@ -313,29 +595,13 @@ export class ScheduleImportExportService {
       throw new Error("Не удалось найти строку с днями недели (Понедельник, Вторник...). Проверьте формат файла.");
     }
 
-    // Определяем диапазон колонок для каждого дня
-    daysFound.sort((a, b) => a.colIndex - b.colIndex);
-    const daySpans: Array<{ dayOfWeek: number; dayName: string; startCol: number; endCol: number }> = [];
-
-    for (let i = 0; i < daysFound.length; i++) {
-      const curr = daysFound[i];
-      const nextCol = i < daysFound.length - 1 ? daysFound[i + 1].colIndex : 1000;
-      daySpans.push({
-        dayOfWeek: curr.dayOfWeek,
-        dayName: curr.dayName,
-        startCol: curr.colIndex,
-        endCol: nextCol,
-      });
-    }
-
     // 2. Поиск строки с классами (обычно прямо под строкой дней или через 1 строку)
     let classRowIndex = -1;
     for (let r = dayRowIndex + 1; r < Math.min(grid.length, dayRowIndex + 4); r++) {
       const row = grid[r] || [];
-      // Проверяем, есть ли названия классов или слово "Время"
       const hasClassOrTime = row.some((cell) => {
         const str = (cell || "").toString().trim();
-        return str.toLowerCase().includes("время") || /^\d{1,2}\s*[-_]?[А-Яа-яA-Za-z]/i.test(str);
+        return str.toLowerCase().includes("время") || this.isClassHeaderCell(str);
       });
       if (hasClassOrTime) {
         classRowIndex = r;
@@ -348,6 +614,60 @@ export class ScheduleImportExportService {
     }
 
     const classRow = grid[classRowIndex] || [];
+    const maxCols = Math.max(classRow.length, ...grid.map((r) => (r ? r.length : 0)));
+
+    // 3. Определяем диапазон колонок для каждого дня
+    // В таблицах школы Мезон каждый блок дня часто начинается с колонки "Время",
+    // а сам заголовок "Понедельник" может стоять по центру блока (например над 2-А).
+    daysFound.sort((a, b) => a.colIndex - b.colIndex);
+    const timeCols: number[] = [];
+    for (let c = 0; c < classRow.length; c++) {
+      const rawCell = (classRow[c] || "").toString().trim().toLowerCase();
+      if (rawCell.includes("время") || rawCell === "time") {
+        timeCols.push(c);
+      }
+    }
+
+    const daySpans: Array<{ dayOfWeek: number; dayName: string; startCol: number; endCol: number }> = [];
+
+    if (timeCols.length === daysFound.length) {
+      for (let i = 0; i < daysFound.length; i++) {
+        daySpans.push({
+          dayOfWeek: daysFound[i].dayOfWeek,
+          dayName: daysFound[i].dayName,
+          startCol: timeCols[i],
+          endCol: i < timeCols.length - 1 ? timeCols[i + 1] : maxCols,
+        });
+      }
+    } else if (timeCols.length >= daysFound.length) {
+      // Сопоставляем каждому дню ближайшую колонку "Время" слева/справа
+      const chosenStarts: number[] = [];
+      for (let i = 0; i < daysFound.length; i++) {
+        const minBound = i === 0 ? 0 : chosenStarts[i - 1] + 1;
+        const candidates = timeCols.filter((tc) => tc >= minBound && tc <= daysFound[i].colIndex);
+        const startCol = candidates.length > 0 ? candidates[candidates.length - 1] : daysFound[i].colIndex;
+        chosenStarts.push(startCol);
+      }
+      for (let i = 0; i < daysFound.length; i++) {
+        daySpans.push({
+          dayOfWeek: daysFound[i].dayOfWeek,
+          dayName: daysFound[i].dayName,
+          startCol: chosenStarts[i],
+          endCol: i < daysFound.length - 1 ? chosenStarts[i + 1] : maxCols,
+        });
+      }
+    } else {
+      for (let i = 0; i < daysFound.length; i++) {
+        const curr = daysFound[i];
+        const nextCol = i < daysFound.length - 1 ? daysFound[i + 1].colIndex : maxCols;
+        daySpans.push({
+          dayOfWeek: curr.dayOfWeek,
+          dayName: curr.dayName,
+          startCol: curr.colIndex,
+          endCol: nextCol,
+        });
+      }
+    }
 
     // Привязываем каждую колонку к { dayOfWeek, groupName }
     interface ColumnMeta {
@@ -359,22 +679,24 @@ export class ScheduleImportExportService {
 
     for (const span of daySpans) {
       const end = Math.min(span.endCol, classRow.length);
+      const seenGroupsInDay = new Set<string>();
       for (let c = span.startCol; c < end; c++) {
         const rawCell = (classRow[c] || "").toString().trim();
         if (!rawCell) continue;
 
         if (rawCell.toLowerCase().includes("время") || rawCell.toLowerCase() === "time") {
           columnMap.set(c, { dayOfWeek: span.dayOfWeek, groupName: "", isTimeCol: true });
-        } else {
+        } else if (this.isClassHeaderCell(rawCell)) {
           const normGroup = this.normalizeGroupName(rawCell);
-          if (normGroup) {
+          if (normGroup && !seenGroupsInDay.has(normGroup)) {
+            seenGroupsInDay.add(normGroup);
             columnMap.set(c, { dayOfWeek: span.dayOfWeek, groupName: normGroup, isTimeCol: false });
           }
         }
       }
     }
 
-    // 3. Чтение строк с уроками
+    // 4. Чтение строк с уроками
     let currentLessonNumber = 1;
     for (let r = classRowIndex + 1; r < grid.length; r++) {
       const row = grid[r] || [];
@@ -382,22 +704,17 @@ export class ScheduleImportExportService {
         continue; // пустая строка
       }
 
-      // Проверяем перерывы на всю строку (завтрак, обед и т.д.)
+      // Если в первой ячейке (где нет времени) явно указана перемена на всю строку — пропускаем
       const firstCell = (row[0] || "").toString().trim();
-      const secondCell = (row[1] || "").toString().trim();
-      const rowTextSummary = row.join(" ");
-
-      if (this.isBreakText(firstCell) || this.isBreakText(secondCell) || this.isBreakText(rowTextSummary)) {
-        // Это строка приема пищи / перемены, уроки из нее не берем
+      if (firstCell && !this.parseTimeRange(firstCell) && this.isBreakText(firstCell)) {
         continue;
       }
 
       let rowHasLessons = false;
       const rowSlots: ParsedSlot[] = [];
 
-      // Ищем время для каждого дня
+      // Ищем время и уроки для каждого дня
       for (const span of daySpans) {
-        // Находим время для этого дня в текущей строке
         let timeRange: { startTime: string; endTime: string } | null = null;
 
         // Сначала проверяем колонки, помеченные как isTimeCol для этого дня
@@ -409,7 +726,7 @@ export class ScheduleImportExportService {
           }
         }
 
-        // Если не нашли в timeCol, проверяем первые 2 колонки диапазона дня или строку целиком
+        // Если не нашли в timeCol, проверяем первые 2 колонки диапазона дня
         if (!timeRange) {
           for (let c = Math.max(0, span.startCol - 1); c <= span.startCol + 1 && c < row.length; c++) {
             if (row[c]) {
@@ -425,7 +742,6 @@ export class ScheduleImportExportService {
         }
 
         if (!timeRange) {
-          // Если времени нет вообще, строку пропускаем
           continue;
         }
 
@@ -471,6 +787,9 @@ export class ScheduleImportExportService {
    * Сравнивает входящие слоты с существующими в базе данных
    */
   static async computeDiff(incomingSlots: ParsedSlot[]): Promise<ScheduleDiffResult> {
+    // Сначала безопасно дедуплицируем классы (например "1A" и "1-А")
+    await this.consolidateGroups();
+
     // Загружаем справочники
     const [groups, subjects, timeSlots, rooms, employees, existingSlots] = await Promise.all([
       prisma.group.findMany({ select: { id: true, name: true } }),
@@ -488,46 +807,47 @@ export class ScheduleImportExportService {
       }),
     ]);
 
-    // Карты для быстрого поиска
-    const groupByName = new Map<string, number>();
-    for (const g of groups) {
-      groupByName.set(this.normalizeGroupName(g.name), g.id);
-    }
-
     const employeeMap = new Map(employees.map((e) => [e.id, `${e.lastName} ${e.firstName}`.trim()]));
 
     // Сопоставление времени с timeSlot
     const matchTimeSlotNumber = (startTime: string, endTime: string): number => {
-      // Ищем точное совпадение
       const exact = timeSlots.find((ts) => ts.startTime === startTime && ts.endTime === endTime);
       if (exact) return exact.number;
 
-      // Ищем совпадение по времени начала
       const byStart = timeSlots.find((ts) => ts.startTime === startTime);
       if (byStart) return byStart.number;
 
       return 1;
     };
 
-    // Группируем существующие слоты по ключу: "day_slotNumber_groupName"
+    // Определяем список классов и дней, присутствующих во входящем файле,
+    // чтобы импорт начальной школы (1-4) не удалял старшую (5-11), а импорт 1 дня не удалял другие дни.
+    const importedGroups = new Set<string>();
+    const importedDays = new Set<number>();
+    const incomingMap = new Map<string, ParsedSlot>();
+
+    for (const slot of incomingSlots) {
+      const normGroup = this.normalizeGroupName(slot.groupName);
+      slot.groupName = normGroup;
+      importedGroups.add(normGroup);
+      importedDays.add(slot.dayOfWeek);
+
+      const slotNum = slot.timeSlotNumber || matchTimeSlotNumber(slot.startTime, slot.endTime);
+      slot.timeSlotNumber = slotNum;
+      const key = `${slot.dayOfWeek}_${slotNum}_${normGroup}`;
+      incomingMap.set(key, slot);
+    }
+
+    // Группируем существующие слоты по ключу: "day_slotNumber_groupName" (только для классов и дней из файла)
     const existingMap = new Map<string, (typeof existingSlots)[0]>();
     const groupById = new Map(groups.map((g) => [g.id, this.normalizeGroupName(g.name)]));
 
     for (const slot of existingSlots) {
       const gName = groupById.get(slot.groupId) || "";
-      if (gName) {
+      if (gName && importedGroups.has(gName) && importedDays.has(slot.dayOfWeek)) {
         const key = `${slot.dayOfWeek}_${slot.timeSlot.number}_${gName}`;
         existingMap.set(key, slot);
       }
-    }
-
-    // Собираем входящие слоты в карту
-    const incomingMap = new Map<string, ParsedSlot>();
-    for (const slot of incomingSlots) {
-      const slotNum = slot.timeSlotNumber || matchTimeSlotNumber(slot.startTime, slot.endTime);
-      slot.timeSlotNumber = slotNum;
-      const key = `${slot.dayOfWeek}_${slotNum}_${slot.groupName}`;
-      incomingMap.set(key, slot);
     }
 
     // Формируем объединенный список ключей
@@ -612,17 +932,19 @@ export class ScheduleImportExportService {
           },
         });
       } else if (existing && incoming) {
-        // Сравниваем
+        // Сравниваем предмет, кабинет, учителя и время звонка
         const isSubjectDiff = existing.subject.name.trim().toLowerCase() !== incoming.subjectName.trim().toLowerCase();
         const isRoomDiff = incoming.roomName
           ? existing.room?.name?.trim().toLowerCase() !== incoming.roomName.trim().toLowerCase()
-          : false;
+          : Boolean(existing.room?.name);
         const oldTeacher = existing.teacherId ? employeeMap.get(existing.teacherId) : undefined;
         const isTeacherDiff = incoming.teacherName
           ? oldTeacher?.trim().toLowerCase() !== incoming.teacherName.trim().toLowerCase()
           : false;
+        const isTimeDiff =
+          existing.timeSlot.startTime !== incoming.startTime || existing.timeSlot.endTime !== incoming.endTime;
 
-        if (isSubjectDiff || isRoomDiff || isTeacherDiff) {
+        if (isSubjectDiff || isRoomDiff || isTeacherDiff || isTimeDiff) {
           // MODIFIED
           modifiedCount++;
           affectedDaysSet.add(dayOfWeek);
@@ -674,11 +996,11 @@ export class ScheduleImportExportService {
       }
     }
 
-    // Сортировка: сначала измененные/добавленные/удаленные, затем по дню и номеру урока
+    // Сортировка: по дню, номеру урока и названию класса
     diffItems.sort((a, b) => {
       if (a.dayOfWeek !== b.dayOfWeek) return a.dayOfWeek - b.dayOfWeek;
       if (a.timeSlotNumber !== b.timeSlotNumber) return a.timeSlotNumber - b.timeSlotNumber;
-      return a.groupName.localeCompare(b.groupName);
+      return a.groupName.localeCompare(b.groupName, undefined, { numeric: true });
     });
 
     const affectedDays = Array.from(affectedDaysSet).sort((a, b) => a - b);
@@ -717,6 +1039,9 @@ export class ScheduleImportExportService {
   ): Promise<{ appliedCount: number; affectedDays: number[] }> {
     const { applyDays } = options;
 
+    // Безопасно объединяем возможные дубли классов ("1A" / "1-А") перед применением
+    await this.consolidateGroups();
+
     // Фильтруем элементы diff, если выбраны только конкретные дни
     const targetItems =
       applyDays && applyDays.length > 0
@@ -731,23 +1056,26 @@ export class ScheduleImportExportService {
     }
 
     // Загружаем справочники
-    const [groups, subjects, timeSlots, rooms, employees, teacherSubjects] = await Promise.all([
-      prisma.group.findMany(),
+    const [groups, subjects, timeSlots, rooms, employees] = await Promise.all([
+      prisma.group.findMany({ orderBy: { id: "asc" } }),
       prisma.subject.findMany(),
       prisma.timeSlot.findMany(),
       prisma.room.findMany(),
       prisma.employee.findMany(),
-      prisma.teacherSubject.findMany(),
     ]);
 
-    const groupMap = new Map(groups.map((g) => [this.normalizeGroupName(g.name), g.id]));
+    const groupMap = new Map<string, number>();
+    for (const g of groups) {
+      const norm = this.normalizeGroupName(g.name);
+      // Сохраняем каноническую группу, если она уже есть
+      if (!groupMap.has(norm) || g.name === norm) {
+        groupMap.set(norm, g.id);
+      }
+    }
+
     const subjectMap = new Map(subjects.map((s) => [s.name.trim().toLowerCase(), s.id]));
     const roomMap = new Map(rooms.map((r) => [r.name.trim().toLowerCase(), r.id]));
-    const timeSlotByNumber = new Map(timeSlots.map((ts) => [ts.number, ts.id]));
-    const teacherBySubject = new Map(teacherSubjects.map((ts) => [ts.subjectId, ts.employeeId]));
-
-    // Дефолтный учитель для автосоздания (первый доступный или ответственный)
-    const fallbackTeacherId = employees[0]?.id || 1;
+    const timeSlotByNumber = new Map(timeSlots.map((ts) => [ts.number, ts]));
 
     let appliedCount = 0;
     const touchedDays = new Set<number>();
@@ -756,33 +1084,47 @@ export class ScheduleImportExportService {
     await prisma.$transaction(async (tx) => {
       for (const item of changedItems) {
         touchedDays.add(item.dayOfWeek);
+        const canonicalGroup = this.normalizeGroupName(item.groupName);
 
         // Получаем groupId
-        let groupId = groupMap.get(item.groupName);
+        let groupId = groupMap.get(canonicalGroup);
         if (!groupId) {
-          // Создаем класс, если его еще нет
+          const gradeMatch = canonicalGroup.match(/^(\d{1,2})-/);
+          const grade = gradeMatch ? parseInt(gradeMatch[1], 10) : null;
           const newGroup = await tx.group.create({
-            data: { name: item.groupName, capacity: 30 },
+            data: { name: canonicalGroup, grade, capacity: 30 },
           });
           groupId = newGroup.id;
-          groupMap.set(item.groupName, groupId);
+          groupMap.set(canonicalGroup, groupId);
         }
 
-        // Получаем timeSlotId
-        let timeSlotId = timeSlotByNumber.get(item.timeSlotNumber);
-        if (!timeSlotId) {
-          // Создаем временной слот, если отсутствует
-          const timeParts = item.timeRange.split("-").map((t) => t.trim());
-          const newSlot = await tx.timeSlot.create({
+        // Получаем или обновляем timeSlotId
+        const timeParts = item.timeRange.split("-").map((t) => t.trim());
+        const startTime = timeParts[0] || "08:30";
+        const endTime = timeParts[1] || "09:10";
+
+        let existingTs = timeSlotByNumber.get(item.timeSlotNumber);
+        if (!existingTs) {
+          existingTs = await tx.timeSlot.create({
             data: {
               number: item.timeSlotNumber,
-              startTime: timeParts[0] || "08:30",
-              endTime: timeParts[1] || "09:10",
+              startTime,
+              endTime,
             },
           });
-          timeSlotId = newSlot.id;
-          timeSlotByNumber.set(item.timeSlotNumber, timeSlotId);
+          timeSlotByNumber.set(item.timeSlotNumber, existingTs);
+        } else if (
+          /^\d{2}:\d{2}$/.test(startTime) &&
+          /^\d{2}:\d{2}$/.test(endTime) &&
+          (existingTs.startTime !== startTime || existingTs.endTime !== endTime)
+        ) {
+          existingTs = await tx.timeSlot.update({
+            where: { id: existingTs.id },
+            data: { startTime, endTime },
+          });
+          timeSlotByNumber.set(item.timeSlotNumber, existingTs);
         }
+        const timeSlotId = existingTs.id;
 
         if (item.status === "REMOVED") {
           // Удаляем слот

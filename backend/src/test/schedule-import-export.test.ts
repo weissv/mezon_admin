@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import * as fs from "fs";
 import {
   ScheduleImportExportService,
   ParsedSlot,
@@ -48,13 +49,16 @@ describe("ScheduleImportExportService", () => {
   });
 
   describe("normalizeGroupName", () => {
-    it("should normalize diverse school class strings to standard format", () => {
+    it("should normalize diverse school class strings to standard format including Latin lookalikes", () => {
       expect(ScheduleImportExportService.normalizeGroupName("5-А")).toBe("5-А");
       expect(ScheduleImportExportService.normalizeGroupName('1 "А" класс')).toBe("1-А");
       expect(ScheduleImportExportService.normalizeGroupName('"4 ""А"" класс"')).toBe("4-А");
       expect(ScheduleImportExportService.normalizeGroupName("6-А класс")).toBe("6-А");
       expect(ScheduleImportExportService.normalizeGroupName("2Б")).toBe("2-Б");
+      expect(ScheduleImportExportService.normalizeGroupName("1A")).toBe("1-А");
+      expect(ScheduleImportExportService.normalizeGroupName("1B")).toBe("1-Б");
       expect(ScheduleImportExportService.normalizeGroupName("5")).toBe("5-А");
+      expect(ScheduleImportExportService.isClassHeaderCell("1 полугодие")).toBe(false);
     });
   });
 
@@ -128,6 +132,84 @@ describe("ScheduleImportExportService", () => {
       const monLesson3 = slots.find((s) => s.dayOfWeek === 1 && s.groupName === "1-А" && s.startTime === "10:15");
       expect(monLesson3?.subjectName).toBe("Математика");
       expect(monLesson3?.timeSlotNumber).toBe(3);
+    });
+
+    it("should align day spans by 'Время' columns when day headers are centered and keep 10th lesson with 'Мезоновская среда'", () => {
+      const centeredDaysSample = [
+        ["", "", "Понедельник", "", "", "", "Вторник", "", "", "", "Среда", ""],
+        ["Время", "1-А", "2-А", "3-А", "Время", "1-А", "2-А", "3-А", "Время", "1-А", "2-А", "3-А"],
+        ["08:30-9:10", "Келажак соати", "Келажак соати", "Келажак соати", "08:30-9:10", "Русский язык", "Математика", "Чтение", "08:30-9:10", "Английский язык 7/3", "Русский язык", "Математика"],
+        ["16:40-17:20", "СР", "СР", "СР", "16:40-17:20", "Плавание /СР", "СР", "СР", "16:40-17:20", "Мезоновская среда", "Мезоновская среда", "Мезоновская среда"],
+      ];
+
+      const slots = ScheduleImportExportService.parseGrid(centeredDaysSample);
+      expect(slots.length).toBe(18);
+
+      const mon1A_1 = slots.find((s) => s.dayOfWeek === 1 && s.groupName === "1-А" && s.timeSlotNumber === 1);
+      expect(mon1A_1?.subjectName).toBe("Келажак соати");
+
+      const tue1A_2 = slots.find((s) => s.dayOfWeek === 2 && s.groupName === "1-А" && s.timeSlotNumber === 2);
+      expect(tue1A_2?.subjectName).toBe("Плавание/СР");
+
+      const wed1A_2 = slots.find((s) => s.dayOfWeek === 3 && s.groupName === "1-А" && s.timeSlotNumber === 2);
+      expect(wed1A_2?.subjectName).toBe("Мезоновская среда");
+    });
+
+    it("should accurately parse the real 2026 Elementary and Middle/High Excel workbooks when available locally", () => {
+      const elemPath =
+        "/Users/somi/.gemini/antigravity/brain/21db7a97-8787-404b-8852-6a694b029302/.user_uploaded/media_1793102495172_cb341950.xlsx";
+      if (fs.existsSync(elemPath)) {
+        const buf = fs.readFileSync(elemPath);
+        const sheetInfo = ScheduleImportExportService.getAvailableSheets(buf);
+        expect(sheetInfo.defaultSheet).toBe("Расписание 1 полугодие 2026 (н)");
+
+        const grid = ScheduleImportExportService.fileToGrid(buf, "elem.xlsx");
+        const slots = ScheduleImportExportService.parseGrid(grid);
+        expect(slots.length).toBe(300);
+
+        const mon1A = slots
+          .filter((s) => s.groupName === "1-А" && s.dayOfWeek === 1)
+          .sort((a, b) => (a.timeSlotNumber || 0) - (b.timeSlotNumber || 0));
+        expect(mon1A.map((s) => s.subjectName)).toEqual([
+          "Келажак соати",
+          "Математика",
+          "Русский язык",
+          "Литературное чтение",
+          "Узбекский язык",
+          "Музыка",
+          "СР",
+          "Английский язык",
+          "Таэквондо/ОФП",
+          "СР",
+        ]);
+
+        // Проверяем раскрытие горизонтального объединения (!merges) для 1-Б (Speaking club 7/3 во Вторник 4 урок)
+        const tue1B_4 = slots.find(
+          (s) => s.groupName === "1-Б" && s.dayOfWeek === 2 && s.timeSlotNumber === 4
+        );
+        expect(tue1B_4?.subjectName).toBe("Speaking club");
+        expect(tue1B_4?.roomName).toBe("7/3");
+
+        // Проверяем 10 урок в Среду ("Мезоновская среда")
+        const wed1A_10 = slots.find(
+          (s) => s.groupName === "1-А" && s.dayOfWeek === 3 && s.timeSlotNumber === 10
+        );
+        expect(wed1A_10?.subjectName).toBe("Мезоновская среда");
+        expect(wed1A_10?.startTime).toBe("16:40");
+        expect(wed1A_10?.endTime).toBe("17:20");
+      }
+
+      const highPath =
+        "/Users/somi/.gemini/antigravity/brain/21db7a97-8787-404b-8852-6a694b029302/.user_uploaded/media_1793102495172_09ac8ff5.xlsx";
+      if (fs.existsSync(highPath)) {
+        const buf = fs.readFileSync(highPath);
+        const sheetInfo = ScheduleImportExportService.getAvailableSheets(buf);
+        expect(sheetInfo.defaultSheet).toBe("Расписание 1 полугодие 2026 (с)");
+
+        const grid = ScheduleImportExportService.fileToGrid(buf, "high.xlsx");
+        const slots = ScheduleImportExportService.parseGrid(grid);
+        expect(slots.length).toBe(250);
+      }
     });
   });
 });

@@ -194,7 +194,7 @@ export default function SchedulePage() {
 
  // ========== DATA LOADING ==========
 
- const loadAllData = async () => {
+ const loadAllData = async (preferredGroupNames?: string[]) => {
  setLoading(true);
  try {
  const [subjectsData, roomsData, timeSlotsData, groupsData, employeesData] = await Promise.all([
@@ -221,10 +221,27 @@ export default function SchedulePage() {
  : (employeesData?.items || []);
  setEmployees(employeesList);
 
- // Auto-select first group
- if (groupsList.length > 0 && !selectedGroupId) {
- setSelectedGroupId(groupsList[0].id);
-}
+ // Выбираем актуальный класс (или первый из только что импортированных)
+ if (groupsList.length > 0) {
+   const currentGroup = groupsList.find((g: Group) => g.id === selectedGroupId);
+   const preferredGroup =
+     preferredGroupNames && preferredGroupNames.length > 0
+       ? groupsList.find((g: Group) => preferredGroupNames.includes(g.name))
+       : undefined;
+
+   const targetGroupId =
+     preferredGroup && (!currentGroup || !preferredGroupNames?.includes(currentGroup.name))
+       ? preferredGroup.id
+       : currentGroup
+       ? currentGroup.id
+       : groupsList[0].id;
+
+   setSelectedGroupId(targetGroupId);
+   if (viewMode === "group" && targetGroupId) {
+     const grid = await api.get(`/api/schedule/grid/${targetGroupId}`);
+     setScheduleGrid(grid || {});
+   }
+ }
 } catch (error: any) {
  toast.error("Ошибка загрузки данных", { description: error?.message});
 } finally {
@@ -962,7 +979,7 @@ export default function SchedulePage() {
  onClick={() => viewMode ==="group"&& handleEditSlot(slot)}
  >
  <div className="font-medium truncate">
- {slot.subject.shortName || slot.subject.name}
+ {slot.subject.name}
  </div>
  {viewMode === "group" ? (
    slot.teacherName && slot.teacherName !== "—" ? (
@@ -1532,7 +1549,10 @@ export default function SchedulePage() {
    onSheetChange={handleSheetChange}
    isChangingSheet={isChangingSheet}
    onSuccess={() => {
-     loadAllData();
+     const importedGroups = Array.from(
+       new Set((diffResult?.diffItems || []).map((item) => item.groupName))
+     );
+     loadAllData(importedGroups);
    }}
  />
  </PageStack>

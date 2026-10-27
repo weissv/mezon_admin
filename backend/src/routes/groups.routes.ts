@@ -2,11 +2,18 @@
 import { Router } from "express";
 import { prisma } from "../prisma";
 import { checkRole } from "../middleware/checkRole";
+import { ScheduleImportExportService } from "../services/ScheduleImportExportService";
 
 const router = Router();
 
 // GET /api/groups
 router.get("/", checkRole(["DEPUTY", "ADMIN", "TEACHER", "ACCOUNTANT"]), async (req, res) => {
+  try {
+    await ScheduleImportExportService.consolidateGroups();
+  } catch (err) {
+    console.warn("Group consolidation warning:", err);
+  }
+
   const groups = await prisma.group.findMany({
     include: {
       _count: {
@@ -28,16 +35,14 @@ router.get("/", checkRole(["DEPUTY", "ADMIN", "TEACHER", "ACCOUNTANT"]), async (
     orderBy: [{ grade: 'asc' }, { name: 'asc' }]
   });
   
-  // Сортировка по номеру класса (1 класс, 2 класс, ... 11 класс)
+  // Сортировка по номеру класса (1-А, 1-Б, 2-А, ... 11-А)
   groups.sort((a, b) => {
-    // Сначала сортируем по grade, если есть
-    if (a.grade !== null && b.grade !== null) {
-      return a.grade - b.grade;
+    const numA = a.grade !== null && a.grade > 0 ? a.grade : parseInt(a.name.match(/\d+/)?.[0] || "99", 10);
+    const numB = b.grade !== null && b.grade > 0 ? b.grade : parseInt(b.name.match(/\d+/)?.[0] || "99", 10);
+    if (numA !== numB) {
+      return numA - numB;
     }
-    // Если grade нет, парсим из названия
-    const numA = parseInt(a.name.match(/\d+/)?.[0] || '0');
-    const numB = parseInt(b.name.match(/\d+/)?.[0] || '0');
-    return numA - numB;
+    return a.name.localeCompare(b.name, "ru", { numeric: true });
   });
   
   return res.json(groups);
