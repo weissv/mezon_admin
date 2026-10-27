@@ -60,7 +60,7 @@ COPY package*.json ./
 # This prevents BuildKit from contending with npm registry downloads in deps stage.
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends postgresql-client python3 python3-pip \
-	&& pip3 install --no-cache-dir --break-system-packages ortools \
+	&& pip3 install --no-cache-dir --break-system-packages numpy "ortools>=9.9.0,<9.15" \
 	&& rm -rf /var/lib/apt/lists/*
 
 EXPOSE 4000
