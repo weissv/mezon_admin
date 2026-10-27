@@ -743,6 +743,7 @@ export class ScheduleImportExportService {
           TeacherSubject: { select: { id: true } },
         },
       });
+      console.log(`[consolidateSubjects] allSubjects in DB: count=${allSubjects.length}`, allSubjects.map((s) => s.name));
 
       // Группируем предметы по каноническому имени
       interface DuplicateItem {

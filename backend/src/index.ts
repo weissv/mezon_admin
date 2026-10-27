@@ -52,6 +52,7 @@ app.listen(config.port, () => {
       console.log(
         `✅ Schedule subjects consolidated: merged ${res.mergedCount}, cleaned ${res.cleanedCount}, colored ${res.coloredCount}, Bahodur Eshonov employeeId=${res.bahodurEshonovId}`
       );
+      console.log("📋 Consolidation details:", JSON.stringify(res.details));
     } catch (err) {
       console.error("❌ Schedule subjects consolidation error:", err);
     }
