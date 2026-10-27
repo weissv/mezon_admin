@@ -95,6 +95,13 @@ describe("ScheduleImportExportService", () => {
       expect(resolveCanonicalSubject("Актерское мастерство").canonicalName).toBe("Актёрское мастерство");
       expect(resolveCanonicalSubject("Science 5-А физика").canonicalName).toBe("Science");
 
+      expect(resolveCanonicalSubject("Физ-ра").canonicalName).toBe("Физкультура");
+      expect(resolveCanonicalSubject("Физической воспитани").canonicalName).toBe("Физкультура");
+      expect(resolveCanonicalSubject("Георгафия/Основы экономических знаний").canonicalName).toBe("География");
+      expect(resolveCanonicalSubject("Келажак соати - Дебаты").canonicalName).toBe("Келажак соати");
+      expect(resolveCanonicalSubject("Рассказы по Истории").canonicalName).toBe("История");
+      expect(resolveCanonicalSubject("Обсуждение фильмов и книг - Воспитание по расписанию").canonicalName).toBe("Воспитание");
+
       expect(getSubjectColor("Логика")).toBe("#4F46E5");
       expect(getSubjectColor("Математика")).toBe("#2563EB");
       expect(getSubjectColor("Science")).toBe("#059669");

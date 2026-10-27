@@ -146,6 +146,8 @@ export const CANONICAL_SUBJECT_PROFILES: Record<
   "Баскетбол (секция)": { shortName: "Баскет.", color: "#F97316", description: "Баскетбол (секция)" },
   "Волейбол": { shortName: "Волейб.", color: "#F97316", description: "Волейбол" },
   "Шахматы": { shortName: "Шахматы", color: "#475569", description: "Шахматы" },
+  "Сценарное искусство": { shortName: "Сцен.", color: "#BE185D", description: "Сценарное искусство" },
+  "Основы государства и права": { shortName: "ОГП", color: "#C2410C", description: "Основы государства и права" },
 
   // Общественные науки и Воспитание: Терракотовые / Гранатовые / Оранжевые
   "История": { shortName: "Ист.", color: "#C2410C", description: "История" },
@@ -317,10 +319,10 @@ export function resolveCanonicalSubject(rawName: string): {
   }
 
   // 13. География variations
-  if (/^география\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+классс?$/i.test(clean)) {
+  if (/^георг?афия\s*[-–—]?\s*\d{1,2}(?:-[А-ЯЁA-Z])?\s+классс?$/i.test(clean)) {
     return { canonicalName: "География" };
   }
-  if (/^география\s*[\/]\s*(?:основы экономических знаний|экономика)$/i.test(clean)) {
+  if (/^георг?афия\s*[\/]\s*(?:основы экономических знаний|экономика)$/i.test(clean)) {
     return { canonicalName: "География", extraNote: "Основы экономических знаний" };
   }
 
@@ -333,6 +335,9 @@ export function resolveCanonicalSubject(rawName: string): {
   }
   if (/^история\s+древнего\s+мира$/i.test(clean)) {
     return { canonicalName: "История", extraNote: "Древний мир" };
+  }
+  if (lower === "рассказы по истории") {
+    return { canonicalName: "История", extraNote: "Рассказы по Истории" };
   }
 
   // 15. Узбекский язык variations
@@ -351,19 +356,30 @@ export function resolveCanonicalSubject(rawName: string): {
   }
 
   // 18. Келажак соати split variations
-  if (/^келажак соати\s*[\/]\s*(.+)$/i.test(clean)) {
-    const kMatch = clean.match(/^келажак соати\s*[\/]\s*(.+)$/i);
+  if (/^келажак соати\s*[-–—\/]\s*(.+)$/i.test(clean)) {
+    const kMatch = clean.match(/^келажак соати\s*[-–—\/]\s*(.+)$/i);
     return { canonicalName: "Келажак соати", extraNote: kMatch ? kMatch[1].trim() : undefined };
   }
 
-  // 19. Физическая культура -> Физкультура
-  if (lower === "физическая культура") {
+  // 19. Физическая культура / Физ-ра -> Физкультура
+  if (
+    lower === "физическая культура" ||
+    lower === "физ-ра" ||
+    lower === "физ ра" ||
+    lower === "физической воспитани" ||
+    lower === "физическое воспитание"
+  ) {
     return { canonicalName: "Физкультура" };
   }
 
   // 20. Домашнее задание -> ДЗ
   if (lower === "домашнее задание") {
     return { canonicalName: "ДЗ" };
+  }
+
+  // 21. Воспитание variations
+  if (lower.startsWith("обсуждение фильмов") || lower.includes("воспитание по расписанию")) {
+    return { canonicalName: "Воспитание", extraNote: "Обсуждение фильмов и книг" };
   }
 
   // Точные совпадения с каноническими профилями без учета регистра
@@ -734,6 +750,28 @@ export class ScheduleImportExportService {
           },
         });
         details.push(`Баходур Эшонов привязан к предмету Логика в TeacherSubject`);
+      }
+
+      // Назначаем Баходура Эшонова на все уроки Логики без учителя
+      const logicSlotsToUpdate = await tx.scheduleSlot.findMany({
+        where: {
+          subjectId: canonicalLogika.id,
+          OR: [
+            { teacherId: null },
+            { notes: { contains: "Логика", mode: "insensitive" } },
+            { notes: { contains: "Б.", mode: "insensitive" } },
+            { notes: { contains: "Б", mode: "insensitive" } },
+          ],
+        },
+      });
+      for (const slot of logicSlotsToUpdate) {
+        if (!slot.teacherId) {
+          await tx.scheduleSlot.update({
+            where: { id: slot.id },
+            data: { teacherId: bahodurId },
+          });
+          details.push(`Уроку Логика (день ${slot.dayOfWeek}, id ${slot.id}) назначен учитель Баходур Эшонов`);
+        }
       }
 
       // 3. Загружаем все предметы из БД
