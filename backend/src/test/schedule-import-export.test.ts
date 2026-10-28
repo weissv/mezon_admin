@@ -50,26 +50,42 @@ describe("ScheduleImportExportService", () => {
       expect(res.teacherName).toBe("Латыпова Э.Р.");
     });
 
-    it("should recognize Логика Б / Логика (Б.) as subject Логика with teacher Баходур Эшонов", () => {
+    it("should recognize Логика Б / Логика (Б.) as subject Развитие речи и мышления with teacher Баходур Эшонов", () => {
       const res1 = ScheduleImportExportService.parseLessonCell("Логика (Б.)");
-      expect(res1.subjectName).toBe("Логика");
+      expect(res1.subjectName).toBe("Развитие речи и мышления");
       expect(res1.teacherName).toBe("Эшонов Баходур");
 
       const res2 = ScheduleImportExportService.parseLessonCell("Логика  (Б.)");
-      expect(res2.subjectName).toBe("Логика");
+      expect(res2.subjectName).toBe("Развитие речи и мышления");
       expect(res2.teacherName).toBe("Эшонов Баходур");
 
       const res3 = ScheduleImportExportService.parseLessonCell("Логика Б");
-      expect(res3.subjectName).toBe("Логика");
+      expect(res3.subjectName).toBe("Развитие речи и мышления");
       expect(res3.teacherName).toBe("Эшонов Баходур");
 
       const res4 = ScheduleImportExportService.parseLessonCell("Логика Б.");
-      expect(res4.subjectName).toBe("Логика");
+      expect(res4.subjectName).toBe("Развитие речи и мышления");
       expect(res4.teacherName).toBe("Эшонов Баходур");
 
       const res5 = ScheduleImportExportService.parseLessonCell("ЛОГИКА (Б.)");
-      expect(res5.subjectName).toBe("Логика");
+      expect(res5.subjectName).toBe("Развитие речи и мышления");
       expect(res5.teacherName).toBe("Эшонов Баходур");
+    });
+
+    it("should treat pure Логика as regular Логика without forced teacher", () => {
+      const res = ScheduleImportExportService.parseLessonCell("Логика");
+      expect(res.subjectName).toBe("Логика");
+      expect(res.teacherName).toBeUndefined();
+    });
+
+    it("should recognize Развитие речи и мышления / Развитие речи as subject Развитие речи и мышления with teacher Баходур Эшонов", () => {
+      const res1 = ScheduleImportExportService.parseLessonCell("Развитие речи и мышления");
+      expect(res1.subjectName).toBe("Развитие речи и мышления");
+      expect(res1.teacherName).toBe("Эшонов Баходур");
+
+      const res2 = ScheduleImportExportService.parseLessonCell("Развитие речи");
+      expect(res2.subjectName).toBe("Развитие речи и мышления");
+      expect(res2.teacherName).toBe("Эшонов Баходур");
     });
 
     it("should normalize variant subjects into canonical subjects", () => {
@@ -88,8 +104,12 @@ describe("ScheduleImportExportService", () => {
 
   describe("resolveCanonicalSubject & getSubjectColor", () => {
     it("should correctly resolve canonical names and colors", () => {
-      expect(resolveCanonicalSubject("Логика (Б.)").canonicalName).toBe("Логика");
+      expect(resolveCanonicalSubject("Логика (Б.)").canonicalName).toBe("Развитие речи и мышления");
       expect(resolveCanonicalSubject("Логика (Б.)").isLogikaB).toBe(true);
+
+      expect(resolveCanonicalSubject("Развитие речи и мышления").canonicalName).toBe("Развитие речи и мышления");
+      expect(resolveCanonicalSubject("Развитие речи").canonicalName).toBe("Развитие речи и мышления");
+      expect(resolveCanonicalSubject("Логика").canonicalName).toBe("Логика");
 
       expect(resolveCanonicalSubject("С.Р.").canonicalName).toBe("СР");
       expect(resolveCanonicalSubject("Актерское мастерство").canonicalName).toBe("Актёрское мастерство");

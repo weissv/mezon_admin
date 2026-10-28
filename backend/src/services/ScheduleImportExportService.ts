@@ -107,6 +107,7 @@ export const CANONICAL_SUBJECT_PROFILES: Record<
   "Алгебра": { shortName: "Алг.", color: "#1D4ED8", description: "Алгебра" },
   "Геометрия": { shortName: "Геом.", color: "#3B82F6", description: "Геометрия" },
   "Логика": { shortName: "Лог.", color: "#4F46E5", description: "Логика и алгоритмика" },
+  "Развитие речи и мышления": { shortName: "РРМ", color: "#0284C7", description: "Развитие речи и мышления (педагог Эшонов Баходур)" },
   "Информатика": { shortName: "Инф.", color: "#0284C7", description: "Информатика и ИКТ" },
   "Робототехника": { shortName: "Робот.", color: "#0891B2", description: "Робототехника и конструирование" },
   "Черчение": { shortName: "Черт.", color: "#6366F1", description: "Черчение и графика" },
@@ -168,6 +169,7 @@ export function getSubjectColor(name: string): string {
   if (profile) return profile.color;
 
   const lower = name.toLowerCase();
+  if (/развитие\s+речи|ррм|мышлени/i.test(lower)) return "#0284C7";
   if (/мат|алгебр|геом/i.test(lower)) return "#2563EB";
   if (/логик/i.test(lower)) return "#4F46E5";
   if (/информ|робот|компьют|програм/i.test(lower)) return "#0284C7";
@@ -224,15 +226,32 @@ export function isJunkSubjectName(name: string): boolean {
 export function resolveCanonicalSubject(rawName: string): {
   canonicalName: string;
   isLogikaB?: boolean;
+  isSpeechAndThinking?: boolean;
   extraNote?: string;
 } {
   const clean = rawName.replace(/\s+/g, " ").trim();
   const lower = clean.toLowerCase();
 
-  // 1. Логика Б / Логика (Б.) / Логика Б. -> Учитель Баходур Эшонов
+  // 1. Логика Б / Логика (Б.) / Логика Б. -> Развитие речи и мышления (учитель Баходур Эшонов)
   if (/^логика\s*(?:\(?\s*б\.?\s*\)?|б\.?)$/i.test(clean)) {
-    return { canonicalName: "Логика", isLogikaB: true, extraNote: clean };
+    return {
+      canonicalName: "Развитие речи и мышления",
+      isLogikaB: true,
+      isSpeechAndThinking: true,
+      extraNote: clean,
+    };
   }
+
+  // 1.1 Развитие речи и мышления / Развитие речи / РРМ -> учитель Баходур Эшонов
+  if (/^(?:развитие\s+речи(?:\s+и\s+мышления)?|ррм|развитие\s+мышления)$/i.test(clean)) {
+    return {
+      canonicalName: "Развитие речи и мышления",
+      isSpeechAndThinking: true,
+      extraNote: clean,
+    };
+  }
+
+  // 1.2 Обычная чистая Логика -> это предмет "Логика" (без принудительного учителя)
   if (lower === "логика") {
     return { canonicalName: "Логика" };
   }
@@ -889,46 +908,96 @@ export class ScheduleImportExportService {
       }
       logikaId = canonicalLogika.id;
 
-      // Привязываем Баходура Эшонова к предмету Логика в TeacherSubject
-      const existingTS = await tx.teacherSubject.findUnique({
+      // 2.1 Находим или создаем целевой предмет "Развитие речи и мышления" (учитель: Баходур Эшонов)
+      let speechSubject = await tx.subject.findFirst({
+        where: {
+          name: { in: ["Развитие речи и мышления", "Развитие речи", "Развитие мышления", "РРМ"], mode: "insensitive" },
+        },
+      });
+
+      if (!speechSubject) {
+        speechSubject = await tx.subject.create({
+          data: {
+            name: "Развитие речи и мышления",
+            shortName: "РРМ",
+            color: "#0284C7",
+            description: "Развитие речи и мышления (педагог Эшонов Баходур)",
+          },
+        });
+        details.push(`Создан предмет «Развитие речи и мышления» (id: ${speechSubject.id})`);
+      } else {
+        await tx.subject.update({
+          where: { id: speechSubject.id },
+          data: {
+            name: "Развитие речи и мышления",
+            shortName: "РРМ",
+            color: "#0284C7",
+            description: "Развитие речи и мышления (педагог Эшонов Баходур)",
+          },
+        });
+      }
+
+      // Привязываем Баходура Эшонова к предмету «Развитие речи и мышления» в TeacherSubject
+      const existingRrmTS = await tx.teacherSubject.findUnique({
         where: {
           employeeId_subjectId: {
             employeeId: bahodur.id,
-            subjectId: canonicalLogika.id,
+            subjectId: speechSubject.id,
           },
         },
       });
-      if (!existingTS) {
+      if (!existingRrmTS) {
         await tx.teacherSubject.create({
           data: {
             employeeId: bahodur.id,
-            subjectId: canonicalLogika.id,
+            subjectId: speechSubject.id,
             isPrimary: true,
           },
         });
-        details.push(`Баходур Эшонов привязан к предмету Логика в TeacherSubject`);
+        details.push(`Баходур Эшонов привязан к предмету «Развитие речи и мышления» в TeacherSubject`);
       }
 
-      // Назначаем Баходура Эшонова на все уроки Логики без учителя
-      const logicSlotsToUpdate = await tx.scheduleSlot.findMany({
+      // Отвязываем Баходура от предмета "Логика" (так как Логика теперь чистая, а его предмет — РРМ)
+      await tx.teacherSubject.deleteMany({
         where: {
+          employeeId: bahodur.id,
           subjectId: canonicalLogika.id,
+        },
+      });
+
+      // Переводим все уроки «Логика Б.» / «Логика (Б.)» из Логики в «Развитие речи и мышления»
+      const logicBSlots = await tx.scheduleSlot.findMany({
+        where: {
           OR: [
-            { teacherId: null },
-            { notes: { contains: "Логика", mode: "insensitive" } },
-            { notes: { contains: "Б.", mode: "insensitive" } },
-            { notes: { contains: "Б", mode: "insensitive" } },
+            {
+              subjectId: canonicalLogika.id,
+              OR: [
+                { teacherId: bahodurId },
+                { notes: { contains: "Б.", mode: "insensitive" } },
+                { notes: { contains: "Логика (Б.)", mode: "insensitive" } },
+                { notes: { contains: "Логика Б", mode: "insensitive" } },
+                { notes: { contains: "(Б)", mode: "insensitive" } },
+              ],
+            },
+            {
+              subjectId: speechSubject.id,
+            },
           ],
         },
       });
-      for (const slot of logicSlotsToUpdate) {
-        if (!slot.teacherId) {
-          await tx.scheduleSlot.update({
-            where: { id: slot.id },
-            data: { teacherId: bahodurId },
-          });
-          details.push(`Уроку Логика (день ${slot.dayOfWeek}, id ${slot.id}) назначен учитель Баходур Эшонов`);
-        }
+
+      for (const slot of logicBSlots) {
+        await tx.scheduleSlot.update({
+          where: { id: slot.id },
+          data: {
+            subjectId: speechSubject.id,
+            teacherId: bahodurId,
+            notes: slot.notes ? slot.notes : "Логика (Б.)",
+          },
+        });
+        details.push(
+          `Слот id=${slot.id} (день ${slot.dayOfWeek}, класс ${slot.groupId}) назначен предмету «Развитие речи и мышления» (учитель: Баходур Эшонов)`
+        );
       }
 
       // 3. Загружаем все предметы из БД
@@ -947,6 +1016,7 @@ export class ScheduleImportExportService {
         shortName?: string | null;
         description?: string | null;
         isLogikaB?: boolean;
+        isSpeechAndThinking?: boolean;
         extraNote?: string;
       }
 
@@ -982,10 +1052,11 @@ export class ScheduleImportExportService {
           shortName: s.shortName,
           description: s.description,
           isLogikaB: resolved.isLogikaB,
+          isSpeechAndThinking: resolved.isSpeechAndThinking,
           extraNote: resolved.extraNote,
         };
 
-        if (s.name === cName && !resolved.isLogikaB) {
+        if (s.name === cName && !resolved.isLogikaB && !resolved.isSpeechAndThinking) {
           if (!entry.primary) {
             entry.primary = item;
           } else {
@@ -1054,7 +1125,7 @@ export class ScheduleImportExportService {
               },
             });
 
-            const newTeacherId = item.isLogikaB ? bahodurId : (slot.teacherId ?? null);
+            const newTeacherId = (item.isLogikaB || item.isSpeechAndThinking) ? bahodurId : (slot.teacherId ?? null);
             let combinedNotes = slot.notes;
             if (item.isLogikaB && (!combinedNotes || !combinedNotes.includes("Логика"))) {
               combinedNotes = combinedNotes ? `${combinedNotes} (Логика Б)` : "Логика (Б.)";
@@ -1205,10 +1276,19 @@ export class ScheduleImportExportService {
       return { subjectName: "" };
     }
 
-    // 0. Специальный паттерн: Логика Б / Логика (Б.) / Логика Б. -> Учитель Баходур Эшонов
+    // 0. Специальный паттерн: Логика Б / Логика (Б.) / Логика Б. -> Предмет "Развитие речи и мышления", учитель "Эшонов Баходур"
     if (/^логика\s*(?:\(?\s*б\.?\s*\)?|б\.?)$/i.test(trimmed)) {
       return {
-        subjectName: "Логика",
+        subjectName: "Развитие речи и мышления",
+        teacherName: "Эшонов Баходур",
+        notes: trimmed,
+      };
+    }
+
+    // 0.1 Развитие речи и мышления / Развитие речи / РРМ -> Предмет "Развитие речи и мышления", учитель "Эшонов Баходур"
+    if (/^(?:развитие\s+речи(?:\s+и\s+мышления)?|ррм|развитие\s+мышления)$/i.test(trimmed)) {
+      return {
+        subjectName: "Развитие речи и мышления",
         teacherName: "Эшонов Баходур",
         notes: trimmed,
       };
@@ -1270,7 +1350,7 @@ export class ScheduleImportExportService {
     const resolved = resolveCanonicalSubject(trimmed);
     return {
       subjectName: resolved.canonicalName,
-      teacherName: resolved.isLogikaB ? "Эшонов Баходур" : undefined,
+      teacherName: (resolved.isLogikaB || resolved.isSpeechAndThinking) ? "Эшонов Баходур" : undefined,
       notes: resolved.extraNote ? `${trimmed} (${resolved.extraNote})` : trimmed,
     };
   }
@@ -2027,6 +2107,13 @@ export class ScheduleImportExportService {
             if (found) {
               targetTeacherId = found.id;
             }
+          }
+
+          if (!targetTeacherId && (resolved.isSpeechAndThinking || resolved.isLogikaB || canonicalName === "Развитие речи и мышления")) {
+            const bahodur = employees.find(
+              (e) => e.lastName.toLowerCase() === "эшонов" && e.firstName.toLowerCase().startsWith("б")
+            );
+            if (bahodur) targetTeacherId = bahodur.id;
           }
 
           // Сохраняем (upsert по уникальному ключу [dayOfWeek, timeSlotId, groupId])

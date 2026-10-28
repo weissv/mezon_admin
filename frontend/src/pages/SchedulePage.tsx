@@ -158,6 +158,7 @@ export default function SchedulePage() {
  const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([]);
  const [groups, setGroups] = useState<Group[]>([]);
  const [employees, setEmployees] = useState<Employee[]>([]);
+ const [teachersList, setTeachersList] = useState<Employee[]>([]);
  const [scheduleGrid, setScheduleGrid] = useState<Record<number, Record<number, ScheduleSlot>>>({});
  const [allConflicts, setAllConflicts] = useState<AllConflict[]>([]);
 
@@ -213,17 +214,21 @@ export default function SchedulePage() {
  const loadAllData = async (preferredGroupNames?: string[]) => {
  setLoading(true);
  try {
- const [subjectsData, roomsData, timeSlotsData, groupsData, employeesData] = await Promise.all([
+ const [subjectsData, roomsData, timeSlotsData, groupsData, employeesData, teachersData] = await Promise.all([
  api.get("/api/schedule/subjects"),
  api.get("/api/schedule/rooms"),
  api.get("/api/schedule/timeslots"),
  api.get("/api/groups"),
- api.get("/api/employees"),
+ api.get("/api/employees?pageSize=1000"),
+ api.get("/api/schedule/teachers").catch(() => []),
  ]);
 
  setSubjects(Array.isArray(subjectsData) ? subjectsData : []);
  setRooms(Array.isArray(roomsData) ? roomsData : []);
  setTimeSlots(Array.isArray(timeSlotsData) ? timeSlotsData : []);
+ if (Array.isArray(teachersData)) {
+   setTeachersList(teachersData);
+ }
 
  // Естественная сортировка классов: 1-А, 1-Б, 2-А ... 11-Б
  const groupsList = (Array.isArray(groupsData) ? groupsData : []).sort((a: Group, b: Group) =>
@@ -326,13 +331,17 @@ export default function SchedulePage() {
  // ========== TEACHERS FILTER ==========
 
  const teachers = useMemo(() => {
+ if (Array.isArray(teachersList) && teachersList.length > 0) {
+   return teachersList;
+ }
  if (!Array.isArray(employees)) return [];
  return employees.filter((e) =>
  e.position?.toLowerCase().includes("учитель") ||
  e.position?.toLowerCase().includes("педагог") ||
- e.position?.toLowerCase().includes("преподаватель")
+ e.position?.toLowerCase().includes("преподаватель") ||
+ (e.lastName?.toLowerCase() === "эшонов" && e.firstName?.toLowerCase().startsWith("б"))
  );
-}, [employees]);
+}, [teachersList, employees]);
 
  // ========== SLOT HANDLERS ==========
 

@@ -278,6 +278,72 @@ router.get("/grid/:groupId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
   return res.json(grid);
 });
 
+// GET /api/schedule/teachers - список всех учителей и сотрудников, назначенных на уроки/предметы
+router.get("/teachers", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
+  try {
+    // 1. Собираем ID всех сотрудников, которые назначены в расписании (ScheduleSlot)
+    const slotTeachers = await prisma.scheduleSlot.findMany({
+      where: { teacherId: { not: null } },
+      select: { teacherId: true },
+      distinct: ["teacherId"],
+    });
+
+    // 2. Собираем ID всех сотрудников, привязанных к предметам (TeacherSubject)
+    const subjectTeachers = await prisma.teacherSubject.findMany({
+      select: { employeeId: true },
+      distinct: ["employeeId"],
+    });
+
+    // 3. Собираем ID всех сотрудников, назначенных классными руководителями (Group)
+    const groupTeachers = await prisma.group.findMany({
+      where: { teacherId: { not: null } },
+      select: { teacherId: true },
+      distinct: ["teacherId"],
+    });
+
+    const assignedIds = [
+      ...new Set([
+        ...slotTeachers.map((s) => s.teacherId!).filter(Boolean),
+        ...subjectTeachers.map((s) => s.employeeId).filter(Boolean),
+        ...groupTeachers.map((g) => g.teacherId!).filter(Boolean),
+      ]),
+    ];
+
+    // 4. Запрашиваем всех сотрудников:
+    // - учителей по должности или роли TEACHER
+    // - ПЛЮС всех сотрудников, назначенных учителями в расписании/предметах/классах (даже если у них другая должность, напр. Директор)
+    const teachers = await prisma.employee.findMany({
+      where: {
+        status: { not: "ARCHIVED" },
+        fireDate: null,
+        OR: [
+          { user: { role: "TEACHER" } },
+          { position: { contains: "учитель", mode: "insensitive" } },
+          { position: { contains: "педагог", mode: "insensitive" } },
+          { position: { contains: "преподаватель", mode: "insensitive" } },
+          ...(assignedIds.length > 0 ? [{ id: { in: assignedIds } }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        middleName: true,
+        position: true,
+        user: {
+          select: { role: true },
+        },
+      },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    });
+
+    return res.json(teachers);
+  } catch (error) {
+    console.error("Error fetching schedule teachers:", error);
+    return res.status(500).json({ error: "Failed to fetch schedule teachers" });
+  }
+});
+
 // GET /api/schedule/teacher-grid/:teacherId - расписание для учителя
 router.get("/teacher-grid/:teacherId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
   const { teacherId } = req.params;
