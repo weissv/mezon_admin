@@ -132,7 +132,7 @@ class PermissionServiceClass {
       canEdit: isFullAccess ? true : (permission?.canEdit ?? true),
       canDelete: isFullAccess ? true : (permission?.canDelete ?? true),
       canExport: isFullAccess ? true : (permission?.canExport ?? false),
-      customPermissions: isFullAccess ? {} : (permission?.customPermissions || {}),
+      customPermissions: permission?.customPermissions || {},
     };
   }
 

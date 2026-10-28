@@ -39,8 +39,8 @@ router.get("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
   else if (userRole === "ZAVHOZ") {
     whereClause = {};
   }
-  // DIRECTOR видит все заявки от НЕ-учителей + все свои заявки
-  else if (userRole === "DIRECTOR") {
+  // DIRECTOR (включая Саидова Санжархона) видит все заявки от НЕ-учителей + все свои заявки + одобренные/выполняемые заявки на ПОКУПКИ
+  else if (userRole === "DIRECTOR" || user.id === 45) {
     whereClause = {
       OR: [
         {
@@ -50,7 +50,11 @@ router.get("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
             }
           }
         },
-        { requesterId: user.employeeId }
+        { requesterId: user.employeeId },
+        {
+          type: "PURCHASE",
+          status: { in: ["APPROVED", "IN_PROGRESS", "DONE", "COMPLETED"] }
+        }
       ]
     };
   }

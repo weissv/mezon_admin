@@ -570,6 +570,7 @@ export default function MaintenancePage() {
   const canApprove = userRole === 'DEVELOPER' || userRole === 'DIRECTOR' || userRole === 'DEPUTY';
   const canEditAll = userRole === 'DEVELOPER' || userRole === 'ADMIN';
   const isZavhoz = userRole === 'ZAVHOZ';
+  const isDirector = userRole === 'DIRECTOR' || user?.id === 45;
   const canDelete = canEditAll || isZavhoz;
 
   // Компактная адаптивная структура колонок таблицы без горизонтального скролла
@@ -860,9 +861,16 @@ export default function MaintenancePage() {
       align: 'right',
       className: 'align-top',
       render: (row) => {
+        // Заявки на покупку после одобрения: Директор (в т.ч. Саидов Санжархон) и Завхоз могут брать в работу, выполнять и редактировать
+        const isPurchaseAfterApproval =
+          row.type === 'PURCHASE' &&
+          (row.status === 'APPROVED' || row.status === 'IN_PROGRESS' || row.status === 'DONE' || row.status === 'COMPLETED');
+        const canManageThisPurchase = isDirector && isPurchaseAfterApproval;
+
         const canEditThisRequest =
           canEditAll ||
           isZavhoz ||
+          canManageThisPurchase ||
           (userRole === 'TEACHER' && row.status === 'PENDING') ||
           ((userRole === 'DIRECTOR' || userRole === 'DEPUTY') && (row.requesterId === user?.employee?.id || row.status === 'PENDING'));
 
@@ -914,8 +922,8 @@ export default function MaintenancePage() {
               </Button>
             )}
 
-            {/* Действия для завхоза для заявок REPAIR и PURCHASE */}
-            {isZavhoz && row.status === 'APPROVED' && (row.type === 'REPAIR' || row.type === 'PURCHASE') && (
+            {/* Действия для завхоза и директора для заявок REPAIR и PURCHASE */}
+            {((isZavhoz && (row.type === 'REPAIR' || row.type === 'PURCHASE')) || (isDirector && row.type === 'PURCHASE')) && row.status === 'APPROVED' && (
               <Button
                 variant="outline"
                 size="sm"
@@ -926,7 +934,7 @@ export default function MaintenancePage() {
                 <Clock className="h-3.5 w-3.5 mr-1" /> В работу
               </Button>
             )}
-            {isZavhoz && row.status === 'IN_PROGRESS' && (row.type === 'REPAIR' || row.type === 'PURCHASE') && (
+            {((isZavhoz && (row.type === 'REPAIR' || row.type === 'PURCHASE')) || (isDirector && row.type === 'PURCHASE')) && row.status === 'IN_PROGRESS' && (
               <Button
                 variant="outline"
                 size="sm"
@@ -954,7 +962,7 @@ export default function MaintenancePage() {
             )}
 
             {/* Кнопка возврата в работу для выполненных заявок (Завхоз, Админ, Директор) */}
-            {(row.status === 'DONE' || row.status === 'COMPLETED') && (canEditAll || isZavhoz) && (
+            {(row.status === 'DONE' || row.status === 'COMPLETED') && (canEditAll || isZavhoz || canManageThisPurchase) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -1523,7 +1531,7 @@ export default function MaintenancePage() {
           </div>
 
           {/* Завхоз / Руководитель может менять статус заявки */}
-          {editingRequest && (isZavhoz || canEditAll) && (
+          {editingRequest && (isZavhoz || canEditAll || (isDirector && editingRequest.type === 'PURCHASE')) && (
             <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1.5">
               <label htmlFor="status" className="block text-[12px] font-bold uppercase text-amber-900">
                 Статус выполнения заявки:
