@@ -357,6 +357,45 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
   }
 
   /**
+   * Архивировать сотрудника (soft-delete)
+   */
+  async archive(id: number): Promise<void> {
+    const numericId = this.validateNumericId(id);
+    await this.findById(numericId);
+
+    await this.safeQuery(() =>
+      this.prisma.employee.update({
+        where: { id: numericId },
+        data: { status: 'ARCHIVED' },
+      })
+    );
+  }
+
+  /**
+   * Восстановить сотрудника из архива в активные
+   */
+  async unarchive(id: number): Promise<void> {
+    const numericId = this.validateNumericId(id);
+    await this.findById(numericId);
+
+    await this.safeQuery(() =>
+      this.prisma.employee.update({
+        where: { id: numericId },
+        data: {
+          status: 'ACTIVE',
+          fireDate: null,
+        },
+      })
+    );
+
+    // Восстанавливаем связанную учетную запись пользователя, если была деактивирована
+    await this.prisma.user.updateMany({
+      where: { employeeId: numericId, deletedAt: { not: null } },
+      data: { deletedAt: null },
+    });
+  }
+
+  /**
    * Удалить сотрудника
    */
   async delete(id: number): Promise<void> {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Download, PlusCircle, Search, Trash2, UploadCloud, Users } from 'lucide-react';
+import { AlertCircle, Download, PlusCircle, RotateCcw, Search, Trash2, UploadCloud, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../components/Modal';
@@ -132,6 +132,16 @@ export default function EmployeesPage() {
     }
   };
 
+  const handleUnarchive = async (employee: Employee) => {
+    try {
+      await api.put(`/api/employees/${employee.id}/unarchive`);
+      toast.success('Сотрудник возвращён из архива');
+      await fetchData();
+    } catch (error: any) {
+      toast.error('Ошибка восстановления', { description: error?.message });
+    }
+  };
+
   const handleEmployeesExport = async () => {
     setIsExporting(true);
     try {
@@ -210,7 +220,17 @@ export default function EmployeesPage() {
           <Button variant="outline" size="sm" onClick={() => handleEdit(row)}>
             Редактировать
           </Button>
-          {row.status !== 'ARCHIVED' && (
+          {row.status === 'ARCHIVED' ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleUnarchive(row)}
+              className="text-macos-green border-macos-green/40 hover:bg-macos-green hover:text-white"
+            >
+              <RotateCcw className="mr-1 h-3.5 w-3.5" />
+              Восстановить
+            </Button>
+          ) : (
             <Button variant="outline" size="sm" onClick={() => handleArchive(row)}>
               В архив
             </Button>
@@ -441,6 +461,20 @@ export default function EmployeesPage() {
             <Button variant="outline" onClick={() => setViewEmployee(null)}>
               Закрыть
             </Button>
+            {viewEmployee?.status === 'ARCHIVED' && (
+              <Button
+                variant="outline"
+                className="text-macos-green border-macos-green/40 hover:bg-macos-green hover:text-white"
+                onClick={async () => {
+                  const emp = viewEmployee;
+                  setViewEmployee(null);
+                  await handleUnarchive(emp);
+                }}
+              >
+                <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                Восстановить из архива
+              </Button>
+            )}
             <Button onClick={downloadPdf} disabled={isGeneratingPdf}>
               {isGeneratingPdf ? 'Сборка PDF...' : 'Скачать PDF'}
             </Button>

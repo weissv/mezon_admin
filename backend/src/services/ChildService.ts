@@ -444,6 +444,26 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
     });
   }
 
+  // --- Unarchive (restore from archive) ---
+
+  async unarchive(id: number): Promise<void> {
+    const numericId = this.validateNumericId(id);
+    await this.findById(numericId); // ensure exists
+
+    await this.safeQuery(() =>
+      this.prisma.child.update({
+        where: { id: numericId },
+        data: { status: 'ACTIVE' },
+      })
+    );
+
+    // Update LMS status back to active
+    await this.prisma.lmsSchoolStudent.updateMany({
+      where: { studentId: numericId },
+      data: { status: 'active' },
+    });
+  }
+
   // --- Hard delete (admin only) ---
 
   async delete(id: number): Promise<void> {

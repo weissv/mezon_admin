@@ -15,6 +15,7 @@ import {
   FileText,
   Edit,
   Archive,
+  RotateCcw,
   GraduationCap,
   MapPin,
   Building,
@@ -40,6 +41,7 @@ interface StudentProfileDrawerProps {
   onClose: () => void;
   onEdit?: (child: Child) => void;
   onArchive?: (child: Child) => void;
+  onUnarchive?: (child: Child) => void;
   canManage?: boolean;
   onUpdated?: () => void;
 }
@@ -88,6 +90,7 @@ export function StudentProfileDrawer({
   onClose,
   onEdit,
   onArchive,
+  onUnarchive,
   canManage = true,
   onUpdated,
 }: StudentProfileDrawerProps) {
@@ -586,6 +589,21 @@ export function StudentProfileDrawer({
               >
                 <Archive className="h-3.5 w-3.5" />
                 <span>В архив</span>
+              </Button>
+            )}
+
+            {canManage && child && child.status === 'ARCHIVED' && onUnarchive && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 text-xs text-macos-green hover:bg-macos-green/10"
+                onClick={() => {
+                  onClose();
+                  onUnarchive(child);
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Восстановить</span>
               </Button>
             )}
           </div>

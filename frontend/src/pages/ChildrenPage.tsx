@@ -12,6 +12,7 @@ import {
   AlertCircle,
   Eye,
   Archive,
+  RotateCcw,
   Filter,
   X,
   Users,
@@ -107,7 +108,7 @@ export default function ChildrenPage() {
     ...(isTeacher && isClassTeacher && primaryClass?.id ? { initialPage: 1 } : {}),
   });
 
-  const { archiveChild, deleteChild, saving } = useChildMutations();
+  const { archiveChild, unarchiveChild, deleteChild, saving } = useChildMutations();
   const { groups } = useGroups();
   const navigate = useNavigate();
 
@@ -197,6 +198,11 @@ export default function ChildrenPage() {
 
   const handleArchive = async (child: Child) => {
     await archiveChild(child.id);
+    refresh();
+  };
+
+  const handleUnarchive = async (child: Child) => {
+    await unarchiveChild(child.id);
     refresh();
   };
 
@@ -419,6 +425,22 @@ export default function ChildrenPage() {
               title="Переместить в архив"
             >
               <Archive className="h-4 w-4" />
+            </Button>
+          )}
+
+          {!isTeacher && row.status === 'ARCHIVED' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0 text-text-tertiary hover:text-macos-green rounded-lg"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleUnarchive(row);
+              }}
+              disabled={saving}
+              title="Восстановить из архива"
+            >
+              <RotateCcw className="h-4 w-4" />
             </Button>
           )}
 
@@ -746,6 +768,7 @@ export default function ChildrenPage() {
         onClose={() => setIsDrawerOpen(false)}
         onEdit={handleEdit}
         onArchive={handleArchive}
+        onUnarchive={handleUnarchive}
         canManage={!isTeacher}
         onUpdated={refresh}
       />

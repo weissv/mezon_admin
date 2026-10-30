@@ -36,7 +36,13 @@ router.put("/:id", checkRole(["DEPUTY", "ADMIN"]), validate(updateEmployeeSchema
 
 // PUT /api/employees/:id/archive - архивировать (soft-delete)
 router.put("/:id/archive", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
-  await EmployeeService.update(Number(req.params.id), { status: "ARCHIVED" });
+  await EmployeeService.archive(Number(req.params.id));
+  return res.status(204).send();
+});
+
+// PUT /api/employees/:id/unarchive - восстановить из архива в активные
+router.put("/:id/unarchive", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
+  await EmployeeService.unarchive(Number(req.params.id));
   return res.status(204).send();
 });
 

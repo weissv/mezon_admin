@@ -141,6 +141,17 @@ router.put(
   }
 );
 
+// PUT /api/children/:id/unarchive — восстановить из архива в активные
+router.put(
+  "/:id/unarchive",
+  checkRole(["DEPUTY", "ADMIN"]),
+  logAction("UNARCHIVE_CHILD", (req) => ({ id: req.params.id })),
+  async (req, res) => {
+    await ChildService.unarchive(Number(req.params.id));
+    return res.status(204).send();
+  }
+);
+
 // DELETE /api/children/:id — полное удаление (только админ)
 router.delete(
   "/:id",

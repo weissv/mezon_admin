@@ -2,7 +2,7 @@
 // Детальная карточка ребёнка
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, Archive, CalendarX, Users, BookOpen, HeartPulse, FileText, Paperclip } from 'lucide-react';
+import { ArrowLeft, Edit, Archive, RotateCcw, CalendarX, Users, BookOpen, HeartPulse, FileText, Paperclip } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -66,7 +66,7 @@ export default function ChildDetailPage() {
   const navigate = useNavigate();
   const numId = id ? Number(id) : null;
   const { child, loading, error, refresh } = useChild(numId);
-  const { archiveChild, saving } = useChildMutations();
+  const { archiveChild, unarchiveChild, saving } = useChildMutations();
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [showAbsences, setShowAbsences] = useState(false);
@@ -117,6 +117,20 @@ export default function ChildDetailPage() {
                 }}
               >
                 <Archive className="mr-1 h-4 w-4" /> В архив
+              </Button>
+            )}
+            {child.status === 'ARCHIVED' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-macos-green border-macos-green/40 hover:bg-macos-green hover:text-white"
+                disabled={saving}
+                onClick={async () => {
+                  await unarchiveChild(child.id);
+                  refresh();
+                }}
+              >
+                <RotateCcw className="mr-1 h-4 w-4" /> Восстановить из архива
               </Button>
             )}
           </div>

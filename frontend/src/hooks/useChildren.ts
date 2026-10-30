@@ -166,6 +166,16 @@ export function useChildMutations() {
     }
   }, []);
 
+  const unarchiveChild = useCallback(async (id: number): Promise<void> => {
+    setSaving(true);
+    try {
+      await api.put(`/api/children/${id}/unarchive`, {});
+      toast.success('Ученик восстановлен из архива');
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
   const deleteChild = useCallback(async (id: number): Promise<void> => {
     setSaving(true);
     try {
@@ -176,7 +186,7 @@ export function useChildMutations() {
     }
   }, []);
 
-  return { saving, createChild, updateChild, archiveChild, deleteChild };
+  return { saving, createChild, updateChild, archiveChild, unarchiveChild, deleteChild };
 }
 
 // ===== Absences =====
