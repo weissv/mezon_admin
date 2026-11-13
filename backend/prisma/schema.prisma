@@ -542,6 +542,12 @@ model MaintenanceRequest {
   receivedBy   Employee? @relation(fields: [receivedById], references: [id], name: "Receiver")
   receivedAt   DateTime?
 
+  // Поля для акта "Ремонту не подлежит" и требования замены
+  isUnrepairable       Boolean @default(false)
+  unrepairableReason   String?
+  needsReplacement     Boolean @default(false)
+  replacementRequestId Int?
+
   // Связь с транзакциями склада
   inventoryTransactions InventoryTransaction[]
 

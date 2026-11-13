@@ -420,6 +420,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
     const [medicalCheckups, attestations] = await Promise.all([
       this.prisma.employee.findMany({
         where: {
+          status: 'ACTIVE',
           fireDate: null,
           medicalCheckupDate: { lte: futureDate },
         },
@@ -434,6 +435,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
       }),
       this.prisma.employee.findMany({
         where: {
+          status: 'ACTIVE',
           fireDate: null,
           attestationDate: { lte: futureDate },
         },
@@ -469,6 +471,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
   async getTeachers() {
     return this.prisma.employee.findMany({
       where: {
+        status: 'ACTIVE',
         fireDate: null,
         user: {
           role: { in: ['TEACHER', 'DIRECTOR', 'DEPUTY'] },

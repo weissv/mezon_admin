@@ -14,11 +14,12 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 
 // 25MB максимальный размер файла
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const PERSISTENT_DATA_URL_MAX_BYTES = 15 * 1024 * 1024;
 
 // Белый список допустимых расширений и MIME-типов
 const ALLOWED_EXTENSIONS = new Set([
-  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt",
-  ".jpg", ".jpeg", ".png", ".webp", ".gif"
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt", ".rtf",
+  ".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic"
 ]);
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -29,10 +30,14 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "text/csv",
   "text/plain",
+  "application/rtf",
+  "text/rtf",
   "image/jpeg",
   "image/png",
   "image/webp",
-  "image/gif"
+  "image/gif",
+  "image/heic",
+  "image/heif",
 ]);
 
 const storage = multer.diskStorage({
@@ -95,9 +100,16 @@ router.post(
       if (!req.file) {
         return res.status(400).json({ error: "Файл не был загружен" });
       }
-      const fileUrl = `/uploads/${req.file.filename}`;
+      const url = `/api/uploads/${req.file.filename}`;
+      let dataUrl: string | undefined;
+      if (req.file.size <= PERSISTENT_DATA_URL_MAX_BYTES) {
+        const buffer = fs.readFileSync(req.file.path);
+        dataUrl = `data:${req.file.mimetype || "application/octet-stream"};base64,${buffer.toString("base64")}`;
+      }
       return res.status(200).json({
-        fileUrl,
+        url,
+        fileUrl: url,
+        dataUrl,
         fileName: path.basename(req.file.originalname),
         fileSize: req.file.size,
         fileType: req.file.mimetype,

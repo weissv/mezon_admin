@@ -116,6 +116,7 @@ export default function ChildrenPage() {
   const [editingChild, setEditingChild] = useState<Child | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<Child | null>(null);
   const [drawerChild, setDrawerChild] = useState<Child | null>(null);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<'overview' | 'documents' | 'absences'>('overview');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -150,8 +151,9 @@ export default function ChildrenPage() {
     setIsModalOpen(true);
   };
 
-  const handleOpenDrawer = (child: Child) => {
+  const handleOpenDrawer = (child: Child, tab: 'overview' | 'documents' | 'absences' = 'overview') => {
     setDrawerChild(child);
+    setDrawerInitialTab(tab);
     setIsDrawerOpen(true);
   };
 
@@ -356,7 +358,7 @@ export default function ChildrenPage() {
             data-prevent-row-click="true"
             onClick={(e) => {
               e.stopPropagation();
-              handleOpenDrawer(row);
+              handleOpenDrawer(row, 'documents');
             }}
             className={clsx(
               "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[12px] font-medium transition-all cursor-pointer border",
@@ -765,6 +767,7 @@ export default function ChildrenPage() {
       <StudentProfileDrawer
         child={drawerChild}
         isOpen={isDrawerOpen}
+        initialTab={drawerInitialTab}
         onClose={() => setIsDrawerOpen(false)}
         onEdit={handleEdit}
         onArchive={handleArchive}

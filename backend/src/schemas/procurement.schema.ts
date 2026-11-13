@@ -20,6 +20,9 @@ export const createOrderSchema = z.object({
     orderDate: z.string().refine((val) => !isNaN(Date.parse(val)), "Неверная дата").optional(),
     expectedDeliveryDate: z.string().optional().nullable(),
     budgetSource: z.string().optional(),
+    recipientId: z.number().int().positive().optional().nullable(),
+    autoReceive: z.boolean().optional(),
+    autoIssueToApplicant: z.boolean().optional(),
     items: z.array(purchaseOrderItemSchema).min(1, "Добавьте хотя бы одну позицию"),
   }),
 });
@@ -48,6 +51,8 @@ export const receiveOrderSchema = z.object({
   params: z.object({ id: z.string().regex(/^\d+$/) }),
   body: z.object({
     receiveNote: z.string().optional(),
+    autoIssueToApplicant: z.boolean().optional(),
+    recipientId: z.number().int().positive().optional().nullable(),
     items: z.array(z.object({
       itemId: z.number().int().positive(),
       receivedQuantity: z.number().min(0),

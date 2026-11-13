@@ -165,12 +165,11 @@ export function RequestItemsBuilder({
   // Handle select from dropdown
   const handleSelectStockItem = (item: WarehouseStockItem) => {
     if (mode === 'PURCHASE') {
-      // In PURCHASE mode: CANNOT select item that is already in stock!
       if (item.quantity > 0) {
         setMatchedInStockWarning(item);
-        return;
+      } else {
+        setMatchedInStockWarning(null);
       }
-      // Out of stock item -> add to purchase
       const existingIndex = items.findIndex((it) => it.inventoryItemId === item.id);
       if (existingIndex !== -1) {
         onUpdateQuantity(existingIndex, items[existingIndex].quantity + 1);
@@ -243,11 +242,6 @@ export function RequestItemsBuilder({
     const trimmed = customName.trim();
     if (!trimmed) return;
     if (customQuantity <= 0) return;
-
-    // Guard: cannot add if matches in-stock item
-    if (matchedInStockWarning) {
-      return;
-    }
 
     onAdd({
       name: trimmed,
@@ -510,7 +504,7 @@ export function RequestItemsBuilder({
                   <Button
                     type="button"
                     onClick={handleAddCustomItem}
-                    disabled={!customName.trim() || !!matchedInStockWarning}
+                    disabled={!customName.trim()}
                     className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[12.5px] shadow-sm disabled:opacity-50"
                   >
                     <Plus className="h-4 w-4 mr-1" /> Добавить в закупку

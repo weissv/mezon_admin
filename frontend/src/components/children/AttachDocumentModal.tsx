@@ -115,9 +115,9 @@ export function AttachDocumentModal({
       const detected = autoDetectCategory(file.name);
       const suggestedName = cleanFileName(file.name);
 
-      // Read small files (< 3MB) as data URL for rock-solid persistence across server container updates
+      // Read files up to 10MB directly as data URL for rock-solid persistence across container deploys
       let finalUrl = '';
-      if (file.size <= 3 * 1024 * 1024) {
+      if (file.size <= 10 * 1024 * 1024) {
         finalUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result as string);
@@ -128,7 +128,7 @@ export function AttachDocumentModal({
       } else {
         // Upload larger files via API
         const res = await api.upload('/api/upload', file);
-        finalUrl = res.fileUrl;
+        finalUrl = res.dataUrl || res.url || res.fileUrl;
       }
 
       setFileUrl(finalUrl);
@@ -140,7 +140,7 @@ export function AttachDocumentModal({
         setName(suggestedName);
       }
 
-      if (!editDocument) {
+      if (!editDocument && (detected !== 'OTHER' || !initialCategory || initialCategory === 'OTHER')) {
         setCategory(detected);
         if (detected !== 'OTHER') {
           setAutoDetected(true);

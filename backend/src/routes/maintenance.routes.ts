@@ -8,12 +8,14 @@ import {
   createMaintenanceSchema, 
   updateMaintenanceSchema, 
   fulfillMaintenanceSchema,
-  returnToProgressMaintenanceSchema 
+  returnToProgressMaintenanceSchema,
+  unrepairableMaintenanceSchema,
 } from "../schemas/maintenance.schema";
 import { notifyRole, sendTelegramMessage } from "../services/TelegramService";
 import {
   checkStockAvailability,
   deductStockForRequest,
+  fulfillPurchaseRequestThroughWarehouse,
   reverseStockForRequest,
 } from "../services/InventorySyncService";
 
@@ -139,20 +141,6 @@ router.post("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER
     }
   }
 
-  // Для заявок на покупку (PURCHASE) проверяем, что выбранный товар не имеет остатка в наличии на складе
-  if (data.type === "PURCHASE" && items && items.length > 0) {
-    for (const item of items) {
-      if (item.inventoryItemId) {
-        const invItem = await prisma.inventoryItem.findUnique({ where: { id: item.inventoryItemId } });
-        if (invItem && invItem.quantity > 0) {
-          return res.status(400).json({
-            message: `Товар "${invItem.name}" уже есть на складе в наличии (${invItem.quantity} ${invItem.unit}). Закупка не требуется — пожалуйста, оформите заявку на выдачу со склада.`,
-          });
-        }
-      }
-    }
-  }
-
   // Обрабатываем позиции: если передан inventoryItemId, берем канонические данные со склада
   let processedItems: Array<{ name: string; quantity: number; unit: string; category: "STATIONERY" | "HOUSEHOLD" | "OTHER"; inventoryItemId?: number | null }> = [];
   if (items && items.length > 0) {
@@ -271,19 +259,6 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
   delete updateData.returnStock;
 
   // Проверка позиций при обновлении:
-  if (effectiveType === "PURCHASE" && items && items.length > 0) {
-    for (const item of items) {
-      if (item.inventoryItemId) {
-        const invItem = await prisma.inventoryItem.findUnique({ where: { id: item.inventoryItemId } });
-        if (invItem && invItem.quantity > 0) {
-          return res.status(400).json({
-            message: `Товар "${invItem.name}" уже есть на складе в наличии (${invItem.quantity} ${invItem.unit}). Закупка не требуется — пожалуйста, оформите заявку на выдачу со склада.`,
-          });
-        }
-      }
-    }
-  }
-
   if (effectiveType === "ISSUE" && items && items.length > 0) {
     // Собираем ID товаров, которые уже были привязаны к этой заявке
     const existingItemInventoryIds = new Set(
@@ -406,12 +381,16 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
     }
   });
 
-  // 📦 Синхронизация со складом: списание при DONE
+  // 📦 Синхронизация со складом: списание (ISSUE) или приход + автовыдача (PURCHASE) при DONE
   let stockResult = null;
-  if (newStatus === "DONE" && previousStatus !== "DONE" && request.type === "ISSUE") {
-    stockResult = await deductStockForRequest(id, user.employeeId);
-    if (stockResult.warnings.length > 0) {
-      console.warn(`Предупреждения при списании для заявки #${id}:`, stockResult.warnings);
+  if (newStatus === "DONE" && previousStatus !== "DONE") {
+    if (request.type === "ISSUE") {
+      stockResult = await deductStockForRequest(id, user.employeeId);
+      if (stockResult.warnings.length > 0) {
+        console.warn(`Предупреждения при списании для заявки #${id}:`, stockResult.warnings);
+      }
+    } else if (request.type === "PURCHASE") {
+      stockResult = await fulfillPurchaseRequestThroughWarehouse(id, user.employeeId);
     }
   }
 
@@ -538,16 +517,18 @@ router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ
     return res.status(404).json({ message: "Заявка не найдена" });
   }
 
-  if (request.type !== "ISSUE") {
-    return res.status(400).json({ message: "Выдача доступна только для заявок на выдачу (ISSUE)" });
+  if (request.type !== "ISSUE" && request.type !== "PURCHASE") {
+    return res.status(400).json({ message: "Выдача доступна только для заявок на выдачу (ISSUE) или покупку (PURCHASE)" });
   }
 
   if (request.status !== "APPROVED" && request.status !== "IN_PROGRESS") {
     return res.status(400).json({ message: "Выдавать можно только одобренные заявки или заявки в работе" });
   }
 
-  // Списываем товары со склада с учетом переданных количеств
-  const stockResult = await deductStockForRequest(id, user.employeeId, issuedItems);
+  // Проводим по складу: для ISSUE — списываем со склада, для PURCHASE — приход на склад + автовыдача заявителю
+  const stockResult = request.type === "PURCHASE"
+    ? await fulfillPurchaseRequestThroughWarehouse(id, user.employeeId, issuedItems)
+    : await deductStockForRequest(id, user.employeeId, issuedItems);
 
   // Переводим заявку в статус DONE
   const updated = await prisma.maintenanceRequest.update({
@@ -757,6 +738,154 @@ router.post("/:id/reject", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), async
   
   res.json(updated);
 });
+
+// POST /api/maintenance/:id/unrepairable - отметить ремонтную заявку как "Ремонту не подлежит" + потребовать замену на новое
+router.post(
+  "/:id/unrepairable",
+  checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "ZAVHOZ"]),
+  validate(unrepairableMaintenanceSchema),
+  async (req, res) => {
+    const id = Number(req.params.id);
+    const user = req.user!;
+    const {
+      reason,
+      needsReplacement,
+      replacementTitle,
+      replacementQuantity,
+      replacementUnit,
+      replacementCategory,
+      replacementNote,
+    } = req.body;
+
+    const request = await prisma.maintenanceRequest.findUnique({
+      where: { id },
+      include: {
+        requester: {
+          include: {
+            user: { select: { id: true, role: true } },
+          },
+        },
+      },
+    });
+
+    if (!request) {
+      return res.status(404).json({ message: "Заявка не найдена" });
+    }
+
+    if (request.type !== "REPAIR") {
+      return res.status(400).json({ message: "Действие доступно только для заявок на ремонт" });
+    }
+
+    if (request.status === "REJECTED" || request.status === "DONE" || request.status === "COMPLETED") {
+      return res.status(400).json({ message: "Заявка уже закрыта или отклонена" });
+    }
+
+    const trimmedReason = String(reason).trim();
+    const shouldCreateReplacement = Boolean(needsReplacement);
+
+    const { updated, replacementRequest } = await prisma.$transaction(async (tx) => {
+      let createdReplacement: any = null;
+
+      if (shouldCreateReplacement) {
+        const autoApproveReplacement = ["DEVELOPER", "DIRECTOR", "DEPUTY"].includes(user.role);
+        const itemTitle = (replacementTitle && String(replacementTitle).trim()) || request.title;
+        const itemQty = replacementQuantity && Number(replacementQuantity) > 0 ? Number(replacementQuantity) : 1;
+        const itemUnit = (replacementUnit && String(replacementUnit).trim()) || "шт";
+        const itemCat = replacementCategory || "OTHER";
+        const requesterFullName = `${request.requester.lastName} ${request.requester.firstName}`.trim();
+
+        createdReplacement = await tx.maintenanceRequest.create({
+          data: {
+            title: `Замена (не подлежит ремонту): ${itemTitle}`,
+            description:
+              `Требуется замена на новое по заявке на ремонт #${request.id} (${request.title}).\n` +
+              `Заявитель: ${requesterFullName}.\n` +
+              `Обоснование завхоза: ${trimmedReason}` +
+              (replacementNote ? `\nКомментарий: ${String(replacementNote).trim()}` : ""),
+            type: "PURCHASE",
+            status: autoApproveReplacement ? "APPROVED" : "PENDING",
+            requesterId: request.requesterId,
+            approvedById: autoApproveReplacement ? user.employeeId : null,
+            approvedAt: autoApproveReplacement ? new Date() : null,
+            items: {
+              create: [
+                {
+                  name: itemTitle,
+                  quantity: itemQty,
+                  unit: itemUnit,
+                  category: itemCat,
+                },
+              ],
+            },
+          },
+          include: {
+            requester: true,
+            items: true,
+          },
+        });
+      }
+
+      const updatedReq = await tx.maintenanceRequest.update({
+        where: { id },
+        data: {
+          status: "REJECTED",
+          isUnrepairable: true,
+          unrepairableReason: trimmedReason,
+          needsReplacement: shouldCreateReplacement,
+          replacementRequestId: createdReplacement?.id ?? null,
+          rejectionReason: `Ремонту не подлежит: ${trimmedReason}`,
+          approvedById: request.approvedById ?? user.employeeId,
+          approvedAt: request.approvedAt ?? new Date(),
+        },
+        include: {
+          requester: {
+            include: {
+              user: { select: { role: true } },
+            },
+          },
+          approvedBy: true,
+          receivedBy: true,
+          items: {
+            include: {
+              inventoryItem: {
+                select: { id: true, name: true, quantity: true, unit: true, type: true },
+              },
+            },
+          },
+        },
+      });
+
+      return { updated: updatedReq, replacementRequest: createdReplacement };
+    });
+
+    try {
+      const requesterUserId = request.requester.user?.id;
+      if (requesterUserId) {
+        let msg =
+          `🔧⚠️ <b>Ремонт невозможен (не подлежит ремонту)</b>\n\n` +
+          `🔢 Заявка #${updated.id}: ${updated.title}\n` +
+          `📝 Обоснование: ${trimmedReason}\n`;
+        if (replacementRequest) {
+          msg += `\n🛒 Автоматически создана заявка на замену #${replacementRequest.id}: ${replacementRequest.title}`;
+        }
+        await sendTelegramMessage(requesterUserId, msg);
+      }
+      if (replacementRequest && replacementRequest.status === "PENDING") {
+        await notifyRole(
+          "DIRECTOR",
+          `🛒 <b>Требуется замена на новое (акт неремонтопригодности)</b>\n\n` +
+            `🔢 Новая заявка #${replacementRequest.id}: ${replacementRequest.title}\n` +
+            `🔗 По ремонту #${updated.id}\n` +
+            `📝 Обоснование: ${trimmedReason}`
+        );
+      }
+    } catch (error) {
+      console.error("Ошибка отправки Telegram уведомления (unrepairable):", error);
+    }
+
+    return res.json({ request: updated, replacementRequest });
+  }
+);
 
 // POST /api/maintenance/:id/confirm-receipt - подтвердить получение
 router.post("/:id/confirm-receipt", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER", "ZAVHOZ", "ACCOUNTANT"]), async (req, res) => {

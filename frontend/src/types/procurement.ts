@@ -133,8 +133,11 @@ export interface ReceiveResult {
     ordered: number;
     received: number;
     addedToStock: number;
+    issuedToApplicant?: number;
     inventoryItemId: number | null;
   }[];
+  autoIssuedToApplicant?: boolean;
+  applicantName?: string | null;
   warnings: string[];
 }
 

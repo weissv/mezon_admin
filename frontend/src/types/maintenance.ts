@@ -131,6 +131,10 @@ export type MaintenanceRequest = {
     lastName: string;
   } | null;
   receivedAt?: string | null;
+  isUnrepairable?: boolean;
+  unrepairableReason?: string | null;
+  needsReplacement?: boolean;
+  replacementRequestId?: number | null;
   createdAt: string;
   updatedAt: string;
 };

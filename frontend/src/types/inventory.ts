@@ -103,6 +103,19 @@ export type InventoryTransaction = {
       position?: string | null;
     } | null;
   } | null;
+  purchaseOrderId?: number | null;
+  purchaseOrder?: {
+    id: number;
+    orderNumber: string;
+    title: string;
+    type: string;
+    createdBy?: {
+      id: number;
+      firstName: string;
+      lastName: string;
+      position?: string | null;
+    } | null;
+  } | null;
   performedById?: number | null;
   performedBy?: {
     id: number;

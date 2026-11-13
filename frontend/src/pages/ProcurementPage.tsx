@@ -187,6 +187,9 @@ function OrdersView() {
  const [receiveModalOpen, setReceiveModalOpen] = useState(false);
  const [receiveOrder, setReceiveOrderState] = useState<PurchaseOrder | null>(null);
  const [receiveNote, setReceiveNote] = useState('');
+ const [autoIssueToApplicant, setAutoIssueToApplicant] = useState(true);
+ const [receiveRecipientId, setReceiveRecipientId] = useState<string>('');
+ const [employees, setEmployees] = useState<Array<{ id: number; firstName: string; lastName: string; position?: string; status?: string }>>([]);
 
  const currency = new Intl.NumberFormat('uz-UZ', { style: 'currency', currency: 'UZS', maximumFractionDigits: 0});
 
@@ -214,6 +217,15 @@ function OrdersView() {
 }, []);
 
  useEffect(() => { fetchOrders(); fetchStats();}, [fetchOrders, fetchStats]);
+
+ useEffect(() => {
+ api.get('/api/employees?pageSize=200')
+ .then((data) => {
+ const list = Array.isArray(data) ? data : (data?.items || []);
+ setEmployees(list.filter((e: any) => !e.status || e.status === 'ACTIVE'));
+})
+ .catch(() => {});
+}, []);
 
  const handleCreate = (type: 'PLANNED' | 'OPERATIONAL') => {
  setEditingOrder({ type} as any);
@@ -251,18 +263,31 @@ function OrdersView() {
  try {
  const result = await api.post(`/api/procurement/orders/${receiveOrder.id}/receive`, {
  receiveNote,
+ autoIssueToApplicant,
+ recipientId: receiveRecipientId ? Number(receiveRecipientId) : undefined,
 });
- toast.success('Товар принят на склад!');
+ toast.success(
+ result?.autoIssuedToApplicant
+ ? `Товар принят на склад и автоматически выдан заявителю (${result.applicantName || 'заявитель'})!`
+ : 'Товар принят на склад!'
+ );
  if (result?.warnings?.length > 0) {
  result.warnings.forEach((w: string) => toast.warning(w, { duration: 5000}));
 }
  if (result?.receivedItems?.length > 0) {
  const summary = result.receivedItems.map((i: any) => `${i.itemName}: +${i.received}`).join(', ');
- toast.info(`Добавлено на склад: ${summary}`, { duration: 5000});
+ toast.info(
+ result?.autoIssuedToApplicant
+ ? `Проведено через склад (приход и автовыдача): ${summary}`
+ : `Добавлено на склад: ${summary}`,
+ { duration: 5000}
+ );
 }
  setReceiveModalOpen(false);
  setReceiveOrderState(null);
  setReceiveNote('');
+ setAutoIssueToApplicant(true);
+ setReceiveRecipientId('');
  fetchOrders();
  fetchStats();
 } catch (error: any) {
@@ -350,7 +375,12 @@ function OrdersView() {
  // DELIVERED/ORDERED/PARTIALLY_DELIVERED -> Принять на склад
  if (['DELIVERED', 'ORDERED', 'PARTIALLY_DELIVERED'].includes(order.status) && canReceive) {
  actions.push(
- <Button key="receive"variant="outline"size="sm"className="text-emerald-600"onClick={() => { setReceiveOrderState(order); setReceiveModalOpen(true);}}>
+ <Button key="receive"variant="outline"size="sm"className="text-emerald-600"onClick={() => {
+ setReceiveOrderState(order);
+ setAutoIssueToApplicant(true);
+ setReceiveRecipientId(order.createdById ? String(order.createdById) : '');
+ setReceiveModalOpen(true);
+}}>
  <ClipboardCheck className="h-4 w-4 mr-1"/> Принять
  </Button>
  );
@@ -746,7 +776,7 @@ function OrdersView() {
  </Modal>
 
  {/* Модал приёмки на склад */}
- <Modal isOpen={receiveModalOpen} onClose={() => { setReceiveModalOpen(false); setReceiveNote(''); setReceiveOrderState(null);}} title="Приёмка товара на склад">
+ <Modal isOpen={receiveModalOpen} onClose={() => { setReceiveModalOpen(false); setReceiveNote(''); setReceiveOrderState(null); setAutoIssueToApplicant(true); setReceiveRecipientId('');}} title="Приёмка товара на склад">
  {receiveOrder && (
  <div className="space-y-4 p-2">
  <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-sm">
@@ -755,7 +785,7 @@ function OrdersView() {
  Заказ {receiveOrder.orderNumber}: {receiveOrder.title}
  </p>
  <p className="text-emerald-700 text-xs">
- Следующие товары будут добавлены на склад. Если товар привязан к складской позиции — количество обновится автоматически. Если нет — будет создана новая складская позиция.
+ При приёмке фиксируется приход на склад в журнале ТМЦ. Если включена автовыдача заявителю — товар сразу же списывается на получателя, чтобы не накапливаться на остатках склада.
  </p>
  </div>
  <div className="rounded-lg border border-[rgba(0,0,0,0.08)] overflow-hidden">
@@ -788,6 +818,43 @@ function OrdersView() {
  </tbody>
  </table>
  </div>
+ <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/50 space-y-2.5">
+ <label className="flex items-start gap-2.5 cursor-pointer text-sm text-gray-800">
+ <input
+ type="checkbox"
+ checked={autoIssueToApplicant}
+ onChange={(e) => setAutoIssueToApplicant(e.target.checked)}
+ className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+ />
+ <span>
+ <span className="font-medium">Сразу автоматически выдать заявителю со склада</span>
+ <span className="block text-xs text-secondary">
+ В «Журнал движений ТМЦ» запишутся обе операции: Приход на склад и Выдача заявителю.
+ </span>
+ </span>
+ </label>
+
+ {autoIssueToApplicant && (
+ <div>
+ <label className="block text-[11px] font-medium uppercase tracking-widest text-primary mb-1">
+ Получатель (заявитель)
+ </label>
+ <select
+ value={receiveRecipientId}
+ onChange={(e) => setReceiveRecipientId(e.target.value)}
+ className="w-full px-3 py-2 border border-[rgba(0,0,0,0.08)] rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+ >
+ <option value="">— Автор закупки ({receiveOrder.createdBy ? `${receiveOrder.createdBy.lastName} ${receiveOrder.createdBy.firstName}` : 'текущий пользователь'}) —</option>
+ {employees.map((emp) => (
+ <option key={emp.id} value={String(emp.id)}>
+ {emp.lastName} {emp.firstName}{emp.position ? ` (${emp.position})` : ''}
+ </option>
+ ))}
+ </select>
+ </div>
+ )}
+ </div>
+
  <div>
  <label className="block text-[11px] font-medium uppercase tracking-widest text-primary mb-1">Примечание (необязательно)</label>
  <textarea className="w-full p-2.5 mezon-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"rows={2} value={receiveNote} onChange={(e) => setReceiveNote(e.target.value)} placeholder="Примечание при приёмке..."/>
@@ -795,7 +862,7 @@ function OrdersView() {
  <div className="flex justify-end gap-2">
  <Button variant="outline"onClick={() => setReceiveModalOpen(false)} disabled={actionLoading}>Отмена</Button>
  <Button onClick={handleReceiveSubmit} disabled={actionLoading} className="bg-emerald-600 hover:bg-emerald-700">
- {actionLoading ? 'Приёмка...' : 'Принять на склад'}
+ {actionLoading ? 'Приёмка...' : (autoIssueToApplicant ? 'Принять и выдать заявителю' : 'Принять на склад')}
  </Button>
  </div>
  </div>

@@ -116,6 +116,9 @@ export interface CreateOrderInput {
   orderDate: Date;
   expectedDeliveryDate?: Date;
   budgetSource?: string;
+  recipientId?: number | null;
+  autoReceive?: boolean;
+  autoIssueToApplicant?: boolean;
   items: {
     name: string;
     quantity: number;
@@ -131,11 +134,36 @@ export async function createOrder(input: CreateOrderInput, createdById: number) 
   // Вычисляем общую сумму
   const totalAmount = input.items.reduce((sum, item) => sum + item.quantity * item.price, 0);
 
+  // Предварительно привязываем позиции к существующим товарам на складе по имени, если inventoryItemId не указан
+  const resolvedItems = await Promise.all(
+    input.items.map(async (item) => {
+      let inventoryItemId = item.inventoryItemId || null;
+      if (!inventoryItemId && item.name?.trim()) {
+        const existingInv = await prisma.inventoryItem.findFirst({
+          where: { name: { equals: item.name.trim(), mode: "insensitive" } },
+          select: { id: true },
+        });
+        if (existingInv) inventoryItemId = existingInv.id;
+      }
+      return {
+        name: item.name,
+        quantity: item.quantity,
+        unit: item.unit,
+        price: item.price,
+        totalPrice: item.quantity * item.price,
+        inventoryItemId,
+      };
+    })
+  );
+
+  const applicantId = input.recipientId || createdById;
+  const shouldAutoReceive = Boolean(input.autoReceive);
+
   const order = await prisma.purchaseOrder.create({
     data: {
       orderNumber,
       type: input.type,
-      status: "DRAFT",
+      status: shouldAutoReceive ? "ORDERED" : "DRAFT",
       supplierId: input.supplierId ?? undefined,
       title: input.title,
       description: input.description || null,
@@ -144,28 +172,31 @@ export async function createOrder(input: CreateOrderInput, createdById: number) 
       expectedDeliveryDate: input.expectedDeliveryDate || null,
       budgetSource: input.budgetSource || null,
       totalAmount,
-      createdById,
+      createdById: applicantId,
+      approvedById: shouldAutoReceive ? createdById : null,
+      approvedAt: shouldAutoReceive ? new Date() : null,
       items: {
-        create: input.items.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          unit: item.unit,
-          price: item.price,
-          totalPrice: item.quantity * item.price,
-          inventoryItemId: item.inventoryItemId || null,
-        })),
+        create: resolvedItems,
       },
     },
     include: {
       supplier: { select: { id: true, name: true } },
-      createdBy: { select: { id: true, firstName: true, lastName: true } },
+      createdBy: { select: { id: true, firstName: true, lastName: true, position: true } },
       items: {
         include: {
-          inventoryItem: { select: { id: true, name: true, quantity: true, unit: true } },
+          inventoryItem: { select: { id: true, name: true, quantity: true, unit: true, type: true } },
         },
       },
     },
   });
+
+  if (shouldAutoReceive) {
+    await receiveOrder(order.id, createdById, undefined, undefined, {
+      autoIssueToApplicant: input.autoIssueToApplicant !== false,
+      recipientId: applicantId,
+    });
+    return (await getOrderById(order.id)) || order;
+  }
 
   return order;
 }
@@ -390,35 +421,45 @@ export interface ReceiveItemInput {
   receivedQuantity: number;
 }
 
+export interface ReceiveOrderOptions {
+  autoIssueToApplicant?: boolean;
+  recipientId?: number | null;
+}
+
 export interface ReceiveResult {
   success: boolean;
+  autoIssuedToApplicant?: boolean;
+  applicantName?: string;
   receivedItems: {
     itemName: string;
     ordered: number;
     received: number;
     addedToStock: number;
+    issuedToApplicant: number;
     inventoryItemId: number | null;
   }[];
   warnings: string[];
 }
 
 /**
- * Принимает товары на склад. 
+ * Принимает товары по закупке на склад и (по умолчанию) сразу же автоматически выдаёт их заявителю.
  * Для каждой позиции заказа:
  *   1. Обновляет receivedQuantity в PurchaseOrderItem
  *   2. Находит или создаёт товар на складе (InventoryItem)
- *   3. Увеличивает количество на складе
- *   4. Создаёт InventoryTransaction (IN) с привязкой к закупке
+ *   3. Фиксирует приход на склад (InventoryTransaction type IN)
+ *   4. Если autoIssueToApplicant=true — сразу фиксирует автоматическую выдачу заявителю (InventoryTransaction type OUT)
  */
 export async function receiveOrder(
   id: number,
   receivedById: number,
   receiveNote?: string,
-  itemInputs?: ReceiveItemInput[]
+  itemInputs?: ReceiveItemInput[],
+  options?: ReceiveOrderOptions
 ): Promise<ReceiveResult> {
   const order = await prisma.purchaseOrder.findUnique({
     where: { id },
     include: {
+      createdBy: { select: { id: true, firstName: true, lastName: true, position: true } },
       items: {
         include: {
           inventoryItem: true,
@@ -432,8 +473,26 @@ export async function receiveOrder(
     throw new Error("Принять на склад можно только доставленный или заказанный заказ");
   }
 
+  const shouldAutoIssue = options?.autoIssueToApplicant !== undefined ? options.autoIssueToApplicant : true;
+  let applicantEmployee = order.createdBy;
+  if (options?.recipientId && options.recipientId !== order.createdById) {
+    const foundRecipient = await prisma.employee.findUnique({
+      where: { id: options.recipientId },
+      select: { id: true, firstName: true, lastName: true, position: true },
+    });
+    if (foundRecipient) {
+      applicantEmployee = foundRecipient;
+    }
+  }
+
+  const applicantName = applicantEmployee
+    ? `${applicantEmployee.lastName} ${applicantEmployee.firstName}`.trim()
+    : `Сотрудник #${order.createdById}`;
+
   const result: ReceiveResult = {
     success: true,
+    autoIssuedToApplicant: shouldAutoIssue,
+    applicantName: shouldAutoIssue ? applicantName : undefined,
     receivedItems: [],
     warnings: [],
   };
@@ -467,8 +526,16 @@ export async function receiveOrder(
         // Ищем по имени и ед.изм.
         inventoryItem = await tx.inventoryItem.findFirst({
           where: {
-            name: { equals: item.name, mode: "insensitive" },
-            unit: { equals: item.unit, mode: "insensitive" },
+            name: { equals: item.name.trim(), mode: "insensitive" },
+            unit: { equals: item.unit.trim(), mode: "insensitive" },
+          },
+        });
+      }
+
+      if (!inventoryItem) {
+        inventoryItem = await tx.inventoryItem.findFirst({
+          where: {
+            name: { equals: item.name.trim(), mode: "insensitive" },
           },
         });
       }
@@ -477,11 +544,10 @@ export async function receiveOrder(
         // Создаём новый товар на складе
         inventoryItem = await tx.inventoryItem.create({
           data: {
-            name: item.name,
+            name: item.name.trim(),
             quantity: 0,
             unit: item.unit,
-            type: "FOOD", // default type
-
+            type: "HOUSEHOLD",
           },
         });
         result.warnings.push(
@@ -490,27 +556,43 @@ export async function receiveOrder(
       }
 
       const quantityBefore = inventoryItem.quantity;
-      const quantityAfter = quantityBefore + receivedQty;
+      const quantityAfterIn = quantityBefore + receivedQty;
 
-      // Увеличиваем количество на складе
-      await tx.inventoryItem.update({
-        where: { id: inventoryItem.id },
-        data: { quantity: quantityAfter },
-      });
-
-      // Создаём транзакцию прихода
+      // 1. Фиксируем приход на склад (IN)
       await tx.inventoryTransaction.create({
         data: {
           inventoryItemId: inventoryItem.id,
           type: "IN",
           quantity: receivedQty,
           quantityBefore,
-          quantityAfter,
-          reason: `Приёмка по закупке ${order.orderNumber}: ${order.title}`,
+          quantityAfter: quantityAfterIn,
+          reason: `Приход на склад по закупке ${order.orderNumber}: ${order.title}`,
           purchaseOrderId: order.id,
           performedById: receivedById,
         },
       });
+
+      if (shouldAutoIssue) {
+        // 2. Сразу автоматически выдаём со склада заявителю (OUT), остаток не задерживается на складе
+        await tx.inventoryTransaction.create({
+          data: {
+            inventoryItemId: inventoryItem.id,
+            type: "OUT",
+            quantity: receivedQty,
+            quantityBefore: quantityAfterIn,
+            quantityAfter: quantityBefore,
+            reason: `Автоматическая выдача заявителю (${applicantName}) по закупке ${order.orderNumber}: ${order.title}`,
+            purchaseOrderId: order.id,
+            performedById: receivedById,
+          },
+        });
+      } else {
+        // Оприходовано на остаток склада без автовыдачи
+        await tx.inventoryItem.update({
+          where: { id: inventoryItem.id },
+          data: { quantity: quantityAfterIn },
+        });
+      }
 
       // Привязываем позицию заказа к складскому товару
       await tx.purchaseOrderItem.update({
@@ -522,7 +604,8 @@ export async function receiveOrder(
         itemName: item.name,
         ordered: item.quantity,
         received: receivedQty,
-        addedToStock: receivedQty,
+        addedToStock: shouldAutoIssue ? 0 : receivedQty,
+        issuedToApplicant: shouldAutoIssue ? receivedQty : 0,
         inventoryItemId: inventoryItem.id,
       });
     }
@@ -534,14 +617,23 @@ export async function receiveOrder(
       return receivedQty >= item.quantity;
     });
 
-    // Обновляем статус заказа
+    const resolvedReceiveNote =
+      receiveNote?.trim() ||
+      (shouldAutoIssue
+        ? `Оприходовано на склад и автоматически выдано заявителю (${applicantName})`
+        : null);
+
+    // Обновляем статус заказа (и если выбран другой получатель — фиксируем его в createdById для прозрачности журнала)
     await tx.purchaseOrder.update({
       where: { id },
       data: {
         status: allReceived ? "RECEIVED" : "PARTIALLY_DELIVERED",
         receivedById,
         receivedAt: new Date(),
-        receiveNote: receiveNote || null,
+        receiveNote: resolvedReceiveNote,
+        ...(applicantEmployee && applicantEmployee.id !== order.createdById
+          ? { createdById: applicantEmployee.id }
+          : {}),
       },
     });
   });

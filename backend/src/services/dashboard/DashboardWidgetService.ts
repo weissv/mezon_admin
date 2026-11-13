@@ -286,7 +286,7 @@ class DashboardWidgetServiceClass {
     return cached(`kpi-overview:${role}:${employeeId ?? 'all'}`, 60_000, async () => {
       const [childrenCount, employeesCount, activeClubs, financeLast30d] = await Promise.all([
         prisma.child.count({ where: { status: 'ACTIVE' } }),
-        prisma.employee.count({ where: { fireDate: null } }),
+        prisma.employee.count({ where: { status: 'ACTIVE', fireDate: null } }),
         prisma.club.count(isTeacher ? { where: { teacherId: employeeId } } : undefined),
         prisma.financeTransaction.groupBy({
           by: ['type'],
@@ -693,6 +693,7 @@ class DashboardWidgetServiceClass {
       const [medicalRows, contractRows] = await Promise.all([
         prisma.employee.findMany({
           where: {
+            status: 'ACTIVE',
             fireDate: null,
             medicalCheckupDate: { not: null, lte: threshold, gte: today },
           },
@@ -702,6 +703,7 @@ class DashboardWidgetServiceClass {
         }),
         prisma.employee.findMany({
           where: {
+            status: 'ACTIVE',
             fireDate: null,
             contractEndDate: { not: null, lte: threshold, gte: today },
           },

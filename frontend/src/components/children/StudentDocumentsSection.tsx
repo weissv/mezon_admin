@@ -14,6 +14,7 @@ import {
   Filter,
   FolderOpen,
   Paperclip,
+  CheckCircle2,
 } from 'lucide-react';
 import { Document, StudentDocumentCategory } from '../../types/document';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
@@ -26,10 +27,12 @@ import {
 } from '../../hooks/useStudentDocuments';
 import {
   CATEGORY_METADATA,
+  REQUIRED_STUDENT_DOCUMENT_SLOTS,
   formatFileSize,
   renderCategoryBadge,
   isImageFile,
   isPdfFile,
+  triggerDocumentDownload,
 } from './documentUtils';
 import { AttachDocumentModal } from './AttachDocumentModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
@@ -73,27 +76,18 @@ export function StudentDocumentsSection({
   } = useStudentDocuments(childId, initialDocuments);
 
   const [isAttachOpen, setIsAttachOpen] = useState(false);
+  const [presetCategory, setPresetCategory] = useState<StudentDocumentCategory | undefined>(undefined);
   const [editingDoc, setEditingDoc] = useState<Document | null>(null);
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null);
   const [deleteConfirmDoc, setDeleteConfirmDoc] = useState<Document | null>(null);
 
   const handleDownload = (doc: Document) => {
-    const rawUrl = doc.fileUrl;
-    const isDataUrl = rawUrl.startsWith('data:');
-    const fullUrl = isDataUrl
-      ? rawUrl
-      : `${import.meta.env.VITE_API_URL || ''}${rawUrl}`;
-
-    const link = window.document.createElement('a');
-    link.href = fullUrl;
-    link.download = doc.name || 'document';
-    if (!isDataUrl) {
-      link.target = '_blank';
-    }
-    window.document.body.appendChild(link);
-    link.click();
-    window.document.body.removeChild(link);
+    triggerDocumentDownload(doc);
   };
+
+  const completedRequiredCount = REQUIRED_STUDENT_DOCUMENT_SLOTS.filter((slot) =>
+    allDocuments.some((doc) => doc.category === slot.category)
+  ).length;
 
   const handleDelete = async (doc: Document) => {
     const ok = await deleteDocument(doc.id);
@@ -129,6 +123,7 @@ export function StudentDocumentsSection({
               size="sm"
               onClick={() => {
                 setEditingDoc(null);
+                setPresetCategory(undefined);
                 setIsAttachOpen(true);
               }}
               className="gap-1.5 shadow-sm"
@@ -198,7 +193,97 @@ export function StudentDocumentsSection({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-4">
+      <CardContent className="pt-4 space-y-5">
+        {/* Чек-лист обязательных документов личного дела */}
+        <div className="rounded-2xl border border-separator/50 bg-surface-secondary/35 p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-[13px] font-semibold text-text-primary">
+                Обязательный комплект личного дела
+              </h4>
+              <p className="text-[11px] text-text-tertiary">
+                Заполнено {completedRequiredCount} из {REQUIRED_STUDENT_DOCUMENT_SLOTS.length} обязательных разделов
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-24 h-2 rounded-full bg-separator/40 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    completedRequiredCount === REQUIRED_STUDENT_DOCUMENT_SLOTS.length
+                      ? 'bg-emerald-500'
+                      : 'bg-macos-blue'
+                  }`}
+                  style={{ width: `${Math.round((completedRequiredCount / REQUIRED_STUDENT_DOCUMENT_SLOTS.length) * 100)}%` }}
+                />
+              </div>
+              <Badge
+                variant={completedRequiredCount === REQUIRED_STUDENT_DOCUMENT_SLOTS.length ? 'success' : 'neutral'}
+                className="text-[11px]"
+              >
+                {completedRequiredCount}/{REQUIRED_STUDENT_DOCUMENT_SLOTS.length}
+              </Badge>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {REQUIRED_STUDENT_DOCUMENT_SLOTS.map((slot) => {
+              const matchedDocs = allDocuments.filter((d) => d.category === slot.category);
+              const isPresent = matchedDocs.length > 0;
+              return (
+                <div
+                  key={slot.category}
+                  className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                    isPresent
+                      ? 'border-emerald-200/80 bg-emerald-50/60'
+                      : 'border-amber-200/80 bg-amber-50/40'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          isPresent ? 'text-emerald-600' : 'text-amber-500 opacity-60'
+                        }`}
+                      />
+                      <span className="text-[12px] font-semibold text-text-primary truncate" title={slot.title}>
+                        {slot.shortLabel}
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] text-text-tertiary truncate mt-0.5" title={slot.hint}>
+                      {isPresent ? `Загружено (${matchedDocs.length})` : 'Не загружен'}
+                    </p>
+                  </div>
+                  {isPresent ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setPreviewDoc(matchedDocs[0])}
+                      className="h-7 px-2 text-[11px] text-emerald-700 hover:bg-emerald-100/70 shrink-0"
+                    >
+                      Открыть
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingDoc(null);
+                        setPresetCategory(slot.category);
+                        setIsAttachOpen(true);
+                      }}
+                      className="h-7 px-2 text-[11px] border-amber-300 text-amber-800 hover:bg-amber-100 shrink-0"
+                    >
+                      + Загрузить
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {loading ? (
           <div className="py-12 text-center text-[13px] text-text-tertiary">
             Загрузка документов...
@@ -371,12 +456,15 @@ export function StudentDocumentsSection({
         onClose={() => {
           setIsAttachOpen(false);
           setEditingDoc(null);
+          setPresetCategory(undefined);
         }}
         childId={childId}
         childName={childName}
         editDocument={editingDoc}
         initialCategory={
-          selectedCategory !== 'ALL'
+          presetCategory
+            ? presetCategory
+            : selectedCategory !== 'ALL'
             ? (selectedCategory as StudentDocumentCategory)
             : 'OTHER'
         }

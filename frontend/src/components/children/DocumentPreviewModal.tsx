@@ -1,5 +1,5 @@
 // src/components/children/DocumentPreviewModal.tsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Download,
@@ -20,6 +20,9 @@ import {
   isPdfFile,
   formatFileSize,
   renderCategoryBadge,
+  createPreviewObjectUrl,
+  triggerDocumentDownload,
+  openDocumentInNewTab,
 } from './documentUtils';
 
 interface DocumentPreviewModalProps {
@@ -35,28 +38,30 @@ export function DocumentPreviewModal({
 }: DocumentPreviewModalProps) {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || !document?.fileUrl) {
+      setPreviewUrl('');
+      return;
+    }
+    const { url, revoke } = createPreviewObjectUrl(document.fileUrl);
+    setPreviewUrl(url);
+    return () => {
+      revoke();
+    };
+  }, [isOpen, document?.id, document?.fileUrl]);
 
   if (!document) return null;
 
   const rawUrl = document.fileUrl;
-  const isDataUrl = rawUrl.startsWith('data:');
-  const fullUrl = isDataUrl
-    ? rawUrl
-    : `${import.meta.env.VITE_API_URL || ''}${rawUrl}`;
+  const fullUrl = previewUrl;
 
   const isImage = isImageFile(rawUrl, document.fileType);
   const isPdf = isPdfFile(rawUrl, document.fileType);
 
   const handleDownload = () => {
-    const link = window.document.createElement('a');
-    link.href = fullUrl;
-    link.download = document.name || 'document';
-    if (!isDataUrl) {
-      link.target = '_blank';
-    }
-    window.document.body.appendChild(link);
-    link.click();
-    window.document.body.removeChild(link);
+    triggerDocumentDownload(document);
   };
 
   const handleZoomIn = () => setZoom((z) => Math.min(z + 0.25, 3));
@@ -148,7 +153,7 @@ export function DocumentPreviewModal({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => window.open(fullUrl, '_blank')}
+              onClick={() => openDocumentInNewTab(document.fileUrl)}
               className="gap-1.5 text-[13px]"
             >
               <ExternalLink className="h-3.5 w-3.5" />

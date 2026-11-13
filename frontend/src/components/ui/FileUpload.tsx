@@ -3,6 +3,7 @@ import { UploadCloud, X, File, Loader2 } from 'lucide-react';
 import { Button } from './button';
 import { api } from '../../lib/api';
 import { toast } from 'sonner';
+import { openDocumentInNewTab } from '../children/documentUtils';
 
 interface FileUploadProps {
   label?: string;
@@ -25,7 +26,7 @@ export function FileUpload({ label, value, onChange, accept = ".pdf,.doc,.docx,.
 
     try {
       const response = await api.upload('/api/upload', file);
-      onChange(response.fileUrl, file.name);
+      onChange(response.dataUrl || response.url || response.fileUrl, file.name);
       toast.success('Файл успешно загружен');
     } catch (error) {
       console.error(error);
@@ -52,9 +53,13 @@ export function FileUpload({ label, value, onChange, accept = ".pdf,.doc,.docx,.
               <File className="h-5 w-5" />
             </div>
             <div className="truncate text-[13px] font-medium text-primary">
-              <a href={`${import.meta.env.VITE_API_URL || ''}${value}`} target="_blank" rel="noreferrer" className="hover:underline">
-                Прикрепленный файл
-              </a>
+              <button
+                type="button"
+                onClick={() => openDocumentInNewTab(value)}
+                className="hover:underline text-left text-macos-blue"
+              >
+                Прикрепленный файл (открыть)
+              </button>
             </div>
           </div>
           <Button type="button" variant="ghost" size="sm" onClick={clearFile} className="h-8 w-8 p-0 text-macos-red hover:text-macos-red">

@@ -1380,7 +1380,9 @@ export default function InventoryPage() {
                   <tbody className="divide-y divide-separator/40">
                     {allTransactions.map((tx: InventoryTransaction) => {
                       const isOut = tx.type === 'OUT' || tx.type === 'WRITE_OFF';
-                      const requester = tx.maintenanceRequest?.requester;
+                      const requester = tx.maintenanceRequest?.requester || tx.purchaseOrder?.createdBy;
+                      const autoIssueMatch = tx.reason?.match(/выдача заявителю\s*\(([^)]+)\)/i);
+                      const autoIssuePersonName = autoIssueMatch ? autoIssueMatch[1] : null;
 
                       return (
                         <tr key={tx.id} className="transition-colors duration-150 hover:bg-macos-blue/[0.03]">
@@ -1432,6 +1434,15 @@ export default function InventoryPage() {
                                   {tx.reason || tx.maintenanceRequest.title}
                                 </span>
                               </div>
+                            ) : tx.purchaseOrder ? (
+                              <div>
+                                <span className="font-semibold text-[12.5px] text-emerald-700 block truncate">
+                                  Закупка {tx.purchaseOrder.orderNumber}
+                                </span>
+                                <span className="text-[11.5px] text-text-secondary block truncate" title={tx.reason || tx.purchaseOrder.title}>
+                                  {tx.reason || tx.purchaseOrder.title}
+                                </span>
+                              </div>
                             ) : (
                               <span className="text-[12.5px] text-text-secondary block truncate" title={tx.reason || ''}>
                                 {tx.reason || '—'}
@@ -1439,16 +1450,26 @@ export default function InventoryPage() {
                             )}
                           </td>
 
-                          {/* 5. Получатель (Создатель заявки) */}
+                          {/* 5. Получатель (Создатель заявки / Заявитель) */}
                           <td className="px-4 py-3 min-w-0">
-                            {requester ? (
+                            {autoIssuePersonName ? (
+                              <div>
+                                <div className="flex items-center gap-1 font-semibold text-[12.5px] text-text-primary truncate">
+                                  <span className="text-secondary shrink-0">👤</span>
+                                  <span className="truncate">{autoIssuePersonName}</span>
+                                </div>
+                                <span className="text-[11px] text-emerald-700 block truncate">
+                                  Выдано заявителю
+                                </span>
+                              </div>
+                            ) : requester ? (
                               <div>
                                 <div className="flex items-center gap-1 font-semibold text-[12.5px] text-text-primary truncate">
                                   <span className="text-secondary shrink-0">👤</span>
                                   <span className="truncate">{requester.lastName} {requester.firstName}</span>
                                 </div>
                                 <span className="text-[11px] text-text-tertiary block truncate">
-                                  {requester.position || 'Заявитель'}
+                                  {tx.type === 'IN' && tx.purchaseOrder ? 'Инициатор закупки' : (requester.position || 'Заявитель')}
                                 </span>
                               </div>
                             ) : (

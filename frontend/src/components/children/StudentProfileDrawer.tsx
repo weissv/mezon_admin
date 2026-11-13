@@ -34,10 +34,12 @@ import { AbsencesView } from './AbsencesView';
 import { useChild } from '../../hooks/useChildren';
 import { toast } from 'sonner';
 import type { Child, Gender, Parent } from '../../types/child';
+import { openDocumentInNewTab } from './documentUtils';
 
 interface StudentProfileDrawerProps {
   child: Child | null;
   isOpen: boolean;
+  initialTab?: TabKey;
   onClose: () => void;
   onEdit?: (child: Child) => void;
   onArchive?: (child: Child) => void;
@@ -87,6 +89,7 @@ const statusBadge = (s: string) => {
 export function StudentProfileDrawer({
   child: initialChild,
   isOpen,
+  initialTab = 'overview',
   onClose,
   onEdit,
   onArchive,
@@ -95,7 +98,7 @@ export function StudentProfileDrawer({
   onUpdated,
 }: StudentProfileDrawerProps) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
 
   // Загружаем полные данные ребёнка (с документами, пропусками и родителями)
@@ -116,12 +119,12 @@ export function StudentProfileDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Сброс вкладки при смене ребёнка
+  // Сброс вкладки при смене ребёнка или начальной вкладки
   useEffect(() => {
     if (isOpen) {
-      setActiveTab('overview');
+      setActiveTab(initialTab || 'overview');
     }
-  }, [childId, isOpen]);
+  }, [childId, isOpen, initialTab]);
 
   if (!isOpen && !child) return null;
 
@@ -509,10 +512,19 @@ export function StudentProfileDrawer({
 
                   <div className="space-y-2 text-xs">
                     {child.admissionOrderNumber && (
-                      <div className="flex justify-between items-center py-1 border-b border-separator/20">
+                      <div className="flex justify-between items-center py-1 border-b border-separator/20 gap-2">
                         <span className="text-text-tertiary">Приказ о зачислении:</span>
-                        <span className="font-medium text-text-primary">
+                        <span className="font-medium text-text-primary flex items-center gap-2">
                           №{child.admissionOrderNumber} {child.admissionOrderDate ? `от ${new Date(child.admissionOrderDate).toLocaleDateString('ru-RU')}` : ''}
+                          {(child as any).admissionOrderFileUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocumentInNewTab((child as any).admissionOrderFileUrl)}
+                              className="text-macos-blue hover:underline font-medium"
+                            >
+                              Открыть скан
+                            </button>
+                          )}
                         </span>
                       </div>
                     )}
@@ -523,10 +535,19 @@ export function StudentProfileDrawer({
                       </div>
                     )}
                     {child.dismissalOrderNumber && (
-                      <div className="flex justify-between items-center py-1 border-b border-separator/20 text-rose-600">
+                      <div className="flex justify-between items-center py-1 border-b border-separator/20 text-rose-600 gap-2">
                         <span>Приказ об отчислении:</span>
-                        <span className="font-medium">
+                        <span className="font-medium flex items-center gap-2">
                           №{child.dismissalOrderNumber} {child.dismissalOrderDate ? `от ${new Date(child.dismissalOrderDate).toLocaleDateString('ru-RU')}` : ''}
+                          {(child as any).dismissalOrderFileUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocumentInNewTab((child as any).dismissalOrderFileUrl)}
+                              className="text-macos-blue hover:underline font-medium"
+                            >
+                              Открыть скан
+                            </button>
+                          )}
                         </span>
                       </div>
                     )}

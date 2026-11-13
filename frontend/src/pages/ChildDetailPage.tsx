@@ -13,6 +13,7 @@ import { PageHeader, PageSection, PageStack } from '../components/ui/page';
 import { ChildForm } from '../components/forms/ChildForm';
 import { AbsencesView } from '../components/children/AbsencesView';
 import { StudentDocumentsSection } from '../components/children/StudentDocumentsSection';
+import { openDocumentInNewTab } from '../components/children/documentUtils';
 import { useChild, useChildMutations } from '../hooks/useChildren';
 import type { HealthInfo, Gender } from '../types/child';
 
@@ -161,9 +162,41 @@ export default function ChildDetailPage() {
           </CardHeader>
           <CardContent>
             <dl className="space-y-1">
-              <Row label="Приказ о прибытии" value={child.admissionOrderNumber ? `№${child.admissionOrderNumber} от ${child.admissionOrderDate ? new Date(child.admissionOrderDate).toLocaleDateString('ru-RU') : ''}` : '—'} />
+              <Row
+                label="Приказ о прибытии"
+                value={
+                  <span className="inline-flex items-center gap-2">
+                    <span>{child.admissionOrderNumber ? `№${child.admissionOrderNumber} от ${child.admissionOrderDate ? new Date(child.admissionOrderDate).toLocaleDateString('ru-RU') : ''}` : '—'}</span>
+                    {(child as any).admissionOrderFileUrl && (
+                      <button
+                        type="button"
+                        onClick={() => openDocumentInNewTab((child as any).admissionOrderFileUrl)}
+                        className="text-xs text-macos-blue hover:underline font-medium"
+                      >
+                        Открыть скан
+                      </button>
+                    )}
+                  </span>
+                }
+              />
               {child.previousSchool && <Row label="Из школы" value={child.previousSchool} />}
-              <Row label="Приказ о выбытии" value={child.dismissalOrderNumber ? `№${child.dismissalOrderNumber} от ${child.dismissalOrderDate ? new Date(child.dismissalOrderDate).toLocaleDateString('ru-RU') : ''}` : '—'} />
+              <Row
+                label="Приказ о выбытии"
+                value={
+                  <span className="inline-flex items-center gap-2">
+                    <span>{child.dismissalOrderNumber ? `№${child.dismissalOrderNumber} от ${child.dismissalOrderDate ? new Date(child.dismissalOrderDate).toLocaleDateString('ru-RU') : ''}` : '—'}</span>
+                    {(child as any).dismissalOrderFileUrl && (
+                      <button
+                        type="button"
+                        onClick={() => openDocumentInNewTab((child as any).dismissalOrderFileUrl)}
+                        className="text-xs text-macos-blue hover:underline font-medium"
+                      >
+                        Открыть скан
+                      </button>
+                    )}
+                  </span>
+                }
+              />
               {child.nextSchool && <Row label="В школу" value={child.nextSchool} />}
             </dl>
           </CardContent>
@@ -225,11 +258,22 @@ export default function ChildDetailPage() {
             {child.contracts && child.contracts.length > 0 ? (
               <div className="space-y-2">
                 {child.contracts.map((c: any) => (
-                  <div key={c.id} className="flex justify-between items-center border-b border-separator/30 pb-2 last:border-b-0">
+                  <div key={c.id} className="flex justify-between items-center border-b border-separator/30 pb-2 last:border-b-0 gap-2">
                     <span className="font-medium text-[13px] text-text-primary">
                       №{c.number} от {new Date(c.date).toLocaleDateString('ru-RU')}
                     </span>
-                    {c.isActive && <Badge variant="success" dot>Активен</Badge>}
+                    <div className="flex items-center gap-2">
+                      {c.documentUrl && (
+                        <button
+                          type="button"
+                          onClick={() => openDocumentInNewTab(c.documentUrl)}
+                          className="text-xs text-macos-blue hover:underline font-medium"
+                        >
+                          Открыть скан
+                        </button>
+                      )}
+                      {c.isActive && <Badge variant="success" dot>Активен</Badge>}
+                    </div>
                   </div>
                 ))}
               </div>

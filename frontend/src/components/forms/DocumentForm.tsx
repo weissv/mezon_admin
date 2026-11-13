@@ -14,10 +14,11 @@ import { Document} from '../../types/document';
 
 const formSchema = z.object({
  name: z.string().min(2, 'Название обязательно'),
- fileUrl: z.string().url('Должна быть ссылка на файл'),
+ fileUrl: z.string().min(1, 'Добавьте файл или укажите ссылку'),
  templateId: z.coerce.number().optional().nullable(),
  employeeId: z.coerce.number().optional().nullable(),
  childId: z.coerce.number().optional().nullable(),
+ category: z.string().optional(),
 });
 
 type DocumentFormData = z.infer<typeof formSchema>;
@@ -51,6 +52,7 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  templateId: initialData?.templateId || null,
  employeeId: initialData?.employeeId || null,
  childId: initialData?.childId || null,
+ category: initialData?.category || 'OTHER',
 },
 });
  const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -129,6 +131,9 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  try {
  const base64 = await convertFileToBase64(file);
  setValue('fileUrl', base64, { shouldValidate: true, shouldDirty: true});
+ if (!watch('name')) {
+ setValue('name', file.name.replace(/\.[^/.]+$/, ''), { shouldValidate: true, shouldDirty: true});
+}
  toast.success('Файл добавлен к документу');
 } catch (error: any) {
  toast.error('Загрузка не удалась', { description: error?.message});
@@ -273,6 +278,22 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  </select>
  <FormError message={errors.childId?.message} />
  </div>
+
+ {watch('childId') ? (
+ <div>
+ <label className="mezon-form-label">Категория документа ученика</label>
+ <select className="mezon-field" {...register('category')}>
+ <option value="IDENTITY">Метрика / Свидетельство о рождении / Паспорт</option>
+ <option value="CONTRACT">Договор на обучение</option>
+ <option value="APPLICATION">Заявление / Приказ о зачислении</option>
+ <option value="MEDICAL">Медицинская карта / Справка</option>
+ <option value="QUESTIONNAIRE">Анкета / Опросник</option>
+ <option value="DIPLOMA">Диплом / Грамота / Сертификат</option>
+ <option value="EXPLANATORY">Объяснительная записка</option>
+ <option value="OTHER">Прочий документ</option>
+ </select>
+ </div>
+ ) : null}
  </ModalSection>
 
  <div className="mezon-modal-inline-actions">

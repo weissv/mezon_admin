@@ -31,6 +31,9 @@ const formSchema = z.object({
  priority: z.coerce.number().min(0).max(2).default(0),
  expectedDeliveryDate: z.string().optional().nullable(),
  budgetSource: z.string().optional(),
+ recipientId: z.coerce.number().optional().nullable(),
+ autoReceive: z.boolean().default(false),
+ autoIssueToApplicant: z.boolean().default(true),
  items: z.array(orderItemSchema).min(1, 'Добавьте хотя бы один товар'),
 });
 
@@ -43,6 +46,7 @@ type PurchaseOrderFormProps = {
 
 interface SupplierOption { id: number; name: string;}
 interface InventoryItemOption { id: number; name: string; unit: string; quantity: number;}
+interface EmployeeOption { id: number; firstName: string; lastName: string; position?: string; status?: string;}
 
 // =====================================================
 // SEARCHABLE INVENTORY DROPDOWN
@@ -152,6 +156,7 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
  const currency = new Intl.NumberFormat('uz-UZ', { style: 'currency', currency: 'UZS', maximumFractionDigits: 0});
  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
  const [inventoryItems, setInventoryItems] = useState<InventoryItemOption[]>([]);
+ const [employees, setEmployees] = useState<EmployeeOption[]>([]);
  const [isLoading, setIsLoading] = useState(false);
  const isEditing = !!(initialData?.id);
 
@@ -165,6 +170,9 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
  priority: initialData?.priority ?? 0,
  expectedDeliveryDate: initialData?.expectedDeliveryDate ? new Date(initialData.expectedDeliveryDate).toISOString().split('T')[0] : '',
  budgetSource: initialData?.budgetSource || '',
+ recipientId: (initialData as any)?.recipientId || null,
+ autoReceive: !initialData?.id && (initialData?.type === 'OPERATIONAL'),
+ autoIssueToApplicant: true,
  items: initialData?.items?.map(item => ({
  name: item.name,
  quantity: item.quantity,
@@ -178,17 +186,20 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
 
  const { fields, append, remove} = useFieldArray({ control, name: 'items'});
 
- // Загрузка поставщиков и складских товаров
+ // Загрузка поставщиков, складских товаров и сотрудников
  useEffect(() => {
  setIsLoading(true);
  Promise.all([
  api.get('/api/procurement/suppliers').catch(() => []),
  api.get('/api/inventory').catch(() => []),
+ api.get('/api/employees?pageSize=200').catch(() => []),
  ])
- .then(([suppliersData, inventoryData]) => {
+ .then(([suppliersData, inventoryData, employeesData]) => {
  setSuppliers(Array.isArray(suppliersData) ? suppliersData : []);
  const invItems = Array.isArray(inventoryData) ? inventoryData : (inventoryData?.items || []);
  setInventoryItems(invItems);
+ const empList: EmployeeOption[] = Array.isArray(employeesData) ? employeesData : (employeesData?.items || []);
+ setEmployees(empList.filter((e) => !e.status || e.status === 'ACTIVE'));
 })
  .finally(() => setIsLoading(false));
 }, []);
@@ -221,6 +232,9 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
  orderDate: initialData?.orderDate || new Date().toISOString(),
  expectedDeliveryDate: data.expectedDeliveryDate ? new Date(data.expectedDeliveryDate).toISOString() : undefined,
  budgetSource: data.budgetSource || undefined,
+ recipientId: data.recipientId || undefined,
+ autoReceive: !isEditing ? Boolean(data.autoReceive) : undefined,
+ autoIssueToApplicant: !isEditing ? Boolean(data.autoIssueToApplicant) : undefined,
  items: data.items.map(item => ({
  name: item.name,
  quantity: item.quantity,
@@ -236,7 +250,13 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
  toast.success('Заказ обновлён');
 } else {
  await api.post('/api/procurement/orders', payload);
- toast.success('Заказ создан');
+ toast.success(
+ data.autoReceive
+ ? (data.autoIssueToApplicant
+ ? 'Закупка принята на склад и автоматически выдана заявителю'
+ : 'Закупка создана и сразу принята на склад')
+ : 'Заказ создан'
+ );
 }
  onSuccess();
 } catch (error: any) {
@@ -354,6 +374,59 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
  <div>
  <label className="block text-[11px] font-medium uppercase tracking-widest text-primary mb-1.5">Источник финансирования</label>
  <Input {...register('budgetSource')} placeholder="Бюджет школы, спонсорские и т.д."className="text-sm"/>
+ </div>
+
+ {/* Заявитель и авто-приёмка с выдачей */}
+ <div className="p-3.5 rounded-lg border border-blue-200 bg-blue-50/50 space-y-3">
+ <div>
+ <label className="block text-[11px] font-medium uppercase tracking-widest text-primary mb-1.5">
+ Заявитель / Получатель ТМЦ <span className="text-tertiary font-normal">(если не выбран — текущий пользователь)</span>
+ </label>
+ <select
+ {...register('recipientId', { setValueAs: (v) => (v === '' || v === null || v === undefined) ? null : Number(v)})}
+ className="w-full px-3 py-2 border border-[rgba(0,0,0,0.08)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+ disabled={isLoading}
+ >
+ <option value="">— По умолчанию: автор закупки —</option>
+ {employees.map((emp) => (
+ <option key={emp.id} value={emp.id}>
+ {emp.lastName} {emp.firstName}{emp.position ? ` (${emp.position})` : ''}
+ </option>
+ ))}
+ </select>
+ </div>
+
+ {!isEditing && (
+ <div className="space-y-2 pt-1">
+ <label className="flex items-start gap-2.5 cursor-pointer text-sm text-gray-800">
+ <input
+ type="checkbox"
+ {...register('autoReceive')}
+ className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+ />
+ <span>
+ <span className="font-medium">Сразу принять на склад при создании</span>
+ <span className="block text-xs text-secondary">
+ Удобно для оперативных покупок: приход на склад фиксируется автоматически.
+ </span>
+ </span>
+ </label>
+
+ <label className="flex items-start gap-2.5 cursor-pointer text-sm text-gray-800">
+ <input
+ type="checkbox"
+ {...register('autoIssueToApplicant')}
+ className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+ />
+ <span>
+ <span className="font-medium">Автоматически выдать заявителю со склада</span>
+ <span className="block text-xs text-secondary">
+ В журнале склада появятся 2 записи: Приход на склад и Выдача заявителю (остаток не копится на складе).
+ </span>
+ </span>
+ </label>
+ </div>
+ )}
  </div>
 
  {/* =====================================================

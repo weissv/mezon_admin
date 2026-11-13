@@ -70,6 +70,32 @@ export interface UpdateChildInput extends Partial<CreateChildInput> {}
 
 // --- Response types ---
 
+function inferMimeTypeFromUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (url.startsWith('data:')) {
+    const match = url.match(/^data:([^;]+);/);
+    return match ? match[1] : null;
+  }
+  const lower = url.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (lower.endsWith('.doc')) return 'application/msword';
+  if (lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
+  return null;
+}
+
+function estimateSizeFromUrl(url?: string | null): number | null {
+  if (!url || !url.startsWith('data:')) return null;
+  const base64Part = url.split(',')[1];
+  if (!base64Part) return null;
+  return Math.floor((base64Part.length * 3) / 4);
+}
+
 const groupSelect = { id: true, name: true, grade: true } as const;
 
 const parentSelect = {
@@ -84,6 +110,16 @@ const parentSelect = {
 const childListInclude = {
   group: { select: groupSelect },
   parents: { select: parentSelect },
+  documents: {
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      fileType: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'desc' as const },
+  },
   _count: { select: { documents: true } },
 } as const;
 
@@ -173,7 +209,14 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
 
   // --- Detail ---
 
-  async findById(id: number): Promise<ChildDetail & { balance: number; hasDebt: boolean }> {
+  async findById(id: number): Promise<ChildDetail & {
+    balance: number;
+    hasDebt: boolean;
+    admissionOrderFileUrl?: string | null;
+    admissionOrderFileName?: string | null;
+    dismissalOrderFileUrl?: string | null;
+    dismissalOrderFileName?: string | null;
+  }> {
     const numericId = this.validateNumericId(id);
 
     const child = await this.prisma.child.findUnique({
@@ -185,11 +228,42 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
       throw new NotFoundError(this.modelName);
     }
 
+    const docsById = new Map((child.documents || []).map((doc) => [doc.id, doc]));
+    const missingDocIds = [
+      child.admissionOrderDocId,
+      child.dismissalOrderDocId,
+      ...(child.contracts || []).map((c) => c.documentId),
+    ].filter((docId): docId is number => typeof docId === 'number' && !docsById.has(docId));
+
+    if (missingDocIds.length > 0) {
+      const extraDocs = await this.prisma.document.findMany({
+        where: { id: { in: missingDocIds } },
+      });
+      extraDocs.forEach((doc) => docsById.set(doc.id, doc));
+    }
+
+    const admissionDoc = child.admissionOrderDocId ? docsById.get(child.admissionOrderDocId) : undefined;
+    const dismissalDoc = child.dismissalOrderDocId ? docsById.get(child.dismissalOrderDocId) : undefined;
+
+    const enrichedContracts = (child.contracts || []).map((contract) => {
+      const contractDoc = contract.documentId ? docsById.get(contract.documentId) : undefined;
+      return {
+        ...contract,
+        documentUrl: contractDoc?.fileUrl ?? null,
+        documentName: contractDoc?.name ?? null,
+      };
+    });
+
     const billingMap = await InvoiceService.calculateChildrenBillingStates([numericId]);
     const billing = billingMap.get(numericId) || { balance: 0, hasDebt: false };
 
     return {
       ...child,
+      contracts: enrichedContracts,
+      admissionOrderFileUrl: admissionDoc?.fileUrl ?? null,
+      admissionOrderFileName: admissionDoc?.name ?? null,
+      dismissalOrderFileUrl: dismissalDoc?.fileUrl ?? null,
+      dismissalOrderFileName: dismissalDoc?.name ?? null,
       balance: billing.balance,
       hasDebt: billing.hasDebt,
     };
@@ -246,14 +320,32 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
       
       if (data.admissionOrderFileUrl) {
         const doc = await this.prisma.document.create({
-          data: { name: data.admissionOrderFileName || 'Приказ о прибытии', fileUrl: data.admissionOrderFileUrl, childId: childRec.id }
+          data: {
+            name: data.admissionOrderFileName || (data.admissionOrderNumber ? `Приказ о прибытии №${data.admissionOrderNumber}` : 'Приказ о прибытии'),
+            fileUrl: data.admissionOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ о зачислении (прибытии)',
+            fileType: inferMimeTypeFromUrl(data.admissionOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.admissionOrderFileUrl),
+            issueDate: data.admissionOrderDate ? this.parseDate(data.admissionOrderDate, 'дата приказа прибытия') : null,
+            childId: childRec.id,
+          }
         });
         admissionOrderDocId = doc.id;
       }
       
       if (data.dismissalOrderFileUrl) {
         const doc = await this.prisma.document.create({
-          data: { name: data.dismissalOrderFileName || 'Приказ о выбытии', fileUrl: data.dismissalOrderFileUrl, childId: childRec.id }
+          data: {
+            name: data.dismissalOrderFileName || (data.dismissalOrderNumber ? `Приказ об отчислении №${data.dismissalOrderNumber}` : 'Приказ о выбытии'),
+            fileUrl: data.dismissalOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ об отчислении (убытии)',
+            fileType: inferMimeTypeFromUrl(data.dismissalOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.dismissalOrderFileUrl),
+            issueDate: data.dismissalOrderDate ? this.parseDate(data.dismissalOrderDate, 'дата приказа выбытия') : null,
+            childId: childRec.id,
+          }
         });
         dismissalOrderDocId = doc.id;
       }
@@ -271,7 +363,16 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           let documentId = undefined;
           if (c.documentUrl) {
             const doc = await this.prisma.document.create({
-              data: { name: c.documentName || `Договор №${c.number}`, fileUrl: c.documentUrl, childId: childRec.id }
+              data: {
+                name: c.documentName || `Договор №${c.number}`,
+                fileUrl: c.documentUrl,
+                category: 'CONTRACT',
+                description: `Договор на обучение №${c.number}`,
+                fileType: inferMimeTypeFromUrl(c.documentUrl),
+                fileSize: estimateSizeFromUrl(c.documentUrl),
+                issueDate: this.parseDate(c.date, 'дата договора'),
+                childId: childRec.id,
+              }
             });
             documentId = doc.id;
           }
@@ -347,21 +448,76 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
 
     // Handle documents updates
     if (data.admissionOrderFileUrl) {
-      const doc = await this.prisma.document.create({
-        data: { name: data.admissionOrderFileName || 'Приказ о прибытии', fileUrl: data.admissionOrderFileUrl, childId: numericId }
-      });
-      updateData.admissionOrderDocId = doc.id;
+      const orderDocName = data.admissionOrderFileName || (data.admissionOrderNumber ? `Приказ о прибытии №${data.admissionOrderNumber}` : 'Приказ о прибытии');
+      if (existing.admissionOrderDocId && data.admissionOrderFileUrl === existing.admissionOrderFileUrl) {
+        // Не дублируем документ, если файл не менялся
+      } else if (existing.admissionOrderDocId) {
+        await this.prisma.document.update({
+          where: { id: existing.admissionOrderDocId },
+          data: {
+            name: orderDocName,
+            fileUrl: data.admissionOrderFileUrl,
+            category: 'APPLICATION',
+            fileType: inferMimeTypeFromUrl(data.admissionOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.admissionOrderFileUrl),
+            issueDate: data.admissionOrderDate ? this.parseDate(data.admissionOrderDate, 'дата приказа') : null,
+          }
+        });
+      } else {
+        const doc = await this.prisma.document.create({
+          data: {
+            name: orderDocName,
+            fileUrl: data.admissionOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ о зачислении (прибытии)',
+            fileType: inferMimeTypeFromUrl(data.admissionOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.admissionOrderFileUrl),
+            issueDate: data.admissionOrderDate ? this.parseDate(data.admissionOrderDate, 'дата приказа') : null,
+            childId: numericId,
+          }
+        });
+        updateData.admissionOrderDocId = doc.id;
+      }
     }
     
     if (data.dismissalOrderFileUrl) {
-      const doc = await this.prisma.document.create({
-        data: { name: data.dismissalOrderFileName || 'Приказ о выбытии', fileUrl: data.dismissalOrderFileUrl, childId: numericId }
-      });
-      updateData.dismissalOrderDocId = doc.id;
+      const dismissalDocName = data.dismissalOrderFileName || (data.dismissalOrderNumber ? `Приказ об отчислении №${data.dismissalOrderNumber}` : 'Приказ о выбытии');
+      if (existing.dismissalOrderDocId && data.dismissalOrderFileUrl === existing.dismissalOrderFileUrl) {
+        // Не дублируем документ, если файл не менялся
+      } else if (existing.dismissalOrderDocId) {
+        await this.prisma.document.update({
+          where: { id: existing.dismissalOrderDocId },
+          data: {
+            name: dismissalDocName,
+            fileUrl: data.dismissalOrderFileUrl,
+            category: 'APPLICATION',
+            fileType: inferMimeTypeFromUrl(data.dismissalOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.dismissalOrderFileUrl),
+            issueDate: data.dismissalOrderDate ? this.parseDate(data.dismissalOrderDate, 'дата приказа') : null,
+          }
+        });
+      } else {
+        const doc = await this.prisma.document.create({
+          data: {
+            name: dismissalDocName,
+            fileUrl: data.dismissalOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ об отчислении (убытии)',
+            fileType: inferMimeTypeFromUrl(data.dismissalOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.dismissalOrderFileUrl),
+            issueDate: data.dismissalOrderDate ? this.parseDate(data.dismissalOrderDate, 'дата приказа') : null,
+            childId: numericId,
+          }
+        });
+        updateData.dismissalOrderDocId = doc.id;
+      }
     }
 
     // Handle contracts update
     if (data.contracts !== undefined) {
+      const existingContractDocsById = new Map(
+        (existing.contracts || []).map((c: any) => [c.id, c])
+      );
       // First delete missing contracts
       const currentContractIds = data.contracts.filter(c => c.id).map(c => c.id as number);
       await this.prisma.childContract.deleteMany({
@@ -370,12 +526,45 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
       
       // Update existing or create new
       for (const contract of data.contracts) {
-        let documentId = undefined;
+        let documentId: number | undefined = undefined;
+        const prevContract = contract.id ? existingContractDocsById.get(contract.id) : undefined;
+
         if (contract.documentUrl) {
-          const doc = await this.prisma.document.create({
-            data: { name: contract.documentName || `Договор №${contract.number}`, fileUrl: contract.documentUrl, childId: numericId }
-          });
-          documentId = doc.id;
+          if (prevContract?.documentId && prevContract?.documentUrl === contract.documentUrl) {
+            documentId = prevContract.documentId;
+          } else if (prevContract?.documentId) {
+            await this.prisma.document.update({
+              where: { id: prevContract.documentId },
+              data: {
+                name: contract.documentName || `Договор №${contract.number}`,
+                fileUrl: contract.documentUrl,
+                category: 'CONTRACT',
+                fileType: inferMimeTypeFromUrl(contract.documentUrl),
+                fileSize: estimateSizeFromUrl(contract.documentUrl),
+                issueDate: this.parseDate(contract.date, 'дата договора'),
+              }
+            });
+            documentId = prevContract.documentId;
+          } else {
+            const existingByUrl = (existing.documents || []).find((d) => d.fileUrl === contract.documentUrl);
+            if (existingByUrl) {
+              documentId = existingByUrl.id;
+            } else {
+              const doc = await this.prisma.document.create({
+                data: {
+                  name: contract.documentName || `Договор №${contract.number}`,
+                  fileUrl: contract.documentUrl,
+                  category: 'CONTRACT',
+                  description: `Договор на обучение №${contract.number}`,
+                  fileType: inferMimeTypeFromUrl(contract.documentUrl),
+                  fileSize: estimateSizeFromUrl(contract.documentUrl),
+                  issueDate: this.parseDate(contract.date, 'дата договора'),
+                  childId: numericId,
+                }
+              });
+              documentId = doc.id;
+            }
+          }
         }
 
         if (contract.id) {
@@ -629,8 +818,8 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
         fileUrl: data.fileUrl,
         category: data.category || 'OTHER',
         description: data.description ? data.description.trim() : null,
-        fileSize: data.fileSize ?? null,
-        fileType: data.fileType ?? null,
+        fileSize: data.fileSize ?? estimateSizeFromUrl(data.fileUrl),
+        fileType: data.fileType ?? inferMimeTypeFromUrl(data.fileUrl),
         issueDate: parsedIssueDate,
         employeeId: data.employeeId ?? null,
       },
@@ -686,9 +875,23 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
       throw new NotFoundError('Документ не найден');
     }
 
-    await this.prisma.document.delete({
-      where: { id: documentId },
-    });
+    await this.prisma.$transaction([
+      this.prisma.child.updateMany({
+        where: { id: childId, admissionOrderDocId: documentId },
+        data: { admissionOrderDocId: null },
+      }),
+      this.prisma.child.updateMany({
+        where: { id: childId, dismissalOrderDocId: documentId },
+        data: { dismissalOrderDocId: null },
+      }),
+      this.prisma.childContract.updateMany({
+        where: { childId, documentId },
+        data: { documentId: null },
+      }),
+      this.prisma.document.delete({
+        where: { id: documentId },
+      }),
+    ]);
   }
 
   // --- LMS Sync (private) ---

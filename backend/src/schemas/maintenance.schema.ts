@@ -64,3 +64,17 @@ export const fulfillMaintenanceSchema = z.object({
   }),
 });
 
+// Схема для акта "Ремонту не подлежит" + запрос на замену новым
+export const unrepairableMaintenanceSchema = z.object({
+  params: z.object({ id: z.string().regex(/^\d+$/) }),
+  body: z.object({
+    reason: z.string().min(3, "Укажите обоснование (минимум 3 символа)"),
+    needsReplacement: z.boolean().default(false),
+    replacementTitle: z.string().optional(),
+    replacementQuantity: z.number().positive().optional(),
+    replacementUnit: z.string().optional(),
+    replacementCategory: z.enum(["STATIONERY", "HOUSEHOLD", "OTHER"]).optional(),
+    replacementNote: z.string().optional(),
+  }),
+});
+

@@ -20,9 +20,16 @@ export function useStudentDocuments(
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Reset state immediately when switching child
+  useEffect(() => {
+    setDocuments(initialDocuments || []);
+    setSelectedCategory('ALL');
+    setSearchQuery('');
+  }, [childId]);
+
   // Sync if initialDocuments is provided or updated
   useEffect(() => {
-    if (initialDocuments && initialDocuments.length > 0) {
+    if (initialDocuments) {
       setDocuments(initialDocuments);
     }
   }, [initialDocuments]);

@@ -13,6 +13,7 @@ import { Button } from '../components/ui/button';
 import { useApi } from '../hooks/useApi';
 import { api } from '../lib/api';
 import { Document, DocumentTemplate } from '../types/document';
+import { triggerDocumentDownload } from '../components/children/documentUtils';
 
 const TEMPLATE_CONTENT_PREVIEW_LENGTH = 80;
 
@@ -145,14 +146,9 @@ function DocumentsCatalogView() {
           <Button variant="outline" size="sm" onClick={() => handleEditDocument(row)}>
             Редактировать
           </Button>
-          <a
-            href={row.fileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[28px] items-center justify-center rounded-[8px] border border-separator bg-surface-primary px-2.5 py-1 text-[12px] font-medium tracking-[-0.01em] text-text-primary shadow-subtle macos-transition hover:bg-fill-quaternary"
-          >
+          <Button variant="outline" size="sm" onClick={() => triggerDocumentDownload(row)}>
             Скачать
-          </a>
+          </Button>
           <Button variant="destructive" size="sm" onClick={() => openDeleteModal(row)}>
             Удалить
           </Button>

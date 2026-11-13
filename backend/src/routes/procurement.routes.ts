@@ -83,7 +83,20 @@ router.get("/orders/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN",
 router.post("/orders", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "ZAVHOZ"]), validate(createOrderSchema), async (req, res) => {
   try {
     const user = req.user!;
-    const { type, supplierId, title, description, priority, orderDate, expectedDeliveryDate, budgetSource, items } = req.body;
+    const {
+      type,
+      supplierId,
+      title,
+      description,
+      priority,
+      orderDate,
+      expectedDeliveryDate,
+      budgetSource,
+      recipientId,
+      autoReceive,
+      autoIssueToApplicant,
+      items,
+    } = req.body;
     const resolvedOrderDate = orderDate ? new Date(orderDate) : new Date();
 
     const order = await createOrder(
@@ -96,6 +109,9 @@ router.post("/orders", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "Z
         orderDate: resolvedOrderDate,
         expectedDeliveryDate: expectedDeliveryDate ? new Date(expectedDeliveryDate) : undefined,
         budgetSource,
+        recipientId,
+        autoReceive,
+        autoIssueToApplicant,
         items,
       },
       user.employeeId
@@ -294,18 +310,21 @@ router.post("/orders/:id/receive", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", 
     if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
 
     const user = req.user!;
-    const { receiveNote, items } = req.body;
+    const { receiveNote, items, autoIssueToApplicant, recipientId } = req.body;
 
-    const result = await receiveOrder(id, user.employeeId, receiveNote, items);
+    const result = await receiveOrder(id, user.employeeId, receiveNote, items, {
+      autoIssueToApplicant,
+      recipientId,
+    });
 
     // Уведомляем директора о приёмке на склад
     try {
       const itemsSummary = result.receivedItems
-        .map((i) => `  • ${i.itemName}: ${i.received} шт`)
+        .map((i) => `  • ${i.itemName}: ${i.received} шт${i.issuedToApplicant > 0 ? ` (автовыдача заявителю: ${result.applicantName})` : ""}`)
         .join("\n");
       await notifyRole(
         "DIRECTOR",
-        `📦 <b>Товар принят на склад!</b>\n\n` +
+        `📦 <b>Товар принят на склад${result.autoIssuedToApplicant ? " и выдан заявителю" : ""}!</b>\n\n` +
         `🔢 Заказ: ${id}\n` +
         `📋 Позиции:\n${itemsSummary}\n` +
         (result.warnings.length > 0

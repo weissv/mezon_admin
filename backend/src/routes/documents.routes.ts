@@ -27,12 +27,17 @@ router.get("/", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
 
 // POST /api/documents - Create new document
 router.post("/", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
-  const { name, fileUrl, templateId, employeeId, childId } = req.body;
+  const { name, fileUrl, templateId, employeeId, childId, category, description, fileSize, fileType, issueDate } = req.body;
   
   const document = await prisma.document.create({
     data: {
       name,
       fileUrl,
+      category: category || undefined,
+      description: description || null,
+      fileSize: fileSize || null,
+      fileType: fileType || null,
+      issueDate: issueDate ? new Date(issueDate) : null,
       templateId: templateId || null,
       employeeId: employeeId || null,
       childId: childId || null,
@@ -50,11 +55,22 @@ router.post("/", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
 // PUT /api/documents/:id - Update document
 router.put("/:id", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
   const { id } = req.params;
-  const { name, fileUrl } = req.body;
+  const { name, fileUrl, templateId, employeeId, childId, category, description, fileSize, fileType, issueDate } = req.body;
   
   const document = await prisma.document.update({
     where: { id: Number(id) },
-    data: { name, fileUrl },
+    data: {
+      name,
+      fileUrl,
+      ...(category !== undefined ? { category } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(fileSize !== undefined ? { fileSize } : {}),
+      ...(fileType !== undefined ? { fileType } : {}),
+      ...(issueDate !== undefined ? { issueDate: issueDate ? new Date(issueDate) : null } : {}),
+      ...(templateId !== undefined ? { templateId: templateId || null } : {}),
+      ...(employeeId !== undefined ? { employeeId: employeeId || null } : {}),
+      ...(childId !== undefined ? { childId: childId || null } : {}),
+    },
     include: {
       template: true,
       employee: { select: { id: true, firstName: true, lastName: true } },

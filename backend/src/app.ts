@@ -67,7 +67,8 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(cookieParser());
 app.use(morgan("dev"));
 
@@ -83,20 +84,20 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/public/exams", publicExamsRoutes); // Публичный доступ к контрольным для студентов
 
-// Статика для загруженных файлов с защитными заголовками
+// Статика для загруженных файлов с защитными заголовками (поддерживаем /uploads и /api/uploads)
 const UPLOADS_DIR = path.join(__dirname, "../../uploads");
-app.use(
-  "/uploads",
-  (_req, res, next) => {
-    res.setHeader("X-Content-Type-Options", "nosniff");
+const uploadsMiddleware = [
+  (_req: express.Request, res: express.Response, next: express.NextFunction) => {
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'none'; media-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'"
+      "default-src 'self' data: blob:; object-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors *"
     );
     next();
   },
-  express.static(UPLOADS_DIR)
-);
+  express.static(UPLOADS_DIR),
+];
+app.use("/uploads", ...uploadsMiddleware);
+app.use("/api/uploads", ...uploadsMiddleware);
 
 // Защита всех остальных маршрутов
 app.use(authMiddleware);

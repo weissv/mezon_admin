@@ -320,6 +320,197 @@ export async function reverseStockForRequest(
 }
 
 /**
+ * Проводит выполненную заявку на покупку (PURCHASE) через склад:
+ * 1. Создаёт связанный заказ на закупку (PurchaseOrder со статусом RECEIVED)
+ * 2. Для каждой позиции находит/создаёт складской товар и фиксирует ПРИХОД на склад (IN)
+ * 3. Сразу же фиксирует АВТОМАТИЧЕСКУЮ ВЫДАЧУ заявителю (OUT) — остаток на складе не задерживается
+ */
+export async function fulfillPurchaseRequestThroughWarehouse(
+  requestId: number,
+  performedById: number,
+  customIssuedItems?: Array<{ itemId: number; issuedQuantity: number }>
+): Promise<DeductionResult> {
+  const request = await prisma.maintenanceRequest.findUnique({
+    where: { id: requestId },
+    include: {
+      items: true,
+      requester: {
+        select: { id: true, firstName: true, lastName: true, position: true },
+      },
+    },
+  });
+
+  if (!request || request.type !== "PURCHASE") {
+    return { success: true, transactions: [], warnings: ["Заявка не является заявкой на покупку"] };
+  }
+
+  // Защита от повторного проведения через склад
+  const existingTxCount = await prisma.inventoryTransaction.count({
+    where: { maintenanceRequestId: requestId },
+  });
+  if (existingTxCount > 0) {
+    return { success: true, transactions: [], warnings: [] };
+  }
+
+  const requesterName = request.requester
+    ? `${request.requester.lastName} ${request.requester.firstName}`.trim()
+    : `Сотрудник #${request.requesterId}`;
+
+  const result: DeductionResult = { success: true, transactions: [], warnings: [] };
+
+  await prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const prefix = `PO-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const lastOrder = await tx.purchaseOrder.findFirst({
+      where: { orderNumber: { startsWith: prefix } },
+      orderBy: { orderNumber: "desc" },
+      select: { orderNumber: true },
+    });
+    let seq = 1;
+    if (lastOrder) {
+      const parts = lastOrder.orderNumber.split("-");
+      const lastSeq = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(lastSeq)) seq = lastSeq + 1;
+    }
+    const orderNumber = `${prefix}-${String(seq).padStart(4, "0")}`;
+
+    const po = await tx.purchaseOrder.create({
+      data: {
+        orderNumber,
+        type: "OPERATIONAL",
+        status: "RECEIVED",
+        title: request.title,
+        description: request.description || `Закупка по заявке #${request.id} (заявитель: ${requesterName})`,
+        priority: 0,
+        orderDate: request.createdAt || now,
+        actualDeliveryDate: now,
+        totalAmount: 0,
+        createdById: request.requesterId,
+        approvedById: request.approvedById || performedById,
+        approvedAt: request.approvedAt || now,
+        receivedById: performedById,
+        receivedAt: now,
+        receiveNote: `Приход на склад и автоматическая выдача заявителю (${requesterName}) по заявке #${request.id}`,
+      },
+    });
+
+    for (const item of request.items) {
+      const customEntry = customIssuedItems?.find((c) => c.itemId === item.id);
+      const qty = customEntry !== undefined ? Math.max(0, Number(customEntry.issuedQuantity)) : item.quantity;
+
+      if (qty <= 0) {
+        await tx.maintenanceItem.update({
+          where: { id: item.id },
+          data: { issuedQuantity: 0 },
+        });
+        continue;
+      }
+
+      let inventoryItem = item.inventoryItemId
+        ? await tx.inventoryItem.findUnique({ where: { id: item.inventoryItemId } })
+        : null;
+
+      if (!inventoryItem) {
+        inventoryItem = await tx.inventoryItem.findFirst({
+          where: {
+            name: { equals: item.name.trim(), mode: "insensitive" },
+            unit: { equals: item.unit.trim(), mode: "insensitive" },
+          },
+        });
+      }
+
+      if (!inventoryItem) {
+        inventoryItem = await tx.inventoryItem.findFirst({
+          where: {
+            name: { equals: item.name.trim(), mode: "insensitive" },
+          },
+        });
+      }
+
+      if (!inventoryItem) {
+        const invType =
+          item.category === "STATIONERY"
+            ? "STATIONERY"
+            : item.category === "HOUSEHOLD"
+              ? "HOUSEHOLD"
+              : "OTHER";
+        inventoryItem = await tx.inventoryItem.create({
+          data: {
+            name: item.name.trim(),
+            quantity: 0,
+            unit: item.unit || "шт",
+            type: invType,
+          },
+        });
+      }
+
+      const baseQty = inventoryItem.quantity;
+      const afterInQty = baseQty + qty;
+
+      await tx.maintenanceItem.update({
+        where: { id: item.id },
+        data: {
+          inventoryItemId: inventoryItem.id,
+          issuedQuantity: qty,
+        },
+      });
+
+      await tx.purchaseOrderItem.create({
+        data: {
+          orderId: po.id,
+          inventoryItemId: inventoryItem.id,
+          name: item.name.trim(),
+          quantity: item.quantity,
+          receivedQuantity: qty,
+          unit: item.unit || inventoryItem.unit,
+          price: 0,
+          totalPrice: 0,
+        },
+      });
+
+      // 1. Фиксируем приход закупки на склад (IN)
+      await tx.inventoryTransaction.create({
+        data: {
+          inventoryItemId: inventoryItem.id,
+          type: "IN",
+          quantity: qty,
+          quantityBefore: baseQty,
+          quantityAfter: afterInQty,
+          reason: `Приход на склад по закупке ${orderNumber} (заявка #${requestId}): ${request.title}`,
+          maintenanceRequestId: requestId,
+          purchaseOrderId: po.id,
+          performedById,
+        },
+      });
+
+      // 2. Сразу автоматически выдаём со склада заявителю (OUT)
+      await tx.inventoryTransaction.create({
+        data: {
+          inventoryItemId: inventoryItem.id,
+          type: "OUT",
+          quantity: qty,
+          quantityBefore: afterInQty,
+          quantityAfter: baseQty,
+          reason: `Автоматическая выдача заявителю (${requesterName}) по закупке ${orderNumber} (заявка #${requestId}): ${request.title}`,
+          maintenanceRequestId: requestId,
+          purchaseOrderId: po.id,
+          performedById,
+        },
+      });
+
+      result.transactions.push({
+        inventoryItemId: inventoryItem.id,
+        itemName: inventoryItem.name,
+        deducted: qty,
+        remainingStock: baseQty,
+      });
+    }
+  });
+
+  return result;
+}
+
+/**
  * Создаёт транзакцию прихода при добавлении товара на склад.
  */
 export async function createIncomingTransaction(
@@ -407,6 +598,17 @@ export async function getItemTransactions(inventoryItemId: number, limit = 50) {
           },
         },
       },
+      purchaseOrder: {
+        select: {
+          id: true,
+          orderNumber: true,
+          title: true,
+          type: true,
+          createdBy: {
+            select: { id: true, firstName: true, lastName: true, middleName: true, position: true },
+          },
+        },
+      },
       performedBy: {
         select: { id: true, firstName: true, lastName: true, middleName: true, position: true },
       },
@@ -450,6 +652,17 @@ export async function getTransactions(filters?: {
           title: true,
           type: true,
           requester: {
+            select: { id: true, firstName: true, lastName: true, middleName: true, position: true },
+          },
+        },
+      },
+      purchaseOrder: {
+        select: {
+          id: true,
+          orderNumber: true,
+          title: true,
+          type: true,
+          createdBy: {
             select: { id: true, firstName: true, lastName: true, middleName: true, position: true },
           },
         },
