@@ -85,7 +85,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/public/exams", publicExamsRoutes); // Публичный доступ к контрольным для студентов
 
 // Статика для загруженных файлов с защитными заголовками (поддерживаем /uploads и /api/uploads)
-const UPLOADS_DIR = path.join(__dirname, "../../uploads");
+const UPLOADS_DIR = path.resolve(process.cwd(), "uploads");
 const uploadsMiddleware = [
   (_req: express.Request, res: express.Response, next: express.NextFunction) => {
     res.setHeader(
