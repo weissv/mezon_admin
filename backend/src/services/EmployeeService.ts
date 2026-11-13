@@ -716,7 +716,8 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
 
     const byCategory: Record<string, number> = {};
     for (const row of groupedCounts) {
-      byCategory[row.category] = row._count._all;
+      const cat = row.category ?? 'OTHER';
+      byCategory[cat] = (byCategory[cat] ?? 0) + row._count._all;
     }
 
     return {
