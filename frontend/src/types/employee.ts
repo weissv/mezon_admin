@@ -2,6 +2,18 @@
 // Типы для сотрудников
 
 import { BaseEntity, Role, EmployeeAttendanceStatus } from './common';
+import { Document } from './document';
+
+export interface EmployeeContract {
+  id: number;
+  type: string;
+  number: string;
+  date: string;
+  isActive: boolean;
+  documentId?: number | null;
+  documentUrl?: string | null;
+  documentName?: string | null;
+}
 
 export interface Employee extends BaseEntity {
   firstName: string;
@@ -13,14 +25,25 @@ export interface Employee extends BaseEntity {
   hireDate: string;
   fireDate?: string | null;
   hireOrderNumber?: string | null;
+  hireOrderDate?: string | null;
+  hireOrderDocId?: number | null;
+  hireOrderFileUrl?: string | null;
+  hireOrderFileName?: string | null;
   fireOrderNumber?: string | null;
   fireOrderDate?: string | null;
+  fireOrderDocId?: number | null;
+  fireOrderFileUrl?: string | null;
+  fireOrderFileName?: string | null;
   status?: string;
-  contracts?: { id: number; type: string; number: string; date: string; isActive: boolean }[];
+  contracts?: EmployeeContract[];
   contractEndDate?: string | null;
   medicalCheckupDate?: string | null;
   attestationDate?: string | null;
   user?: EmployeeUser | null;
+  documents?: Document[];
+  _count?: {
+    documents?: number;
+  };
 }
 
 export interface EmployeeUser {

@@ -59,6 +59,7 @@ const formSchema = z.object({
       return year >= 1990 && year <= currentYear;
     }, `Укажите реальную дату рождения ученика (год от 2000 до ${new Date().getFullYear()})`),
  groupId: z.coerce.number().positive('Выберите класс'),
+ status: z.enum(['ACTIVE', 'LEFT', 'ARCHIVED']).optional(),
  gender: z.enum(['MALE', 'FEMALE', '']).optional(),
  nationality: z.string().optional(),
  birthCertificateNumber: z.string().optional(),
@@ -127,9 +128,54 @@ type ChildFormProps = {
  onCancel: () => void;
 };
 
+function mapChildToFormValues(source?: Child | null): Partial<FormData> {
+  const healthDefaults = parseHealthInfo(source?.healthInfo);
+  return {
+    lastName: source?.lastName ?? '',
+    firstName: source?.firstName ?? '',
+    middleName: source?.middleName ?? '',
+    birthDate: source?.birthDate ? new Date(source.birthDate).toISOString().split('T')[0] : '',
+    groupId: source?.group?.id ?? source?.groupId ?? undefined,
+    status: (source?.status as 'ACTIVE' | 'LEFT' | 'ARCHIVED') ?? 'ACTIVE',
+    gender: (source?.gender as '' | 'MALE' | 'FEMALE') ?? '',
+    nationality: source?.nationality ?? '',
+    birthCertificateNumber: source?.birthCertificateNumber ?? '',
+    address: source?.address ?? '',
+    contractNumber: source?.contractNumber ?? '',
+    contractDate: source?.contractDate ? new Date(source.contractDate).toISOString().split('T')[0] : '',
+    contracts: (source as any)?.contracts?.map((c: any) => ({
+      id: c.id,
+      number: c.number,
+      date: c.date ? new Date(c.date).toISOString().split('T')[0] : '',
+      isActive: c.isActive ?? true,
+      documentUrl: c.documentUrl ?? undefined,
+      documentName: c.documentName ?? undefined,
+    })) ?? [],
+    admissionOrderNumber: (source as any)?.admissionOrderNumber ?? '',
+    admissionOrderDate: (source as any)?.admissionOrderDate ? new Date((source as any).admissionOrderDate).toISOString().split('T')[0] : '',
+    previousSchool: (source as any)?.previousSchool ?? '',
+    dismissalOrderNumber: (source as any)?.dismissalOrderNumber ?? '',
+    dismissalOrderDate: (source as any)?.dismissalOrderDate ? new Date((source as any).dismissalOrderDate).toISOString().split('T')[0] : '',
+    nextSchool: (source as any)?.nextSchool ?? '',
+    admissionOrderFileUrl: (source as any)?.admissionOrderFileUrl ?? '',
+    admissionOrderFileName: (source as any)?.admissionOrderFileName ?? '',
+    dismissalOrderFileUrl: (source as any)?.dismissalOrderFileUrl ?? '',
+    dismissalOrderFileName: (source as any)?.dismissalOrderFileName ?? '',
+    ...healthDefaults,
+    parents: source?.parents?.map((p) => ({
+      id: p.id,
+      fullName: p.fullName,
+      relation: p.relation,
+      phone: p.phone ?? '',
+      email: p.email ?? '',
+      workplace: p.workplace ?? '',
+    })) ?? [],
+  };
+}
+
 export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
  const { groups, loading: isLoadingGroups} = useGroups();
- const healthDefaults = parseHealthInfo(initialData?.healthInfo);
+ const [loadingFullProfile, setLoadingFullProfile] = useState(false);
 
  const {
   register,
@@ -138,48 +184,36 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
   watch,
   setValue,
   setError,
+  reset,
   formState: { errors, isSubmitting},
  } = useForm<FormData>({
  resolver: zodResolver(formSchema),
- defaultValues: {
- lastName: initialData?.lastName ?? '',
- firstName: initialData?.firstName ?? '',
- middleName: initialData?.middleName ?? '',
- birthDate: initialData ? new Date(initialData.birthDate).toISOString().split('T')[0] : '',
- groupId: initialData?.group?.id ?? undefined,
- gender: (initialData?.gender as '' | 'MALE' | 'FEMALE') ?? '',
- nationality: initialData?.nationality ?? '',
- birthCertificateNumber: initialData?.birthCertificateNumber ?? '',
- address: initialData?.address ?? '',
- contractNumber: initialData?.contractNumber ?? '',
- contractDate: initialData?.contractDate ? new Date(initialData.contractDate).toISOString().split('T')[0] : '',
- contracts: (initialData as any)?.contracts?.map((c: any) => ({
-    id: c.id,
-    number: c.number,
-    date: c.date ? new Date(c.date).toISOString().split('T')[0] : '',
-    isActive: c.isActive ?? true,
-    documentUrl: c.documentUrl,
-    documentName: c.documentName,
-  })) ?? [],
-  admissionOrderNumber: (initialData as any)?.admissionOrderNumber ?? '',
-  admissionOrderDate: (initialData as any)?.admissionOrderDate ? new Date((initialData as any).admissionOrderDate).toISOString().split('T')[0] : '',
-  previousSchool: (initialData as any)?.previousSchool ?? '',
-  dismissalOrderNumber: (initialData as any)?.dismissalOrderNumber ?? '',
-  dismissalOrderDate: (initialData as any)?.dismissalOrderDate ? new Date((initialData as any).dismissalOrderDate).toISOString().split('T')[0] : '',
-  nextSchool: (initialData as any)?.nextSchool ?? '',
-  admissionOrderFileUrl: (initialData as any)?.admissionOrderFileUrl ?? '',
-  dismissalOrderFileUrl: (initialData as any)?.dismissalOrderFileUrl ?? '',
- ...healthDefaults,
- parents: initialData?.parents?.map((p) => ({
- id: p.id,
- fullName: p.fullName,
- relation: p.relation,
- phone: p.phone ?? '',
- email: p.email ?? '',
- workplace: p.workplace ?? '',
-})) ?? [],
-},
+ defaultValues: mapChildToFormValues(initialData),
 });
+
+ // При открытии формы редактирования из таблицы подгружаем полный профиль (/api/children/:id),
+ // чтобы гарантировать наличие сканов приказов, договоров и всех актуальных данных.
+ useEffect(() => {
+   let active = true;
+   if (!initialData?.id) {
+     reset(mapChildToFormValues(null));
+     return;
+   }
+   setLoadingFullProfile(true);
+   api.get(`/api/children/${initialData.id}`)
+     .then((fullChild: Child) => {
+       if (active && fullChild) {
+         reset(mapChildToFormValues(fullChild));
+       }
+     })
+     .catch(() => {
+       // fallback: оставляем initialData
+     })
+     .finally(() => {
+       if (active) setLoadingFullProfile(false);
+     });
+   return () => { active = false; };
+ }, [initialData?.id, reset]);
 
  const { fields: parentFields, append: appendParent, remove: removeParent} = useFieldArray({ control, name: 'parents'});
  const { fields: contractFields, append: appendContract, remove: removeContract} = useFieldArray({ control, name: 'contracts'});
@@ -217,6 +251,7 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
         middleName: data.middleName?.trim() || undefined,
         birthDate: new Date(normalizedBirthDate).toISOString(),
         groupId: data.groupId,
+        ...(initialData && data.status ? { status: data.status } : {}),
         gender: data.gender || undefined,
         nationality: data.nationality?.trim() || undefined,
         birthCertificateNumber: data.birthCertificateNumber?.trim() || undefined,
@@ -280,6 +315,11 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
 
  return (
  <form onSubmit={handleSubmit(onSubmit)} className="mezon-modal-form">
+ {loadingFullProfile && (
+   <div className="rounded-xl bg-tint-blue/70 px-3 py-2 text-[12px] text-macos-blue font-medium">
+     Загружаем актуальные сканы договоров и приказов профиля...
+   </div>
+ )}
  {/* ===== Секция 1: Основные данные ===== */}
  <fieldset className="space-y-4 rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.72)] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.05)]">
  <legend className="px-1 text-[15px] font-semibold tracking-[-0.015em] text-primary">Основные данные</legend>
@@ -312,6 +352,16 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
  </select>
  <FormError message={errors.groupId?.message} />
  </div>
+ {initialData && (
+ <div>
+ <label className="mezon-form-label mezon-form-label--regular">Статус</label>
+ <select className="mezon-field" {...register('status')}>
+ <option value="ACTIVE">Активен (обучается)</option>
+ <option value="LEFT">Выбыл</option>
+ <option value="ARCHIVED">В архиве</option>
+ </select>
+ </div>
+ )}
             <div>
               <label className="mezon-form-label mezon-form-label--regular">Дата рождения *</label>
               <Input

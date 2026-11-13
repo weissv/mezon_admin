@@ -108,8 +108,8 @@ export default function ChildrenPage() {
     ...(isTeacher && isClassTeacher && primaryClass?.id ? { initialPage: 1 } : {}),
   });
 
-  const { archiveChild, unarchiveChild, deleteChild, saving } = useChildMutations();
-  const { groups } = useGroups();
+  const { archiveChild, unarchiveChild, deleteChild, changeChildGroup, saving } = useChildMutations();
+  const { groups, refresh: refreshGroups } = useGroups();
   const navigate = useNavigate();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -160,6 +160,7 @@ export default function ChildrenPage() {
   const handleFormSuccess = () => {
     setIsModalOpen(false);
     refresh();
+    refreshGroups();
   };
 
   const handleExport = async () => {
@@ -294,12 +295,39 @@ export default function ChildrenPage() {
     {
       key: 'group',
       header: 'Класс',
-      width: '120px',
+      width: '140px',
       render: (row) => (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-secondary text-text-primary text-[12px] font-medium border border-separator/40">
-          <GraduationCap className="h-3.5 w-3.5 text-text-tertiary" />
-          <span>{row.group.name}</span>
-        </span>
+        <div
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-secondary text-text-primary text-[12px] font-medium border border-separator/40"
+          data-prevent-row-click="true"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GraduationCap className="h-3.5 w-3.5 text-macos-blue flex-shrink-0" />
+          {!isTeacher && groups.length > 0 ? (
+            <select
+              aria-label={`Класс ученика ${row.lastName}`}
+              title="Быстрый перевод в другой класс"
+              value={row.group?.id || row.groupId || ''}
+              disabled={saving}
+              onChange={async (e) => {
+                const nextGroupId = Number(e.target.value);
+                if (!nextGroupId || nextGroupId === (row.group?.id || row.groupId)) return;
+                await changeChildGroup(row.id, nextGroupId);
+                await refresh();
+                refreshGroups();
+              }}
+              className="bg-transparent font-medium text-text-primary focus:outline-none cursor-pointer"
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span>{row.group.name}</span>
+          )}
+        </div>
       ),
     },
     {
@@ -557,6 +585,58 @@ export default function ChildrenPage() {
         </div>
       )}
 
+      {/* Quick Class Pills Strip (for Deputy / Admin) */}
+      {!isTeacher && deputyTab !== 'MY_CLASS' && groups.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 mezon-scrollbar">
+          <button
+            type="button"
+            onClick={() => {
+              setFilters((prev: ChildFilters) => ({ ...prev, groupId: undefined }));
+              setPage(1);
+            }}
+            className={clsx(
+              "px-3 py-1.5 rounded-xl text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
+              !filters.groupId
+                ? "bg-macos-blue text-white border-macos-blue shadow-sm"
+                : "bg-surface-primary/80 text-text-secondary border-separator/40 hover:text-text-primary hover:border-macos-blue/40"
+            )}
+          >
+            <span>Все классы</span>
+            <span className={clsx("text-[10px] px-1.5 py-0.2 rounded-full", !filters.groupId ? "bg-white/20 text-white" : "bg-surface-secondary text-text-tertiary")}>
+              {groups.reduce((acc, g) => acc + (g._count?.children ?? 0), 0)}
+            </span>
+          </button>
+          {groups.map((g) => {
+            const active = filters.groupId === g.id;
+            const count = g._count?.children ?? g.children?.length ?? 0;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => {
+                  setFilters((prev: ChildFilters) => ({
+                    ...prev,
+                    groupId: active ? undefined : g.id,
+                  }));
+                  setPage(1);
+                }}
+                className={clsx(
+                  "px-3 py-1.5 rounded-xl text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
+                  active
+                    ? "bg-tint-blue text-macos-blue border-macos-blue/40 shadow-sm font-semibold"
+                    : "bg-surface-primary/80 text-text-secondary border-separator/40 hover:text-text-primary hover:border-separator"
+                )}
+              >
+                <span>{g.name}</span>
+                <span className={clsx("text-[10px] px-1.5 py-0.2 rounded-full", active ? "bg-macos-blue/15 text-macos-blue" : "bg-surface-secondary text-text-tertiary")}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Segmented Status Tabs + Primary Filter Toolbar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-surface-primary/80 backdrop-blur-md p-2 rounded-2xl border border-separator/40 shadow-subtle">
         {/* Segmented Status Bar */}
@@ -773,7 +853,10 @@ export default function ChildrenPage() {
         onArchive={handleArchive}
         onUnarchive={handleUnarchive}
         canManage={!isTeacher}
-        onUpdated={refresh}
+        onUpdated={() => {
+          refresh();
+          refreshGroups();
+        }}
       />
 
       {/* Create / Edit Modal */}

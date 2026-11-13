@@ -42,8 +42,20 @@ export interface Document {
   createdAt: string;
   updatedAt?: string;
   template?: DocumentTemplate;
-  employee?: { id: number; firstName: string; lastName: string };
-  child?: { id: number; firstName: string; lastName: string };
+  employee?: {
+    id: number;
+    firstName: string;
+    lastName: string;
+    middleName?: string | null;
+    position?: string;
+  } | null;
+  child?: {
+    id: number;
+    firstName: string;
+    lastName: string;
+    middleName?: string | null;
+    group?: { id: number; name: string } | null;
+  } | null;
 }
 
 export interface AttachStudentDocumentInput {

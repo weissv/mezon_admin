@@ -28,7 +28,16 @@ router.get("/", checkRole(["DEPUTY", "ADMIN", "TEACHER", "ACCOUNTANT"]), async (
       },
       children: {
         where: { status: "ACTIVE" },
-        select: { id: true, firstName: true, lastName: true },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          middleName: true,
+          birthDate: true,
+          gender: true,
+          status: true,
+          groupId: true,
+        },
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }]
       }
     },

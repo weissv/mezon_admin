@@ -11,21 +11,30 @@ import { toast } from 'sonner';
 
 export type CategoryFilter = StudentDocumentCategory | 'ALL';
 
+export type DocumentEntityType = 'child' | 'employee';
+
 export function useStudentDocuments(
-  childId: number | null,
-  initialDocuments?: Document[]
+  entityId: number | null,
+  initialDocuments?: Document[],
+  entityType: DocumentEntityType = 'child'
 ) {
   const [documents, setDocuments] = useState<Document[]>(initialDocuments || []);
   const [loading, setLoading] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Reset state immediately when switching child
+  const basePath = entityId
+    ? entityType === 'employee'
+      ? `/api/employees/${entityId}/documents`
+      : `/api/children/${entityId}/documents`
+    : null;
+
+  // Reset state immediately when switching entity
   useEffect(() => {
     setDocuments(initialDocuments || []);
     setSelectedCategory('ALL');
     setSearchQuery('');
-  }, [childId]);
+  }, [entityId, entityType]);
 
   // Sync if initialDocuments is provided or updated
   useEffect(() => {
@@ -35,13 +44,13 @@ export function useStudentDocuments(
   }, [initialDocuments]);
 
   const fetchDocuments = useCallback(async () => {
-    if (!childId) {
+    if (!basePath) {
       setDocuments([]);
       return;
     }
     setLoading(true);
     try {
-      const res = await api.get<any>(`/api/children/${childId}/documents`);
+      const res = await api.get<any>(basePath);
       let list: Document[] = [];
       if (Array.isArray(res)) {
         list = res;
@@ -52,14 +61,15 @@ export function useStudentDocuments(
       }
       setDocuments(list);
     } catch (err: any) {
-      console.error('Failed to fetch student documents:', err);
-      toast.error('Ошибка загрузки документов ученика', {
-        description: err?.message || 'Не удалось получить список документов',
-      });
+      console.error('Failed to fetch documents:', err);
+      toast.error(
+        entityType === 'employee' ? 'Ошибка загрузки документов сотрудника' : 'Ошибка загрузки документов ученика',
+        { description: err?.message || 'Не удалось получить список документов' }
+      );
     } finally {
       setLoading(false);
     }
-  }, [childId]);
+  }, [basePath, entityType]);
 
   useEffect(() => {
     fetchDocuments();
@@ -67,9 +77,9 @@ export function useStudentDocuments(
 
   const attachDocument = useCallback(
     async (input: AttachStudentDocumentInput): Promise<Document | null> => {
-      if (!childId) return null;
+      if (!basePath) return null;
       try {
-        const created = await api.post<Document>(`/api/children/${childId}/documents`, input);
+        const created = await api.post<Document>(basePath, input);
         toast.success('Документ успешно прикреплен');
         if (created) {
           setDocuments((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
@@ -84,14 +94,14 @@ export function useStudentDocuments(
         throw err;
       }
     },
-    [childId, fetchDocuments]
+    [basePath, fetchDocuments]
   );
 
   const updateDocument = useCallback(
     async (documentId: number, input: UpdateStudentDocumentInput): Promise<Document | null> => {
-      if (!childId) return null;
+      if (!basePath) return null;
       try {
-        const updated = await api.put<Document>(`/api/children/${childId}/documents/${documentId}`, input);
+        const updated = await api.put<Document>(`${basePath}/${documentId}`, input);
         toast.success('Документ обновлен');
         if (updated) {
           setDocuments((prev) => prev.map((d) => (d.id === documentId ? updated : d)));
@@ -106,14 +116,14 @@ export function useStudentDocuments(
         throw err;
       }
     },
-    [childId, fetchDocuments]
+    [basePath, fetchDocuments]
   );
 
   const deleteDocument = useCallback(
     async (documentId: number): Promise<boolean> => {
-      if (!childId) return false;
+      if (!basePath) return false;
       try {
-        await api.delete(`/api/children/${childId}/documents/${documentId}`);
+        await api.delete(`${basePath}/${documentId}`);
         toast.success('Документ удален');
         setDocuments((prev) => prev.filter((d) => d.id !== documentId));
         await fetchDocuments();
@@ -126,7 +136,7 @@ export function useStudentDocuments(
         return false;
       }
     },
-    [childId, fetchDocuments]
+    [basePath, fetchDocuments]
   );
 
   // Category counts

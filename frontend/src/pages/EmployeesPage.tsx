@@ -1,6 +1,20 @@
-import { useEffect, useState } from 'react';
-import { AlertCircle, Download, PlusCircle, RotateCcw, Search, Trash2, UploadCloud, Users } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Download,
+  Edit,
+  FileText,
+  FolderOpen,
+  Paperclip,
+  PlusCircle,
+  RotateCcw,
+  Search,
+  Trash2,
+  UploadCloud,
+  User,
+  Users,
+} from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../components/Modal';
 import { DataTable, Column } from '../components/DataTable/DataTable';
@@ -10,6 +24,9 @@ import { Input } from '../components/ui/input';
 import { LoadingCard } from '../components/ui/LoadingState';
 import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
 import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/Badge';
+import { StudentDocumentsSection } from '../components/children/StudentDocumentsSection';
+import { openDocumentInNewTab } from '../components/children/documentUtils';
 import { useApi } from '../hooks/useApi';
 import { api } from '../lib/api';
 import { Employee, EmployeeReminders } from '../types/employee';
@@ -44,8 +61,39 @@ export default function EmployeesPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [viewEmployee, setViewEmployee] = useState<Employee | null>(null);
+  const [viewTab, setViewTab] = useState<'profile' | 'documents'>('profile');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const openEmployeeDossier = useCallback(async (emp: Employee | number, tab: 'profile' | 'documents' = 'profile') => {
+    setViewTab(tab);
+    if (typeof emp === 'number') {
+      try {
+        const full = await api.get(`/api/employees/${emp}`);
+        setViewEmployee(full);
+      } catch {
+        toast.error('Не удалось загрузить карточку сотрудника');
+      }
+      return;
+    }
+    setViewEmployee(emp);
+    try {
+      const full = await api.get(`/api/employees/${emp.id}`);
+      setViewEmployee(full);
+    } catch {
+      // keep initial row snapshot
+    }
+  }, []);
+
+  useEffect(() => {
+    const viewId = searchParams.get('viewId');
+    if (viewId && /^\d+$/.test(viewId)) {
+      const tabParam = searchParams.get('tab') === 'documents' ? 'documents' : 'profile';
+      openEmployeeDossier(Number(viewId), tabParam);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams, openEmployeeDossier]);
 
   const downloadPdf = async () => {
     if (!viewEmployee) return;
@@ -210,11 +258,33 @@ export default function EmployeesPage() {
         ),
     },
     {
+      key: 'documents',
+      header: 'Документы',
+      render: (row) => {
+        const count = row._count?.documents ?? (row.documents?.length || 0);
+        return (
+          <button
+            type="button"
+            onClick={() => openEmployeeDossier(row, 'documents')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[12px] font-medium transition-all cursor-pointer border ${
+              count > 0
+                ? 'bg-surface-secondary/70 text-text-secondary hover:text-macos-blue hover:bg-tint-blue hover:border-macos-blue/30 border-separator/40'
+                : 'bg-surface-secondary/30 text-text-tertiary hover:text-text-primary border-separator/20'
+            }`}
+            title="Открыть документы сотрудника"
+          >
+            <Paperclip className="h-3.5 w-3.5" />
+            <span>{count} док.</span>
+          </button>
+        );
+      },
+    },
+    {
       key: 'actions',
       header: 'Действия',
       render: (row) => (
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setViewEmployee(row)}>
+          <Button variant="ghost" size="sm" onClick={() => openEmployeeDossier(row, 'profile')}>
             Просмотр
           </Button>
           <Button variant="outline" size="sm" onClick={() => handleEdit(row)}>
@@ -452,15 +522,33 @@ export default function EmployeesPage() {
       <Modal
         isOpen={!!viewEmployee}
         onClose={() => setViewEmployee(null)}
-        title="Просмотр сотрудника"
-        eyebrow="Карточка"
-        description="Подробная информация о сотруднике."
+        title={
+          viewEmployee
+            ? `${viewEmployee.lastName} ${viewEmployee.firstName} ${viewEmployee.middleName || ''}`.trim()
+            : 'Просмотр сотрудника'
+        }
+        eyebrow="Кадровое досье"
+        description={viewEmployee ? `${viewEmployee.position} • Ставка ${viewEmployee.rate}` : 'Подробная информация о сотруднике.'}
         icon={<Users className="h-5 w-5" />}
+        size="xl"
         footer={
           <ModalActions>
             <Button variant="outline" onClick={() => setViewEmployee(null)}>
               Закрыть
             </Button>
+            {viewEmployee && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const emp = viewEmployee;
+                  setViewEmployee(null);
+                  handleEdit(emp);
+                }}
+              >
+                <Edit className="mr-1 h-3.5 w-3.5" />
+                Редактировать
+              </Button>
+            )}
             {viewEmployee?.status === 'ARCHIVED' && (
               <Button
                 variant="outline"
@@ -482,34 +570,186 @@ export default function EmployeesPage() {
         }
       >
         {viewEmployee ? (
-          <div id="employee-card" className="p-6 bg-white dark:bg-mezon-base-neutral rounded-xl border border-mezon-border-subtle shadow-sm">
-            <h2 className="text-2xl font-semibold text-mezon-text-primary mb-4">
-              {viewEmployee.lastName} {viewEmployee.firstName} {viewEmployee.middleName || ''}
-            </h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-mezon-text-tertiary">Должность</p>
-                <p className="font-medium">{viewEmployee.position}</p>
-              </div>
-              <div>
-                <p className="text-sm text-mezon-text-tertiary">Ставка</p>
-                <p className="font-medium">{viewEmployee.rate}</p>
-              </div>
-              <div>
-                <p className="text-sm text-mezon-text-tertiary">Дата рождения</p>
-                <p className="font-medium">{viewEmployee.birthDate ? new Date(viewEmployee.birthDate).toLocaleDateString('ru-RU') : '—'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-mezon-text-tertiary">Дата приема</p>
-                <p className="font-medium">{viewEmployee.hireDate ? new Date(viewEmployee.hireDate).toLocaleDateString('ru-RU') : '—'}</p>
-              </div>
-              {viewEmployee.user && (
-                <div>
-                  <p className="text-sm text-mezon-text-tertiary">Email (Система)</p>
-                  <p className="font-medium text-macos-green">{viewEmployee.user.email}</p>
-                </div>
-              )}
+          <div className="space-y-4">
+            {/* Segmented Tab Switcher */}
+            <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/80 rounded-xl border border-separator/30 text-xs font-medium max-w-md">
+              <button
+                type="button"
+                onClick={() => setViewTab('profile')}
+                className={`flex-1 py-1.5 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  viewTab === 'profile'
+                    ? 'bg-surface text-text-primary shadow-sm font-semibold'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>Профиль и договоры</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('documents')}
+                className={`flex-1 py-1.5 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  viewTab === 'documents'
+                    ? 'bg-surface text-macos-blue shadow-sm font-semibold'
+                    : 'text-text-secondary hover:text-macos-blue'
+                }`}
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span>Документы</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-tint-blue text-macos-blue text-[10px] font-bold">
+                  {viewEmployee._count?.documents ?? viewEmployee.documents?.length ?? 0}
+                </span>
+              </button>
             </div>
+
+            {viewTab === 'profile' ? (
+              <div id="employee-card" className="space-y-4">
+                <div className="p-5 bg-surface-primary rounded-2xl border border-separator/40 shadow-subtle">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                    <div>
+                      <p className="text-xs text-text-tertiary">Должность</p>
+                      <p className="font-semibold text-text-primary">{viewEmployee.position}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-text-tertiary">Ставка</p>
+                      <p className="font-semibold text-text-primary">{viewEmployee.rate}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-text-tertiary">Дата рождения</p>
+                      <p className="font-medium text-text-primary">
+                        {viewEmployee.birthDate ? new Date(viewEmployee.birthDate).toLocaleDateString('ru-RU') : '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-text-tertiary">Дата приёма</p>
+                      <p className="font-medium text-text-primary">
+                        {viewEmployee.hireDate ? new Date(viewEmployee.hireDate).toLocaleDateString('ru-RU') : '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-text-tertiary">Окончание договора</p>
+                      <p className="font-medium text-text-primary">
+                        {viewEmployee.contractEndDate ? new Date(viewEmployee.contractEndDate).toLocaleDateString('ru-RU') : '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-text-tertiary">Медосмотр / Аттестация</p>
+                      <p className="font-medium text-text-primary text-xs">
+                        Мед: {viewEmployee.medicalCheckupDate ? new Date(viewEmployee.medicalCheckupDate).toLocaleDateString('ru-RU') : '—'}
+                        {' · '}
+                        Атт: {viewEmployee.attestationDate ? new Date(viewEmployee.attestationDate).toLocaleDateString('ru-RU') : '—'}
+                      </p>
+                    </div>
+                    {viewEmployee.user && (
+                      <div className="sm:col-span-2">
+                        <p className="text-xs text-text-tertiary">Email (Система ERP)</p>
+                        <p className="font-medium text-macos-green">{viewEmployee.user.email}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Приказы и сканы */}
+                {(viewEmployee.hireOrderNumber || viewEmployee.hireOrderFileUrl || viewEmployee.fireOrderNumber || viewEmployee.fireOrderFileUrl) && (
+                  <div className="p-4 bg-surface-primary rounded-2xl border border-separator/40 shadow-subtle space-y-2 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-sm text-text-primary mb-2">
+                      <FileText className="h-4 w-4 text-macos-blue" />
+                      Кадровые приказы
+                    </div>
+                    {(viewEmployee.hireOrderNumber || viewEmployee.hireOrderFileUrl) && (
+                      <div className="flex items-center justify-between py-1 border-b border-separator/20">
+                        <span className="text-text-tertiary">Приказ о приёме:</span>
+                        <span className="flex items-center gap-2 font-medium text-text-primary">
+                          {viewEmployee.hireOrderNumber ? `№${viewEmployee.hireOrderNumber}` : 'Скан прикреплён'}
+                          {viewEmployee.hireOrderDate ? ` от ${new Date(viewEmployee.hireOrderDate).toLocaleDateString('ru-RU')}` : ''}
+                          {viewEmployee.hireOrderFileUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocumentInNewTab(viewEmployee.hireOrderFileUrl)}
+                              className="text-macos-blue hover:underline font-medium cursor-pointer"
+                            >
+                              Открыть скан
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {(viewEmployee.fireOrderNumber || viewEmployee.fireOrderFileUrl) && (
+                      <div className="flex items-center justify-between py-1 border-b border-separator/20 text-rose-600">
+                        <span>Приказ об увольнении:</span>
+                        <span className="flex items-center gap-2 font-medium">
+                          {viewEmployee.fireOrderNumber ? `№${viewEmployee.fireOrderNumber}` : 'Скан прикреплён'}
+                          {viewEmployee.fireOrderDate ? ` от ${new Date(viewEmployee.fireOrderDate).toLocaleDateString('ru-RU')}` : ''}
+                          {viewEmployee.fireOrderFileUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocumentInNewTab(viewEmployee.fireOrderFileUrl)}
+                              className="text-macos-blue hover:underline font-medium cursor-pointer"
+                            >
+                              Открыть скан
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Трудовые договоры */}
+                <div className="p-4 bg-surface-primary rounded-2xl border border-separator/40 shadow-subtle">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-sm text-text-primary">Трудовые договоры</span>
+                    {viewEmployee.contracts?.length ? (
+                      <Badge variant="neutral">{viewEmployee.contracts.length}</Badge>
+                    ) : null}
+                  </div>
+                  {viewEmployee.contracts && viewEmployee.contracts.length > 0 ? (
+                    <div className="space-y-2">
+                      {viewEmployee.contracts.map((c) => (
+                        <div key={c.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-secondary/50 border border-separator/25 text-xs">
+                          <div>
+                            <span className="font-semibold text-text-primary">
+                              {c.type === 'MAIN' ? 'Основной (ТД)' : c.type === 'PART_TIME' ? 'Совместительство' : 'ГПХ'} №{c.number}
+                            </span>
+                            <span className="text-text-tertiary ml-2">
+                              от {new Date(c.date).toLocaleDateString('ru-RU')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {c.documentUrl && (
+                              <button
+                                type="button"
+                                onClick={() => openDocumentInNewTab(c.documentUrl)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-tint-blue text-macos-blue hover:bg-macos-blue hover:text-white transition-colors font-medium cursor-pointer"
+                              >
+                                <Paperclip className="h-3 w-3" />
+                                Открыть скан
+                              </button>
+                            )}
+                            <Badge variant={c.isActive ? 'success' : 'neutral'} dot>
+                              {c.isActive ? 'Действует' : 'Закрыт'}
+                            </Badge>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-text-tertiary">Договоры не добавлены.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <StudentDocumentsSection
+                childId={viewEmployee.id}
+                childName={`${viewEmployee.lastName} ${viewEmployee.firstName}`.trim()}
+                entityType="employee"
+                initialDocuments={viewEmployee.documents}
+                onUpdated={() => {
+                  openEmployeeDossier(viewEmployee, 'documents');
+                  fetchData();
+                }}
+              />
+            )}
           </div>
         ) : null}
       </Modal>

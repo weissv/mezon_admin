@@ -6,6 +6,7 @@ import { BaseService, PaginationParams, SortParams, PaginatedResult } from './Ba
 import { NotFoundError, ValidationError } from '../utils/errors';
 import { ParentService } from './ParentService';
 import { InvoiceService } from './InvoiceService';
+import { inferMimeTypeFromUrl, estimateSizeFromUrl } from '../utils/documentHelpers';
 
 // --- Interfaces ---
 
@@ -66,35 +67,11 @@ export interface CreateChildInput {
   parentPhone?: string;
 }
 
-export interface UpdateChildInput extends Partial<CreateChildInput> {}
+export interface UpdateChildInput extends Partial<CreateChildInput> {
+  status?: ChildStatus;
+}
 
 // --- Response types ---
-
-function inferMimeTypeFromUrl(url?: string | null): string | null {
-  if (!url) return null;
-  if (url.startsWith('data:')) {
-    const match = url.match(/^data:([^;]+);/);
-    return match ? match[1] : null;
-  }
-  const lower = url.toLowerCase();
-  if (lower.endsWith('.pdf')) return 'application/pdf';
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.gif')) return 'image/gif';
-  if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  if (lower.endsWith('.doc')) return 'application/msword';
-  if (lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
-  return null;
-}
-
-function estimateSizeFromUrl(url?: string | null): number | null {
-  if (!url || !url.startsWith('data:')) return null;
-  const base64Part = url.split(',')[1];
-  if (!base64Part) return null;
-  return Math.floor((base64Part.length * 3) / 4);
-}
 
 const groupSelect = { id: true, name: true, grade: true } as const;
 
@@ -429,6 +406,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
       updateData.birthDate = bd;
     }
     if (data.groupId !== undefined) updateData.group = { connect: { id: data.groupId } };
+    if (data.status !== undefined) updateData.status = data.status;
     if (data.healthInfo !== undefined) updateData.healthInfo = data.healthInfo as unknown as Prisma.InputJsonValue;
     if (data.address !== undefined) updateData.address = data.address || null;
     if (data.nationality !== undefined) updateData.nationality = data.nationality || null;
@@ -610,6 +588,31 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
       await this.syncWithLms(numericId, data.groupId);
     }
 
+    return this.findById(numericId);
+  }
+
+  // --- Quick Class Transfer (two-way sync with Classes & LMS) ---
+
+  async changeGroup(id: number, groupId: number): Promise<ChildDetail> {
+    const numericId = this.validateNumericId(id);
+    const child = await this.prisma.child.findUnique({ where: { id: numericId } });
+    if (!child) throw new NotFoundError('Ребёнок');
+
+    const group = await this.prisma.group.findUnique({ where: { id: groupId } });
+    if (!group) throw new NotFoundError('Класс');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.child.update({
+        where: { id: numericId },
+        data: { groupId },
+      });
+      await tx.lmsSchoolStudent.updateMany({
+        where: { studentId: numericId },
+        data: { classId: groupId },
+      });
+    });
+
+    await this.syncWithLms(numericId, groupId);
     return this.findById(numericId);
   }
 

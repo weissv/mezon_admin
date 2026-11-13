@@ -34,6 +34,7 @@ interface AttachDocumentModalProps {
   onClose: () => void;
   childId: number;
   childName?: string;
+  entityType?: 'child' | 'employee';
   onSuccess: () => void;
   initialCategory?: StudentDocumentCategory;
   editDocument?: Document | null;
@@ -55,6 +56,7 @@ export function AttachDocumentModal({
   onClose,
   childId,
   childName,
+  entityType = 'child',
   onSuccess,
   initialCategory,
   editDocument,
@@ -202,9 +204,13 @@ export function AttachDocumentModal({
     }
 
     setIsSubmitting(true);
+    const basePath =
+      entityType === 'employee'
+        ? `/api/employees/${childId}/documents`
+        : `/api/children/${childId}/documents`;
     try {
       if (editDocument) {
-        await api.put(`/api/children/${childId}/documents/${editDocument.id}`, {
+        await api.put(`${basePath}/${editDocument.id}`, {
           name: name.trim(),
           category,
           description: description.trim() || null,
@@ -215,7 +221,7 @@ export function AttachDocumentModal({
         });
         toast.success('Документ успешно обновлен');
       } else {
-        await api.post(`/api/children/${childId}/documents`, {
+        await api.post(basePath, {
           name: name.trim(),
           category,
           description: description.trim() || null,
@@ -239,13 +245,29 @@ export function AttachDocumentModal({
     }
   };
 
+  const modalTitle = editDocument
+    ? 'Редактировать документ'
+    : entityType === 'employee'
+    ? 'Прикрепить документ к сотруднику'
+    : 'Прикрепить документ к ученику';
+
+  const modalEyebrow = childName
+    ? entityType === 'employee'
+      ? `Сотрудник: ${childName}`
+      : `Ученик: ${childName}`
+    : 'Документооборот';
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={editDocument ? 'Редактировать документ' : 'Прикрепить документ к ученику'}
-      eyebrow={childName ? `Ученик: ${childName}` : 'Документооборот'}
-      description="Загружайте дипломы, анкеты, медицинские справки, договоры или объяснительные записки."
+      title={modalTitle}
+      eyebrow={modalEyebrow}
+      description={
+        entityType === 'employee'
+          ? 'Загружайте паспорт, трудовые договоры, приказы, медкнижки и дипломы сотрудника.'
+          : 'Загружайте дипломы, анкеты, медицинские справки, договоры или объяснительные записки.'
+      }
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-5">

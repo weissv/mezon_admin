@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { BriefcaseBusiness, Save, UserRound } from 'lucide-react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { z } from 'zod';
@@ -30,8 +31,12 @@ const formSchema = z.object({
   hireDate: z.string().refine((val) => !isNaN(Date.parse(val)), 'Неверная дата'),
  
   hireOrderNumber: z.string().optional(),
+  hireOrderDate: z.string().optional(),
   fireOrderNumber: z.string().optional(),
   fireOrderDate: z.string().optional(),
+  contractEndDate: z.string().optional(),
+  medicalCheckupDate: z.string().optional(),
+  attestationDate: z.string().optional(),
   hireOrderFileUrl: z.string().optional(),
   hireOrderFileName: z.string().optional(),
   fireOrderFileUrl: z.string().optional(),
@@ -44,45 +49,91 @@ type Employee = {
   id: number; 
   firstName: string; 
   lastName: string; 
-  middleName?: string;
-  birthDate?: string; 
+  middleName?: string | null;
+  birthDate?: string | null; 
   position: string; 
   rate: number; 
   hireDate: string;
-  hireOrderNumber?: string;
-  fireOrderNumber?: string;
-  fireOrderDate?: string;
-  hireOrderFileUrl?: string;
-  fireOrderFileUrl?: string;
+  hireOrderNumber?: string | null;
+  hireOrderDate?: string | null;
+  fireOrderNumber?: string | null;
+  fireOrderDate?: string | null;
+  contractEndDate?: string | null;
+  medicalCheckupDate?: string | null;
+  attestationDate?: string | null;
+  hireOrderFileUrl?: string | null;
+  hireOrderFileName?: string | null;
+  fireOrderFileUrl?: string | null;
+  fireOrderFileName?: string | null;
   contracts?: any[];
 };
 type EmployeeFormProps = { initialData?: Employee | null; onSuccess: () => void; onCancel: () => void };
 
-export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormProps) {
-  const { register, handleSubmit, control, setValue, watch, formState: { errors, isSubmitting } } = useForm<EmployeeFormData>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      firstName: initialData?.firstName || '',
-      lastName: initialData?.lastName || '',
-      middleName: initialData?.middleName || '',
-      birthDate: initialData?.birthDate ? new Date(initialData.birthDate).toISOString().split('T')[0] : '',
-      position: initialData?.position || '',
-      rate: initialData?.rate || 1,
-      hireDate: initialData ? new Date(initialData.hireDate).toISOString().split('T')[0] : '',
-      hireOrderNumber: initialData?.hireOrderNumber || '',
-      fireOrderNumber: initialData?.fireOrderNumber || '',
-      fireOrderDate: initialData?.fireOrderDate ? new Date(initialData.fireOrderDate).toISOString().split('T')[0] : '',
-      contracts: initialData?.contracts?.map(c => ({
+function toDateInput(val?: string | null): string {
+  if (!val) return '';
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
+}
+
+function mapEmployeeToDefaults(emp?: Employee | null): EmployeeFormData {
+  return {
+    firstName: emp?.firstName || '',
+    lastName: emp?.lastName || '',
+    middleName: emp?.middleName || '',
+    birthDate: toDateInput(emp?.birthDate),
+    position: emp?.position || '',
+    rate: emp?.rate || 1,
+    hireDate: toDateInput(emp?.hireDate),
+    hireOrderNumber: emp?.hireOrderNumber || '',
+    hireOrderDate: toDateInput(emp?.hireOrderDate),
+    fireOrderNumber: emp?.fireOrderNumber || '',
+    fireOrderDate: toDateInput(emp?.fireOrderDate),
+    contractEndDate: toDateInput(emp?.contractEndDate),
+    medicalCheckupDate: toDateInput(emp?.medicalCheckupDate),
+    attestationDate: toDateInput(emp?.attestationDate),
+    hireOrderFileUrl: emp?.hireOrderFileUrl || '',
+    hireOrderFileName: emp?.hireOrderFileName || '',
+    fireOrderFileUrl: emp?.fireOrderFileUrl || '',
+    fireOrderFileName: emp?.fireOrderFileName || '',
+    contracts:
+      emp?.contracts?.map((c) => ({
         id: c.id,
         type: c.type,
         number: c.number,
-        date: new Date(c.date).toISOString().split('T')[0],
+        date: toDateInput(c.date),
         isActive: c.isActive ?? true,
-        documentUrl: c.documentUrl,
-        documentName: c.documentName,
+        documentUrl: c.documentUrl || undefined,
+        documentName: c.documentName || undefined,
       })) || [],
-    },
+  };
+}
+
+export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormProps) {
+  const [loadingFull, setLoadingFull] = useState(false);
+  const { register, handleSubmit, control, setValue, watch, reset, formState: { errors, isSubmitting } } = useForm<EmployeeFormData>({
+    resolver: zodResolver(formSchema),
+    defaultValues: mapEmployeeToDefaults(initialData),
   });
+
+  useEffect(() => {
+    let active = true;
+    if (!initialData?.id) {
+      reset(mapEmployeeToDefaults(null));
+      return;
+    }
+    setLoadingFull(true);
+    api.get(`/api/employees/${initialData.id}`)
+      .then((full: Employee) => {
+        if (active && full) {
+          reset(mapEmployeeToDefaults(full));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingFull(false);
+      });
+    return () => { active = false; };
+  }, [initialData?.id, reset]);
 
   const { fields: contractFields, append: appendContract, remove: removeContract } = useFieldArray({
     control,
@@ -96,14 +147,24 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
         birthDate: data.birthDate ? new Date(data.birthDate).toISOString() : null,
         hireDate: new Date(data.hireDate).toISOString(),
         hireOrderNumber: data.hireOrderNumber || undefined,
+        hireOrderDate: data.hireOrderDate ? new Date(data.hireOrderDate).toISOString() : null,
         fireOrderNumber: data.fireOrderNumber || undefined,
-        fireOrderDate: data.fireOrderDate ? new Date(data.fireOrderDate).toISOString() : undefined,
+        fireOrderDate: data.fireOrderDate ? new Date(data.fireOrderDate).toISOString() : null,
+        contractEndDate: data.contractEndDate ? new Date(data.contractEndDate).toISOString() : null,
+        medicalCheckupDate: data.medicalCheckupDate ? new Date(data.medicalCheckupDate).toISOString() : null,
+        attestationDate: data.attestationDate ? new Date(data.attestationDate).toISOString() : null,
+        hireOrderFileUrl: data.hireOrderFileUrl || undefined,
+        hireOrderFileName: data.hireOrderFileName || undefined,
+        fireOrderFileUrl: data.fireOrderFileUrl || undefined,
+        fireOrderFileName: data.fireOrderFileName || undefined,
         contracts: data.contracts?.map(c => ({
           ...(c.id ? { id: c.id } : {}),
           type: c.type,
           number: c.number,
           date: new Date(c.date).toISOString(),
           isActive: c.isActive ?? true,
+          ...(c.documentUrl ? { documentUrl: c.documentUrl } : {}),
+          ...(c.documentName ? { documentName: c.documentName } : {}),
         })),
       };
       if (initialData) {
@@ -120,6 +181,11 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="mezon-modal-form">
+      {loadingFull && (
+        <div className="rounded-xl bg-tint-blue/70 px-3 py-2 text-[12px] text-macos-blue font-medium">
+          Загружаем актуальные сканы приказов и договоров сотрудника...
+        </div>
+      )}
       <ModalSection
         title="Личные данные"
         description="Заполните имя и дату рождения так, как эти данные должны отображаться в кадровых карточках и связанных документах."
@@ -177,8 +243,24 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
             <FormError message={errors.hireDate?.message} />
           </div>
           <div>
+            <label className="mezon-form-label">Окончание договора</label>
+            <Input type="date" {...register('contractEndDate')} />
+          </div>
+          <div>
             <label className="mezon-form-label">№ Приказа о приёме</label>
             <Input {...register('hireOrderNumber')} />
+          </div>
+          <div>
+            <label className="mezon-form-label">Дата приказа о приёме</label>
+            <Input type="date" {...register('hireOrderDate')} />
+          </div>
+          <div>
+            <label className="mezon-form-label">Следующий медосмотр</label>
+            <Input type="date" {...register('medicalCheckupDate')} />
+          </div>
+          <div>
+            <label className="mezon-form-label">Следующая аттестация</label>
+            <Input type="date" {...register('attestationDate')} />
           </div>
           <div className="sm:col-span-2">
             <FileUpload 

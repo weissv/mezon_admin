@@ -1,9 +1,10 @@
 // src/services/EmployeeService.ts
 // Сервис для работы с сотрудниками
 
-import { Employee, Prisma } from '@prisma/client';
+import { Employee, Prisma, StudentDocumentCategory } from '@prisma/client';
 import { BaseService, PaginationParams, SortParams, PaginatedResult } from './BaseService';
 import { NotFoundError } from '../utils/errors';
+import { inferMimeTypeFromUrl, estimateSizeFromUrl } from '../utils/documentHelpers';
 import bcrypt from 'bcryptjs';
 
 export interface EmployeeFilters {
@@ -26,6 +27,7 @@ export interface CreateEmployeeInput {
   hireOrderNumber?: string;
   fireOrderNumber?: string;
   fireOrderDate?: string | Date;
+  hireOrderDate?: string | Date;
   contractEndDate?: string | Date;
   medicalCheckupDate?: string | Date;
   attestationDate?: string | Date;
@@ -114,19 +116,86 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           user: { 
             select: { id: true, email: true, role: true } 
           },
-          contracts: true
+          contracts: { orderBy: { date: 'desc' as const } },
+          documents: {
+            select: {
+              id: true,
+              name: true,
+              fileUrl: true,
+              category: true,
+              fileType: true,
+              fileSize: true,
+              issueDate: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' as const },
+          },
+          _count: { select: { documents: true } },
         },
       }),
       this.prisma.employee.count({ where }),
     ]);
 
-    return this.formatPaginatedResult(items as EmployeeWithUser[], total, pagination);
+    const enriched = await this.enrichEmployeesWithDocUrls(items);
+    return this.formatPaginatedResult(enriched as EmployeeWithUser[], total, pagination);
+  }
+
+  /**
+   * Обогатить записи сотрудников ссылками на сканы приказов и договоров из таблицы Document
+   */
+  private async enrichEmployeesWithDocUrls<T extends {
+    id: number;
+    hireOrderDocId?: number | null;
+    fireOrderDocId?: number | null;
+    contracts?: { id: number; documentId?: number | null }[];
+  }>(employees: T[]) {
+    if (employees.length === 0) return employees;
+
+    const docIds = new Set<number>();
+    for (const emp of employees) {
+      if (emp.hireOrderDocId) docIds.add(emp.hireOrderDocId);
+      if (emp.fireOrderDocId) docIds.add(emp.fireOrderDocId);
+      for (const c of emp.contracts || []) {
+        if (c.documentId) docIds.add(c.documentId);
+      }
+    }
+
+    const docsMap = new Map<number, { id: number; name: string; fileUrl: string }>();
+    if (docIds.size > 0) {
+      const docs = await this.prisma.document.findMany({
+        where: { id: { in: Array.from(docIds) } },
+        select: { id: true, name: true, fileUrl: true },
+      });
+      for (const doc of docs) {
+        docsMap.set(doc.id, doc);
+      }
+    }
+
+    return employees.map((emp) => {
+      const hireDoc = emp.hireOrderDocId ? docsMap.get(emp.hireOrderDocId) : undefined;
+      const fireDoc = emp.fireOrderDocId ? docsMap.get(emp.fireOrderDocId) : undefined;
+      return {
+        ...emp,
+        hireOrderFileUrl: hireDoc?.fileUrl ?? null,
+        hireOrderFileName: hireDoc?.name ?? null,
+        fireOrderFileUrl: fireDoc?.fileUrl ?? null,
+        fireOrderFileName: fireDoc?.name ?? null,
+        contracts: (emp.contracts || []).map((c) => {
+          const contractDoc = c.documentId ? docsMap.get(c.documentId) : undefined;
+          return {
+            ...c,
+            documentUrl: contractDoc?.fileUrl ?? null,
+            documentName: contractDoc?.name ?? null,
+          };
+        }),
+      };
+    });
   }
 
   /**
    * Получить сотрудника по ID
    */
-  async findById(id: number): Promise<EmployeeWithUser> {
+  async findById(id: number): Promise<EmployeeWithUser & Record<string, any>> {
     const numericId = this.validateNumericId(id);
     
     const employee = await this.prisma.employee.findUnique({
@@ -136,7 +205,11 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           select: { id: true, email: true, role: true } 
         },
         contracts: { orderBy: { date: 'desc' as const } },
-        teacherSubjects: { include: { subject: true } } // Subject relation uses teacherSubjects
+        teacherSubjects: { include: { subject: true } }, // Subject relation uses teacherSubjects
+        documents: {
+          orderBy: { createdAt: 'desc' as const },
+        },
+        _count: { select: { documents: true } },
       },
     });
 
@@ -144,7 +217,8 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
       throw new NotFoundError(this.modelName);
     }
 
-    return employee as EmployeeWithUser;
+    const [enriched] = await this.enrichEmployeesWithDocUrls([employee]);
+    return enriched as EmployeeWithUser & Record<string, any>;
   }
 
   /**
@@ -165,6 +239,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           hireDate: this.parseDate(employeeData.hireDate),
           fireDate: employeeData.fireDate ? this.parseDate(employeeData.fireDate) : undefined,
           hireOrderNumber: employeeData.hireOrderNumber,
+          hireOrderDate: employeeData.hireOrderDate ? this.parseDate(employeeData.hireOrderDate) : undefined,
           fireOrderNumber: employeeData.fireOrderNumber,
           fireOrderDate: employeeData.fireOrderDate ? this.parseDate(employeeData.fireOrderDate) : undefined,
           contractEndDate: employeeData.contractEndDate ? this.parseDate(employeeData.contractEndDate) : undefined,
@@ -179,14 +254,32 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
       
       if (employeeData.hireOrderFileUrl) {
         const doc = await tx.document.create({
-          data: { name: employeeData.hireOrderFileName || 'Приказ о приёме', fileUrl: employeeData.hireOrderFileUrl, employeeId: emp.id }
+          data: {
+            name: employeeData.hireOrderFileName || (employeeData.hireOrderNumber ? `Приказ о приёме №${employeeData.hireOrderNumber}` : 'Приказ о приёме'),
+            fileUrl: employeeData.hireOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ о приёме на работу',
+            fileType: inferMimeTypeFromUrl(employeeData.hireOrderFileUrl),
+            fileSize: estimateSizeFromUrl(employeeData.hireOrderFileUrl),
+            issueDate: employeeData.hireOrderDate ? this.parseDate(employeeData.hireOrderDate) : this.parseDate(employeeData.hireDate),
+            employeeId: emp.id,
+          },
         });
         hireOrderDocId = doc.id;
       }
       
       if (employeeData.fireOrderFileUrl) {
         const doc = await tx.document.create({
-          data: { name: employeeData.fireOrderFileName || 'Приказ об увольнении', fileUrl: employeeData.fireOrderFileUrl, employeeId: emp.id }
+          data: {
+            name: employeeData.fireOrderFileName || (employeeData.fireOrderNumber ? `Приказ об увольнении №${employeeData.fireOrderNumber}` : 'Приказ об увольнении'),
+            fileUrl: employeeData.fireOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ об увольнении',
+            fileType: inferMimeTypeFromUrl(employeeData.fireOrderFileUrl),
+            fileSize: estimateSizeFromUrl(employeeData.fireOrderFileUrl),
+            issueDate: employeeData.fireOrderDate ? this.parseDate(employeeData.fireOrderDate) : null,
+            employeeId: emp.id,
+          },
         });
         fireOrderDocId = doc.id;
       }
@@ -204,7 +297,16 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           let documentId = undefined;
           if (c.documentUrl) {
             const doc = await tx.document.create({
-              data: { name: c.documentName || `Договор №${c.number}`, fileUrl: c.documentUrl, employeeId: emp.id }
+              data: {
+                name: c.documentName || `Трудовой договор №${c.number}`,
+                fileUrl: c.documentUrl,
+                category: 'CONTRACT',
+                description: `Договор с сотрудником №${c.number}`,
+                fileType: inferMimeTypeFromUrl(c.documentUrl),
+                fileSize: estimateSizeFromUrl(c.documentUrl),
+                issueDate: this.parseDate(c.date),
+                employeeId: emp.id,
+              },
             });
             documentId = doc.id;
           }
@@ -255,8 +357,8 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
   async update(id: number, data: UpdateEmployeeInput): Promise<Employee> {
     const numericId = this.validateNumericId(id);
     
-    // Проверяем существование
-    await this.findById(numericId);
+    // Проверяем существование и загружаем текущие ссылки на документы
+    const existing = await this.findById(numericId);
 
     const updateData: Prisma.EmployeeUpdateInput = {};
     
@@ -269,6 +371,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
     if (data.hireDate) updateData.hireDate = this.parseDate(data.hireDate);
     if (data.fireDate !== undefined) updateData.fireDate = data.fireDate ? this.parseDate(data.fireDate) : null;
     if (data.hireOrderNumber !== undefined) updateData.hireOrderNumber = data.hireOrderNumber || null;
+    if (data.hireOrderDate !== undefined) updateData.hireOrderDate = data.hireOrderDate ? this.parseDate(data.hireOrderDate) : null;
     if (data.fireOrderNumber !== undefined) updateData.fireOrderNumber = data.fireOrderNumber || null;
     if (data.fireOrderDate !== undefined) updateData.fireOrderDate = data.fireOrderDate ? this.parseDate(data.fireOrderDate) : null;
     if (data.contractEndDate !== undefined) updateData.contractEndDate = data.contractEndDate ? this.parseDate(data.contractEndDate) : null;
@@ -276,34 +379,117 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
     if (data.attestationDate !== undefined) updateData.attestationDate = data.attestationDate ? this.parseDate(data.attestationDate) : null;
     if (data.status !== undefined) updateData.status = data.status as any;
 
-    // Handle documents updates
+    // Handle documents updates without duplicating unchanged files
     if (data.hireOrderFileUrl) {
-      const doc = await this.prisma.document.create({
-        data: { name: data.hireOrderFileName || 'Приказ о приёме', fileUrl: data.hireOrderFileUrl, employeeId: numericId }
-      });
-      updateData.hireOrderDocId = doc.id;
+      const docName = data.hireOrderFileName || (data.hireOrderNumber ? `Приказ о приёме №${data.hireOrderNumber}` : 'Приказ о приёме');
+      if (existing.hireOrderDocId && data.hireOrderFileUrl === existing.hireOrderFileUrl) {
+        // Не дублируем документ, если скан не изменился
+      } else if (existing.hireOrderDocId) {
+        await this.prisma.document.update({
+          where: { id: existing.hireOrderDocId },
+          data: {
+            name: docName,
+            fileUrl: data.hireOrderFileUrl,
+            category: 'APPLICATION',
+            fileType: inferMimeTypeFromUrl(data.hireOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.hireOrderFileUrl),
+            issueDate: data.hireOrderDate ? this.parseDate(data.hireOrderDate) : null,
+          },
+        });
+      } else {
+        const doc = await this.prisma.document.create({
+          data: {
+            name: docName,
+            fileUrl: data.hireOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ о приёме на работу',
+            fileType: inferMimeTypeFromUrl(data.hireOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.hireOrderFileUrl),
+            issueDate: data.hireOrderDate ? this.parseDate(data.hireOrderDate) : null,
+            employeeId: numericId,
+          },
+        });
+        updateData.hireOrderDocId = doc.id;
+      }
     }
     
     if (data.fireOrderFileUrl) {
-      const doc = await this.prisma.document.create({
-        data: { name: data.fireOrderFileName || 'Приказ об увольнении', fileUrl: data.fireOrderFileUrl, employeeId: numericId }
-      });
-      updateData.fireOrderDocId = doc.id;
+      const docName = data.fireOrderFileName || (data.fireOrderNumber ? `Приказ об увольнении №${data.fireOrderNumber}` : 'Приказ об увольнении');
+      if (existing.fireOrderDocId && data.fireOrderFileUrl === existing.fireOrderFileUrl) {
+        // Не дублируем документ, если скан не изменился
+      } else if (existing.fireOrderDocId) {
+        await this.prisma.document.update({
+          where: { id: existing.fireOrderDocId },
+          data: {
+            name: docName,
+            fileUrl: data.fireOrderFileUrl,
+            category: 'APPLICATION',
+            fileType: inferMimeTypeFromUrl(data.fireOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.fireOrderFileUrl),
+            issueDate: data.fireOrderDate ? this.parseDate(data.fireOrderDate) : null,
+          },
+        });
+      } else {
+        const doc = await this.prisma.document.create({
+          data: {
+            name: docName,
+            fileUrl: data.fireOrderFileUrl,
+            category: 'APPLICATION',
+            description: 'Приказ об увольнении',
+            fileType: inferMimeTypeFromUrl(data.fireOrderFileUrl),
+            fileSize: estimateSizeFromUrl(data.fireOrderFileUrl),
+            issueDate: data.fireOrderDate ? this.parseDate(data.fireOrderDate) : null,
+            employeeId: numericId,
+          },
+        });
+        updateData.fireOrderDocId = doc.id;
+      }
     }
 
     if (data.contracts !== undefined) {
+      const existingContractsById = new Map<number, any>(
+        (existing.contracts || []).map((c: any) => [c.id, c])
+      );
       const currentContractIds = data.contracts.filter(c => c.id).map(c => c.id as number);
       await this.prisma.employeeContract.deleteMany({
         where: { employeeId: numericId, id: { notIn: currentContractIds } }
       });
       
       for (const contract of data.contracts) {
-        let documentId = undefined;
+        let documentId: number | undefined = undefined;
+        const prevContract = contract.id ? existingContractsById.get(contract.id) : undefined;
+
         if (contract.documentUrl) {
-          const doc = await this.prisma.document.create({
-            data: { name: contract.documentName || `Договор №${contract.number}`, fileUrl: contract.documentUrl, employeeId: numericId }
-          });
-          documentId = doc.id;
+          if (prevContract?.documentId && prevContract?.documentUrl === contract.documentUrl) {
+            documentId = prevContract.documentId;
+          } else if (prevContract?.documentId) {
+            await this.prisma.document.update({
+              where: { id: prevContract.documentId },
+              data: {
+                name: contract.documentName || `Трудовой договор №${contract.number}`,
+                fileUrl: contract.documentUrl,
+                category: 'CONTRACT',
+                fileType: inferMimeTypeFromUrl(contract.documentUrl),
+                fileSize: estimateSizeFromUrl(contract.documentUrl),
+                issueDate: this.parseDate(contract.date),
+              },
+            });
+            documentId = prevContract.documentId;
+          } else {
+            const doc = await this.prisma.document.create({
+              data: {
+                name: contract.documentName || `Трудовой договор №${contract.number}`,
+                fileUrl: contract.documentUrl,
+                category: 'CONTRACT',
+                description: `Договор с сотрудником №${contract.number}`,
+                fileType: inferMimeTypeFromUrl(contract.documentUrl),
+                fileSize: estimateSizeFromUrl(contract.documentUrl),
+                issueDate: this.parseDate(contract.date),
+                employeeId: numericId,
+              },
+            });
+            documentId = doc.id;
+          }
         }
 
         if (contract.id) {
@@ -347,13 +533,14 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
         }
     }
 
-    return this.safeQuery(() =>
+    await this.safeQuery(() =>
       this.prisma.employee.update({
         where: { id: numericId },
         data: updateData,
-        include: { contracts: true }
       })
     );
+
+    return this.findById(numericId);
   }
 
   /**
@@ -485,6 +672,165 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
       },
       orderBy: { lastName: 'asc' },
     });
+  }
+
+  // ======== Employee Documents Pipeline ========
+
+  async getEmployeeDocuments(
+    employeeId: number,
+    filters?: { category?: StudentDocumentCategory; search?: string }
+  ) {
+    const numericId = this.validateNumericId(employeeId);
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: numericId },
+      select: { id: true, firstName: true, lastName: true, middleName: true, position: true },
+    });
+    if (!employee) {
+      throw new NotFoundError(this.modelName);
+    }
+
+    const where: Prisma.DocumentWhereInput = { employeeId: numericId };
+    if (filters?.category) {
+      where.category = filters.category;
+    }
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim();
+      where.OR = [
+        { name: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    const [documents, total, groupedCounts] = await Promise.all([
+      this.prisma.document.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.document.count({ where: { employeeId: numericId } }),
+      this.prisma.document.groupBy({
+        by: ['category'],
+        where: { employeeId: numericId },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byCategory: Record<string, number> = {};
+    for (const row of groupedCounts) {
+      byCategory[row.category] = row._count._all;
+    }
+
+    return {
+      employee,
+      documents,
+      total,
+      byCategory,
+    };
+  }
+
+  async attachDocument(
+    employeeId: number,
+    data: {
+      name: string;
+      fileUrl: string;
+      category?: StudentDocumentCategory;
+      description?: string | null;
+      fileSize?: number | null;
+      fileType?: string | null;
+      issueDate?: string | Date | null;
+    }
+  ) {
+    const numericId = this.validateNumericId(employeeId);
+    const employee = await this.prisma.employee.findUnique({ where: { id: numericId } });
+    if (!employee) {
+      throw new NotFoundError(this.modelName);
+    }
+
+    const parsedIssueDate = data.issueDate
+      ? typeof data.issueDate === 'string'
+        ? new Date(data.issueDate)
+        : data.issueDate
+      : new Date();
+
+    return this.prisma.document.create({
+      data: {
+        employeeId: numericId,
+        name: data.name.trim(),
+        fileUrl: data.fileUrl,
+        category: data.category || 'OTHER',
+        description: data.description ? data.description.trim() : null,
+        fileSize: data.fileSize ?? estimateSizeFromUrl(data.fileUrl),
+        fileType: data.fileType ?? inferMimeTypeFromUrl(data.fileUrl),
+        issueDate: parsedIssueDate,
+      },
+    });
+  }
+
+  async updateDocument(
+    employeeId: number,
+    documentId: number,
+    data: {
+      name?: string;
+      fileUrl?: string;
+      category?: StudentDocumentCategory;
+      description?: string | null;
+      fileSize?: number | null;
+      fileType?: string | null;
+      issueDate?: string | Date | null;
+    }
+  ) {
+    const doc = await this.prisma.document.findFirst({
+      where: { id: documentId, employeeId },
+    });
+    if (!doc) {
+      throw new NotFoundError('Документ');
+    }
+
+    const updateData: Prisma.DocumentUpdateInput = {};
+    if (data.name !== undefined) updateData.name = data.name.trim();
+    if (data.fileUrl !== undefined) updateData.fileUrl = data.fileUrl;
+    if (data.category !== undefined) updateData.category = data.category;
+    if (data.description !== undefined) updateData.description = data.description ? data.description.trim() : null;
+    if (data.fileSize !== undefined) updateData.fileSize = data.fileSize;
+    if (data.fileType !== undefined) updateData.fileType = data.fileType;
+    if (data.issueDate !== undefined) {
+      updateData.issueDate = data.issueDate
+        ? typeof data.issueDate === 'string'
+          ? new Date(data.issueDate)
+          : data.issueDate
+        : null;
+    }
+
+    return this.prisma.document.update({
+      where: { id: documentId },
+      data: updateData,
+    });
+  }
+
+  async deleteDocument(employeeId: number, documentId: number) {
+    const doc = await this.prisma.document.findFirst({
+      where: { id: documentId, employeeId },
+    });
+    if (!doc) {
+      throw new NotFoundError('Документ');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.employee.updateMany({
+        where: { id: employeeId, hireOrderDocId: documentId },
+        data: { hireOrderDocId: null },
+      }),
+      this.prisma.employee.updateMany({
+        where: { id: employeeId, fireOrderDocId: documentId },
+        data: { fireOrderDocId: null },
+      }),
+      this.prisma.employeeContract.updateMany({
+        where: { employeeId, documentId },
+        data: { documentId: null },
+      }),
+      this.prisma.document.delete({
+        where: { id: documentId },
+      }),
+    ]);
   }
 }
 

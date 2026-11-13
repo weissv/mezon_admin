@@ -28,6 +28,7 @@ import {
 import {
   CATEGORY_METADATA,
   REQUIRED_STUDENT_DOCUMENT_SLOTS,
+  REQUIRED_EMPLOYEE_DOCUMENT_SLOTS,
   formatFileSize,
   renderCategoryBadge,
   isImageFile,
@@ -40,6 +41,7 @@ import { DocumentPreviewModal } from './DocumentPreviewModal';
 interface StudentDocumentsSectionProps {
   childId: number;
   childName?: string;
+  entityType?: 'child' | 'employee';
   initialDocuments?: Document[];
   onUpdated?: () => void;
 }
@@ -59,6 +61,7 @@ const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
 export function StudentDocumentsSection({
   childId,
   childName,
+  entityType = 'child',
   initialDocuments,
   onUpdated,
 }: StudentDocumentsSectionProps) {
@@ -73,7 +76,7 @@ export function StudentDocumentsSection({
     categoryCounts,
     deleteDocument,
     refresh,
-  } = useStudentDocuments(childId, initialDocuments);
+  } = useStudentDocuments(childId, initialDocuments, entityType);
 
   const [isAttachOpen, setIsAttachOpen] = useState(false);
   const [presetCategory, setPresetCategory] = useState<StudentDocumentCategory | undefined>(undefined);
@@ -85,7 +88,10 @@ export function StudentDocumentsSection({
     triggerDocumentDownload(doc);
   };
 
-  const completedRequiredCount = REQUIRED_STUDENT_DOCUMENT_SLOTS.filter((slot) =>
+  const requiredSlots =
+    entityType === 'employee' ? REQUIRED_EMPLOYEE_DOCUMENT_SLOTS : REQUIRED_STUDENT_DOCUMENT_SLOTS;
+
+  const completedRequiredCount = requiredSlots.filter((slot) =>
     allDocuments.some((doc) => doc.category === slot.category)
   ).length;
 
@@ -107,13 +113,15 @@ export function StudentDocumentsSection({
             </div>
             <div>
               <CardTitle className="flex items-center gap-2 text-[16px] font-semibold">
-                Документы ученика
+                {entityType === 'employee' ? 'Документы сотрудника' : 'Документы ученика'}
                 <Badge variant="neutral" className="text-[11px] px-2 py-0.5">
                   {categoryCounts.ALL}
                 </Badge>
               </CardTitle>
               <p className="text-[12px] text-text-tertiary">
-                Дипломы, анкеты, медицинские справки, договоры и объяснительные
+                {entityType === 'employee'
+                  ? 'Паспорт, трудовые договоры, приказы, медкнижка и дипломы'
+                  : 'Дипломы, анкеты, медицинские справки, договоры и объяснительные'}
               </p>
             </div>
           </div>
@@ -199,34 +207,34 @@ export function StudentDocumentsSection({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-[13px] font-semibold text-text-primary">
-                Обязательный комплект личного дела
+                {entityType === 'employee' ? 'Обязательный кадровый комплект' : 'Обязательный комплект личного дела'}
               </h4>
               <p className="text-[11px] text-text-tertiary">
-                Заполнено {completedRequiredCount} из {REQUIRED_STUDENT_DOCUMENT_SLOTS.length} обязательных разделов
+                Заполнено {completedRequiredCount} из {requiredSlots.length} обязательных разделов
               </p>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-24 h-2 rounded-full bg-separator/40 overflow-hidden">
                 <div
                   className={`h-full transition-all duration-300 ${
-                    completedRequiredCount === REQUIRED_STUDENT_DOCUMENT_SLOTS.length
+                    completedRequiredCount === requiredSlots.length
                       ? 'bg-emerald-500'
                       : 'bg-macos-blue'
                   }`}
-                  style={{ width: `${Math.round((completedRequiredCount / REQUIRED_STUDENT_DOCUMENT_SLOTS.length) * 100)}%` }}
+                  style={{ width: `${Math.round((completedRequiredCount / requiredSlots.length) * 100)}%` }}
                 />
               </div>
               <Badge
-                variant={completedRequiredCount === REQUIRED_STUDENT_DOCUMENT_SLOTS.length ? 'success' : 'neutral'}
+                variant={completedRequiredCount === requiredSlots.length ? 'success' : 'neutral'}
                 className="text-[11px]"
               >
-                {completedRequiredCount}/{REQUIRED_STUDENT_DOCUMENT_SLOTS.length}
+                {completedRequiredCount}/{requiredSlots.length}
               </Badge>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {REQUIRED_STUDENT_DOCUMENT_SLOTS.map((slot) => {
+            {requiredSlots.map((slot) => {
               const matchedDocs = allDocuments.filter((d) => d.category === slot.category);
               const isPresent = matchedDocs.length > 0;
               return (
@@ -299,7 +307,9 @@ export function StudentDocumentsSection({
                   Нет прикрепленных документов
                 </h3>
                 <p className="text-[13px] text-text-secondary">
-                  К профилю ученика пока не прикреплено ни одного документа. Вы можете добавить дипломы, опросники, медсправки или договоры.
+                  {entityType === 'employee'
+                    ? 'К профилю сотрудника пока не прикреплено ни одного документа. Добавьте паспорт, договор, приказ или медкнижку.'
+                    : 'К профилю ученика пока не прикреплено ни одного документа. Вы можете добавить дипломы, опросники, медсправки или договоры.'}
                 </p>
                 <div className="pt-2">
                   <Button
@@ -460,6 +470,7 @@ export function StudentDocumentsSection({
         }}
         childId={childId}
         childName={childName}
+        entityType={entityType}
         editDocument={editingDoc}
         initialCategory={
           presetCategory

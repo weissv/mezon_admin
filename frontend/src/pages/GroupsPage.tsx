@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BookOpen, Edit, Eye, PlusCircle, Search, Trash2, UserCircle, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, BookOpen, Edit, ExternalLink, Eye, PlusCircle, Search, Trash2, UserCircle, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../components/Modal';
 import { DataTable, Column } from '../components/DataTable/DataTable';
@@ -29,7 +29,16 @@ interface Group {
   _count?: {
     children: number;
   };
-  children?: { id: number; firstName: string; lastName: string }[];
+  children?: {
+    id: number;
+    firstName: string;
+    lastName: string;
+    middleName?: string | null;
+    birthDate?: string;
+    gender?: string | null;
+    status?: string;
+    groupId?: number;
+  }[];
 }
 
 interface Employee {
@@ -60,6 +69,9 @@ export default function GroupsPage() {
   const [deleteForce, setDeleteForce] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [transferringChildId, setTransferringChildId] = useState<number | null>(null);
+  const [incomingChildId, setIncomingChildId] = useState<string>('');
+  const [studentSearch, setStudentSearch] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const groupFormId = 'group-editor-form';
 
@@ -179,6 +191,8 @@ export default function GroupsPage() {
   const handleView = (group: Group) => {
     setIsViewMode(true);
     setEditingGroup(group);
+    setIncomingChildId('');
+    setStudentSearch('');
     const gradeMatch = group.name.match(/^(\d+)([А-Яа-яA-Za-z])?/);
     setFormGrade(group.grade ?? (gradeMatch ? parseInt(gradeMatch[1], 10) : 1));
     setFormSection(gradeMatch?.[2] || '');
@@ -187,6 +201,44 @@ export default function GroupsPage() {
     setFormCapacity(group.capacity || 30);
     setFormDescription(group.description || '');
     setIsModalOpen(true);
+  };
+
+  // Все активные ученики из других классов для перевода в текущий класс
+  const otherClassStudents = useMemo(() => {
+    if (!editingGroup) return [];
+    const list: { id: number; fullName: string; fromGroupName: string }[] = [];
+    for (const g of groups) {
+      if (g.id === editingGroup.id) continue;
+      for (const c of g.children || []) {
+        list.push({
+          id: c.id,
+          fullName: `${c.lastName} ${c.firstName}${c.middleName ? ' ' + c.middleName : ''}`,
+          fromGroupName: g.name,
+        });
+      }
+    }
+    return list.sort((a, b) => a.fullName.localeCompare(b.fullName, 'ru'));
+  }, [groups, editingGroup]);
+
+  const handleTransferStudent = async (childId: number, targetGroupId: number) => {
+    if (!editingGroup || !childId || !targetGroupId) return;
+    setTransferringChildId(childId);
+    try {
+      const updatedChild = await api.patch(`/api/children/${childId}/group`, { groupId: targetGroupId });
+      const targetName = updatedChild?.group?.name || groups.find((g) => g.id === targetGroupId)?.name || '';
+      toast.success(`Ученик переведён в класс ${targetName}`);
+      const refreshedGroups: Group[] = (await api.get('/api/groups')) || [];
+      setGroups(refreshedGroups);
+      const refreshedEditing = refreshedGroups.find((g) => g.id === editingGroup.id);
+      if (refreshedEditing) {
+        setEditingGroup(refreshedEditing);
+      }
+      setIncomingChildId('');
+    } catch (error: any) {
+      toast.error('Не удалось перевести ученика', { description: error?.message });
+    } finally {
+      setTransferringChildId(null);
+    }
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -266,7 +318,17 @@ export default function GroupsPage() {
     {
       key: 'children',
       header: 'Ученики',
-      render: (row) => row._count?.children || 0,
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => handleView(row)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-tint-blue text-macos-blue hover:bg-macos-blue hover:text-white transition-colors text-xs font-semibold cursor-pointer"
+          title="Открыть состав класса и переводы"
+        >
+          <Users className="h-3.5 w-3.5" />
+          <span>{row._count?.children || 0} / {row.capacity || 30}</span>
+        </button>
+      ),
     },
     {
       key: 'academicYear',
@@ -508,29 +570,117 @@ export default function GroupsPage() {
           </ModalSection>
 
           {editingGroup && (
-            <ModalSection title="Список учеников" description="Активные ученики в данном классе.">
+            <ModalSection
+              title={`Состав класса и переводы (${editingGroup.children?.length || 0})`}
+              description="Двусторонняя синхронизация с профилем: перевод ученика здесь мгновенно обновляет его профиль и LMS."
+            >
+              {/* Добавить / перевести ученика в этот класс */}
+              {otherClassStudents.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-3 rounded-xl bg-tint-blue/50 border border-macos-blue/20 mb-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-macos-blue shrink-0">
+                    <UserPlus className="h-4 w-4" />
+                    <span>Зачислить из другого класса:</span>
+                  </div>
+                  <select
+                    value={incomingChildId}
+                    onChange={(e) => setIncomingChildId(e.target.value)}
+                    disabled={transferringChildId !== null}
+                    className={`${selectClassName} text-xs flex-1`}
+                  >
+                    <option value="">Выберите ученика...</option>
+                    {otherClassStudents.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.fullName} (сейчас в {st.fromGroupName})
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!incomingChildId || transferringChildId !== null}
+                    onClick={() => handleTransferStudent(Number(incomingChildId), editingGroup.id)}
+                    className="shrink-0 gap-1"
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                    Перевести сюда
+                  </Button>
+                </div>
+              )}
+
+              {(editingGroup.children?.length || 0) > 5 && (
+                <div className="mezon-input-shell mb-2">
+                  <Search className="mezon-input-shell__icon h-3.5 w-3.5" />
+                  <Input
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    placeholder="Фильтр по ФИО ученика в классе..."
+                    className="h-8 text-xs"
+                  />
+                </div>
+              )}
+
               {editingGroup.children && editingGroup.children.length > 0 ? (
-                <div className="bg-background rounded-md border p-0 max-h-60 overflow-y-auto">
+                <div className="bg-background rounded-xl border border-separator/40 p-0 max-h-72 overflow-y-auto">
                   <table className="w-full text-sm text-left">
-                    <thead className="text-xs text-secondary bg-muted sticky top-0">
+                    <thead className="text-xs text-secondary bg-muted sticky top-0 z-10">
                       <tr>
-                        <th className="px-4 py-2 font-medium">#</th>
-                        <th className="px-4 py-2 font-medium">ФИО ученика</th>
+                        <th className="px-3 py-2 font-medium w-10">#</th>
+                        <th className="px-3 py-2 font-medium">ФИО ученика</th>
+                        <th className="px-3 py-2 font-medium hidden sm:table-cell">Дата рождения</th>
+                        <th className="px-3 py-2 font-medium text-right">Класс (перевод)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y">
-                      {editingGroup.children.map((child, index) => (
-                        <tr key={child.id} className="hover:bg-muted/50">
-                          <td className="px-4 py-2 text-secondary">{index + 1}</td>
-                          <td className="px-4 py-2 font-medium">{child.lastName} {child.firstName}</td>
-                        </tr>
-                      ))}
+                    <tbody className="divide-y divide-separator/30">
+                      {editingGroup.children
+                        .filter((c) => {
+                          const q = studentSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return `${c.lastName} ${c.firstName} ${c.middleName || ''}`.toLowerCase().includes(q);
+                        })
+                        .map((child, index) => (
+                          <tr key={child.id} className="hover:bg-muted/50">
+                            <td className="px-3 py-2 text-secondary text-xs">{index + 1}</td>
+                            <td className="px-3 py-2 font-medium text-xs">
+                              <Link
+                                to={`/children/${child.id}`}
+                                className="inline-flex items-center gap-1 text-text-primary hover:text-macos-blue hover:underline"
+                                title="Открыть полный профиль ученика"
+                              >
+                                <span>{child.lastName} {child.firstName} {child.middleName || ''}</span>
+                                <ExternalLink className="h-3 w-3 opacity-60" />
+                              </Link>
+                            </td>
+                            <td className="px-3 py-2 text-secondary text-xs hidden sm:table-cell">
+                              {child.birthDate ? new Date(child.birthDate).toLocaleDateString('ru-RU') : '—'}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <select
+                                aria-label={`Перевести ученика ${child.lastName}`}
+                                value={editingGroup.id}
+                                disabled={transferringChildId === child.id}
+                                onChange={(e) => {
+                                  const nextGroupId = Number(e.target.value);
+                                  if (nextGroupId && nextGroupId !== editingGroup.id) {
+                                    handleTransferStudent(child.id, nextGroupId);
+                                  }
+                                }}
+                                className="rounded-lg border border-separator/50 bg-surface px-2 py-1 text-xs font-medium text-text-primary focus:outline-none focus:ring-1 focus:ring-macos-blue cursor-pointer"
+                              >
+                                {groups.map((g) => (
+                                  <option key={g.id} value={g.id}>
+                                    {g.id === editingGroup.id ? `${g.name} (текущий)` : `Перевести в ${g.name}`}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
                 <div className="text-sm text-secondary p-4 border rounded-md bg-muted/50 text-center">
-                  В этом классе пока нет учеников
+                  В этом классе пока нет учеников. Вы можете зачислить ученика из списка выше.
                 </div>
               )}
             </ModalSection>

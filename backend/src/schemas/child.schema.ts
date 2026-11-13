@@ -76,8 +76,19 @@ export const createChildSchema = z.object({
 });
 
 export const updateChildSchema = z.object({
-  body: childBody.partial(),
+  body: childBody
+    .extend({
+      status: z.enum(["ACTIVE", "LEFT", "ARCHIVED"]).optional(),
+    })
+    .partial(),
   params: idParam,
+});
+
+export const changeChildGroupSchema = z.object({
+  params: idParam,
+  body: z.object({
+    groupId: z.number().int().positive("Укажите класс"),
+  }),
 });
 
 // --- Absence schemas ---

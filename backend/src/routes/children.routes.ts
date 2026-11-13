@@ -7,6 +7,7 @@ import { validate } from "../middleware/validate";
 import {
   createChildSchema,
   updateChildSchema,
+  changeChildGroupSchema,
   createAbsenceSchema,
   updateAbsenceSchema,
   childListQuerySchema,
@@ -126,6 +127,18 @@ router.put(
   logAction("UPDATE_CHILD", (req) => ({ id: req.params.id, body: req.body })),
   async (req, res) => {
     const child = await ChildService.update(Number(req.params.id), req.body);
+    return res.json(child);
+  }
+);
+
+// PATCH /api/children/:id/group — быстрый перевод ученика в другой класс (двусторонняя синхронизация с Классами)
+router.patch(
+  "/:id/group",
+  checkRole(["DEPUTY", "ADMIN"]),
+  validate(changeChildGroupSchema),
+  logAction("CHANGE_CHILD_GROUP", (req) => ({ id: req.params.id, groupId: req.body.groupId })),
+  async (req, res) => {
+    const child = await ChildService.changeGroup(Number(req.params.id), Number(req.body.groupId));
     return res.json(child);
   }
 );

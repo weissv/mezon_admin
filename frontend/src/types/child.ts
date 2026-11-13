@@ -16,6 +16,17 @@ export interface Group {
   academicYear?: string | null;
   teacherId?: number | null;
   teacher?: { id: number; firstName: string; lastName: string } | null;
+  children?: {
+    id: number;
+    firstName: string;
+    lastName: string;
+    middleName?: string | null;
+    birthDate?: string;
+    gender?: Gender | null;
+    status?: ChildStatus;
+    groupId?: number;
+  }[];
+  _count?: { children: number };
 }
 
 // ===== Parent =====
@@ -64,13 +75,27 @@ export interface Child extends BaseEntity {
   birthCertificateNumber?: string | null;
   contractNumber?: string | null; // legacy
   contractDate?: string | null; // legacy
-  contracts?: { id: number; number: string; date: string; isActive: boolean }[];
+  contracts?: {
+    id: number;
+    number: string;
+    date: string;
+    isActive: boolean;
+    documentId?: number | null;
+    documentUrl?: string | null;
+    documentName?: string | null;
+  }[];
   
   admissionOrderNumber?: string | null;
   admissionOrderDate?: string | null;
+  admissionOrderDocId?: number | null;
+  admissionOrderFileUrl?: string | null;
+  admissionOrderFileName?: string | null;
   previousSchool?: string | null;
   dismissalOrderNumber?: string | null;
   dismissalOrderDate?: string | null;
+  dismissalOrderDocId?: number | null;
+  dismissalOrderFileUrl?: string | null;
+  dismissalOrderFileName?: string | null;
   nextSchool?: string | null;
   
   parents: Parent[];
@@ -149,7 +174,9 @@ export interface CreateChildInput {
   parentPhone?: string;
 }
 
-export interface UpdateChildInput extends Partial<CreateChildInput> {}
+export interface UpdateChildInput extends Partial<CreateChildInput> {
+  status?: ChildStatus;
+}
 
 // ===== Filters =====
 

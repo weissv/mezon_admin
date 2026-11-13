@@ -10,7 +10,8 @@ import { ModalNotice, ModalSection} from '../Modal';
 import { Button} from '../ui/button';
 import { Input} from '../ui/input';
 import { FormError} from '../ui/FormError';
-import { Document} from '../../types/document';
+import { Document, StudentDocumentCategory, STUDENT_DOCUMENT_CATEGORY_LABELS } from '../../types/document';
+import { autoDetectCategory, cleanFileName } from '../children/documentUtils';
 
 const formSchema = z.object({
  name: z.string().min(2, 'Название обязательно'),
@@ -19,6 +20,10 @@ const formSchema = z.object({
  employeeId: z.coerce.number().optional().nullable(),
  childId: z.coerce.number().optional().nullable(),
  category: z.string().optional(),
+ description: z.string().optional(),
+ issueDate: z.string().optional(),
+ fileSize: z.number().optional().nullable(),
+ fileType: z.string().optional().nullable(),
 });
 
 type DocumentFormData = z.infer<typeof formSchema>;
@@ -29,8 +34,19 @@ type DocumentFormProps = {
 };
 
 interface Employee { id: number; firstName: string; lastName: string; position: string;}
-interface Child { id: number; firstName: string; lastName: string;}
+interface Child { id: number; firstName: string; lastName: string; group?: { id: number; name: string } | null;}
 interface Template { id: number; name: string;}
+
+const ALL_CATEGORIES: StudentDocumentCategory[] = [
+ 'IDENTITY',
+ 'CONTRACT',
+ 'APPLICATION',
+ 'MEDICAL',
+ 'DIPLOMA',
+ 'QUESTIONNAIRE',
+ 'EXPLANATORY',
+ 'OTHER',
+];
 
 export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormProps) {
  const [employees, setEmployees] = useState<Employee[]>([]);
@@ -53,6 +69,10 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  employeeId: initialData?.employeeId || null,
  childId: initialData?.childId || null,
  category: initialData?.category || 'OTHER',
+ description: initialData?.description || '',
+ issueDate: initialData?.issueDate ? new Date(initialData.issueDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+ fileSize: initialData?.fileSize ?? null,
+ fileType: initialData?.fileType ?? null,
 },
 });
  const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -90,12 +110,17 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
 
  const onSubmit = async (data: DocumentFormData) => {
  try {
- // Преобразуем пустые строки в null
+ // Преобразуем пустые строки / NaN в null
  const payload = {
  ...data,
- templateId: data.templateId || null,
- employeeId: data.employeeId || null,
- childId: data.childId || null,
+ category: data.category || 'OTHER',
+ description: data.description?.trim() || null,
+ issueDate: data.issueDate ? new Date(data.issueDate).toISOString() : null,
+ fileSize: data.fileSize ?? null,
+ fileType: data.fileType ?? null,
+ templateId: data.templateId && !Number.isNaN(data.templateId) ? data.templateId : null,
+ employeeId: data.employeeId && !Number.isNaN(data.employeeId) ? data.employeeId : null,
+ childId: data.childId && !Number.isNaN(data.childId) ? data.childId : null,
 };
  if (initialData) {
  await api.put(`/api/documents/${initialData.id}`, payload);
@@ -131,9 +156,17 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  try {
  const base64 = await convertFileToBase64(file);
  setValue('fileUrl', base64, { shouldValidate: true, shouldDirty: true});
+ setValue('fileSize', file.size);
+ setValue('fileType', file.type || null);
  if (!watch('name')) {
- setValue('name', file.name.replace(/\.[^/.]+$/, ''), { shouldValidate: true, shouldDirty: true});
-}
+ setValue('name', cleanFileName(file.name), { shouldValidate: true, shouldDirty: true});
+ }
+ if (!initialData) {
+ const detected = autoDetectCategory(file.name);
+ if (detected !== 'OTHER') {
+ setValue('category', detected);
+ }
+ }
  toast.success('Файл добавлен к документу');
 } catch (error: any) {
  toast.error('Загрузка не удалась', { description: error?.message});
@@ -233,12 +266,34 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  </ModalNotice>
  </ModalSection>
 
- <ModalSection title="Привязка документа" description="Связи помогают быстро находить документы в карточках сотрудников и учеников.">
+ <ModalSection title="Привязка и классификация" description="Связи автоматически синхронизируются с личным делом ученика или карточкой сотрудника.">
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+ <div>
+ <label className="mezon-form-label">Категория документа</label>
+ <select className="mezon-field" {...register('category')}>
+ {ALL_CATEGORIES.map((cat) => (
+ <option key={cat} value={cat}>
+ {STUDENT_DOCUMENT_CATEGORY_LABELS[cat]}
+ </option>
+ ))}
+ </select>
+ </div>
+ <div>
+ <label className="mezon-form-label">Дата документа</label>
+ <Input type="date" {...register('issueDate')} />
+ </div>
+ </div>
+
+ <div>
+ <label className="mezon-form-label">Примечание / Описание</label>
+ <Input {...register('description')} placeholder="Краткий комментарий или реквизиты..." />
+ </div>
+
  <div>
  <label className="mezon-form-label">Шаблон</label>
  <select
  className="mezon-field"
- {...register('templateId', { valueAsNumber: true})}
+ {...register('templateId', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })}
  disabled={isLoading}
  >
  <option value="">Без шаблона</option>
@@ -250,10 +305,10 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  </div>
 
  <div>
- <label className="mezon-form-label">Сотрудник</label>
+ <label className="mezon-form-label">Сотрудник (Кадры)</label>
  <select
  className="mezon-field"
- {...register('employeeId', { valueAsNumber: true})}
+ {...register('employeeId', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })}
  disabled={isLoading}
  >
  <option value="">Не привязан к сотруднику</option>
@@ -265,35 +320,21 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  </div>
 
  <div>
- <label className="mezon-form-label">Ученик</label>
+ <label className="mezon-form-label">Ученик (Дети)</label>
  <select
  className="mezon-field"
- {...register('childId', { valueAsNumber: true})}
+ {...register('childId', { setValueAs: (v) => (v === '' || v == null ? null : Number(v)) })}
  disabled={isLoading}
  >
  <option value="">Не привязан к ученику</option>
  {children.map((c) => (
- <option key={c.id} value={c.id}>{c.lastName} {c.firstName}</option>
+ <option key={c.id} value={c.id}>
+ {c.lastName} {c.firstName}{c.group?.name ? ` (${c.group.name})` : ''}
+ </option>
  ))}
  </select>
  <FormError message={errors.childId?.message} />
  </div>
-
- {watch('childId') ? (
- <div>
- <label className="mezon-form-label">Категория документа ученика</label>
- <select className="mezon-field" {...register('category')}>
- <option value="IDENTITY">Метрика / Свидетельство о рождении / Паспорт</option>
- <option value="CONTRACT">Договор на обучение</option>
- <option value="APPLICATION">Заявление / Приказ о зачислении</option>
- <option value="MEDICAL">Медицинская карта / Справка</option>
- <option value="QUESTIONNAIRE">Анкета / Опросник</option>
- <option value="DIPLOMA">Диплом / Грамота / Сертификат</option>
- <option value="EXPLANATORY">Объяснительная записка</option>
- <option value="OTHER">Прочий документ</option>
- </select>
- </div>
- ) : null}
  </ModalSection>
 
  <div className="mezon-modal-inline-actions">

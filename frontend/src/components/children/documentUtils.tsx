@@ -370,3 +370,41 @@ export const REQUIRED_STUDENT_DOCUMENT_SLOTS: Array<{
     hint: 'Медкарта, прививочный лист или медсправка',
   },
 ];
+
+export const REQUIRED_EMPLOYEE_DOCUMENT_SLOTS: Array<{
+  category: StudentDocumentCategory;
+  title: string;
+  shortLabel: string;
+  hint: string;
+}> = [
+  {
+    category: 'IDENTITY',
+    title: 'Паспорт / Удостоверение личности',
+    shortLabel: 'Паспорт',
+    hint: 'Копия паспорта / ID-карты сотрудника',
+  },
+  {
+    category: 'CONTRACT',
+    title: 'Трудовой договор / ГПХ',
+    shortLabel: 'Трудовой договор',
+    hint: 'Подписанный трудовой договор или договор ГПХ',
+  },
+  {
+    category: 'APPLICATION',
+    title: 'Приказ о приёме / Заявление',
+    shortLabel: 'Приказ о приёме',
+    hint: 'Приказ о приёме на работу или заявление',
+  },
+  {
+    category: 'MEDICAL',
+    title: 'Санитарная книжка / Медосмотр',
+    shortLabel: 'Медосмотр',
+    hint: 'Действующая медицинская книжка / справка 086',
+  },
+  {
+    category: 'DIPLOMA',
+    title: 'Диплом / Аттестация / Сертификаты',
+    shortLabel: 'Диплом',
+    hint: 'Диплом об образовании, сертификат аттестации',
+  },
+];

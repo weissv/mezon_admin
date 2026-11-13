@@ -186,7 +186,18 @@ export function useChildMutations() {
     }
   }, []);
 
-  return { saving, createChild, updateChild, archiveChild, unarchiveChild, deleteChild };
+  const changeChildGroup = useCallback(async (id: number, groupId: number): Promise<ChildDetail> => {
+    setSaving(true);
+    try {
+      const result = await api.patch(`/api/children/${id}/group`, { groupId });
+      toast.success(`Ученик переведён в класс ${result?.group?.name || ''}`);
+      return result;
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  return { saving, createChild, updateChild, archiveChild, unarchiveChild, deleteChild, changeChildGroup };
 }
 
 // ===== Absences =====
@@ -239,21 +250,21 @@ export function useGroups() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
+  const fetchGroups = useCallback(async () => {
     setLoading(true);
-    api.get('/api/groups')
-      .then((data) => {
-        if (mounted) setGroups(Array.isArray(data) ? data : []);
-      })
-      .catch((err: any) => {
-        toast.error('Ошибка загрузки классов', { description: err?.message });
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-    return () => { mounted = false; };
+    try {
+      const data = await api.get('/api/groups');
+      setGroups(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      toast.error('Ошибка загрузки классов', { description: err?.message });
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  return { groups, loading };
+  useEffect(() => {
+    fetchGroups();
+  }, [fetchGroups]);
+
+  return { groups, loading, refresh: fetchGroups };
 }
