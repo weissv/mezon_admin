@@ -28,6 +28,8 @@ export function DataTable<T extends Record<string, any>>({
   emptyState,
   density = "comfortable",
   onRowClick,
+  getRowDomId,
+  getRowClassName,
 }: {
   data: T[];
   columns: Column<T>[];
@@ -42,6 +44,8 @@ export function DataTable<T extends Record<string, any>>({
   emptyState?: React.ReactNode;
   density?: "comfortable" | "compact";
   onRowClick?: (row: T) => void;
+  getRowDomId?: (row: T) => string | undefined;
+  getRowClassName?: (row: T) => string | undefined;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -155,7 +159,8 @@ export function DataTable<T extends Record<string, any>>({
             ) : (
               data.map((row, i) => (
                 <tr
-                  key={i}
+                  key={row.id ?? i}
+                  id={getRowDomId?.(row)}
                   onClick={(e) => {
                     if (!onRowClick) return;
                     const target = e.target as HTMLElement;
@@ -167,7 +172,8 @@ export function DataTable<T extends Record<string, any>>({
                   className={clsx(
                     "transition-colors duration-150",
                     onRowClick ? "cursor-pointer hover:bg-macos-blue/[0.06] active:bg-macos-blue/[0.1]" : "hover:bg-macos-blue/[0.03]",
-                    i % 2 === 1 ? 'bg-fill-quaternary/20' : 'bg-transparent'
+                    i % 2 === 1 ? 'bg-fill-quaternary/20' : 'bg-transparent',
+                    getRowClassName?.(row)
                   )}
                 >
                   {columns.map((c) => {

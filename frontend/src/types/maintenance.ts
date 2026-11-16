@@ -135,6 +135,18 @@ export type MaintenanceRequest = {
   unrepairableReason?: string | null;
   needsReplacement?: boolean;
   replacementRequestId?: number | null;
+  replacementRequest?: {
+    id: number;
+    title: string;
+    type: MaintenanceType;
+    status: MaintenanceStatus;
+    createdAt?: string;
+  } | null;
+  parentRepairRequest?: {
+    id: number;
+    title: string;
+    unrepairableReason?: string | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
 };

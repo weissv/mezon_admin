@@ -78,3 +78,15 @@ export const unrepairableMaintenanceSchema = z.object({
   }),
 });
 
+// Схема для повторного создания заявки на замену по акту "Ремонту не подлежит"
+export const recreateReplacementMaintenanceSchema = z.object({
+  params: z.object({ id: z.string().regex(/^\d+$/) }),
+  body: z.object({
+    replacementTitle: z.string().optional(),
+    replacementQuantity: z.number().positive().optional(),
+    replacementUnit: z.string().optional(),
+    replacementCategory: z.enum(["STATIONERY", "HOUSEHOLD", "OTHER"]).optional(),
+    replacementNote: z.string().optional(),
+  }).optional(),
+});
+

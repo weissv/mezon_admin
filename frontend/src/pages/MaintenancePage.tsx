@@ -34,6 +34,7 @@ import {
   ChevronUp,
   Layers,
   RotateCcw,
+  Link2,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
@@ -126,8 +127,9 @@ export default function MaintenancePage() {
   const [returnStock, setReturnStock] = useState(false);
   const [returnLoading, setReturnLoading] = useState(false);
 
-  // Модальное окно «Ремонту не подлежит» + запрос замены
+  // Модальное окно «Ремонту не подлежит» + запрос замены (и повторное создание замены)
   const [unrepairableModalOpen, setUnrepairableModalOpen] = useState(false);
+  const [unrepairableModalMode, setUnrepairableModalMode] = useState<'unrepairable' | 'recreate'>('unrepairable');
   const [unrepairableRequest, setUnrepairableRequest] = useState<MaintenanceRequest | null>(null);
   const [unrepairableReason, setUnrepairableReason] = useState('');
   const [needsReplacement, setNeedsReplacement] = useState(false);
@@ -137,6 +139,7 @@ export default function MaintenancePage() {
   const [replacementCategory, setReplacementCategory] = useState<'STATIONERY' | 'HOUSEHOLD' | 'OTHER'>('OTHER');
   const [replacementNote, setReplacementNote] = useState('');
   const [unrepairableLoading, setUnrepairableLoading] = useState(false);
+  const [highlightedRequestId, setHighlightedRequestId] = useState<number | null>(null);
 
   // Cleaning state
   const [cleaningSchedules, setCleaningSchedules] = useState<CleaningSchedule[]>([]);
@@ -429,30 +432,81 @@ export default function MaintenancePage() {
     }
   };
 
+  const jumpToRequest = (targetId: number) => {
+    setFilterStatus('');
+    setFilterType('');
+    setHighlightedRequestId(targetId);
+    setTimeout(() => {
+      const el = document.getElementById(`maintenance-row-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        toast.info(`Заявка #${targetId} не найдена в доступном списке`);
+      }
+    }, 80);
+    setTimeout(() => {
+      setHighlightedRequestId((prev) => (prev === targetId ? null : prev));
+    }, 4500);
+  };
+
+  const openReplacementModal = (row: MaintenanceRequest, mode: 'unrepairable' | 'recreate') => {
+    setUnrepairableModalMode(mode);
+    setUnrepairableRequest(row);
+    setUnrepairableReason(row.unrepairableReason || '');
+    setNeedsReplacement(mode === 'recreate');
+    setReplacementTitle((row.title || '').trim());
+    setReplacementQuantity(1);
+    setReplacementUnit('шт');
+    setReplacementCategory('OTHER');
+    setReplacementNote('');
+    setUnrepairableModalOpen(true);
+  };
+
   const handleMarkUnrepairable = async () => {
     if (!unrepairableRequest) return;
-    if (unrepairableReason.trim().length < 3) {
+    if (unrepairableModalMode === 'unrepairable' && unrepairableReason.trim().length < 3) {
       toast.error('Укажите обоснование (минимум 3 символа)');
       return;
     }
-    if (needsReplacement && !replacementTitle.trim()) {
+    const creatingReplacement = unrepairableModalMode === 'recreate' || needsReplacement;
+    if (creatingReplacement && !replacementTitle.trim()) {
       toast.error('Укажите наименование нового товара/оборудования для замены');
       return;
     }
     setUnrepairableLoading(true);
     try {
-      const result = await api.post(`/api/maintenance/${unrepairableRequest.id}/unrepairable`, {
-        reason: unrepairableReason.trim(),
-        needsReplacement,
-        replacementTitle: needsReplacement ? replacementTitle.trim() : undefined,
-        replacementQuantity: needsReplacement ? Number(replacementQuantity) || 1 : undefined,
-        replacementUnit: needsReplacement ? replacementUnit || 'шт' : undefined,
-        replacementCategory: needsReplacement ? replacementCategory : undefined,
-        replacementNote: needsReplacement && replacementNote.trim() ? replacementNote.trim() : undefined,
-      });
+      const endpoint =
+        unrepairableModalMode === 'recreate'
+          ? `/api/maintenance/${unrepairableRequest.id}/recreate-replacement`
+          : `/api/maintenance/${unrepairableRequest.id}/unrepairable`;
+
+      const payload =
+        unrepairableModalMode === 'recreate'
+          ? {
+              replacementTitle: replacementTitle.trim(),
+              replacementQuantity: Number(replacementQuantity) || 1,
+              replacementUnit: replacementUnit || 'шт',
+              replacementCategory,
+              replacementNote: replacementNote.trim() ? replacementNote.trim() : undefined,
+            }
+          : {
+              reason: unrepairableReason.trim(),
+              needsReplacement,
+              replacementTitle: needsReplacement ? replacementTitle.trim() : undefined,
+              replacementQuantity: needsReplacement ? Number(replacementQuantity) || 1 : undefined,
+              replacementUnit: needsReplacement ? replacementUnit || 'шт' : undefined,
+              replacementCategory: needsReplacement ? replacementCategory : undefined,
+              replacementNote: needsReplacement && replacementNote.trim() ? replacementNote.trim() : undefined,
+            };
+
+      const result = await api.post(endpoint, payload);
+      const createdId: number | undefined = result?.replacementRequest?.id;
+
       toast.success(
-        needsReplacement && result?.replacementRequest?.id
-          ? `Отмечено «Ремонту не подлежит» и создана заявка на закупку #${result.replacementRequest.id}`
+        createdId
+          ? unrepairableModalMode === 'recreate'
+            ? `Создана новая заявка на замену #${createdId}`
+            : `Отмечено «Ремонту не подлежит» и создана заявка на покупку #${createdId}`
           : 'Заявка отмечена как «Ремонту не подлежит»'
       );
       setUnrepairableModalOpen(false);
@@ -464,9 +518,12 @@ export default function MaintenancePage() {
       setReplacementUnit('шт');
       setReplacementCategory('OTHER');
       setReplacementNote('');
-      fetchRequests();
+      await fetchRequests();
+      if (createdId) {
+        jumpToRequest(createdId);
+      }
     } catch (error: any) {
-      toast.error('Ошибка при отметке заявки', { description: error?.message });
+      toast.error('Ошибка при сохранении заявки', { description: error?.message });
     } finally {
       setUnrepairableLoading(false);
     }
@@ -849,9 +906,27 @@ export default function MaintenancePage() {
               </p>
             )}
 
+            {/* Parent unrepairable repair badge (for generated PURCHASE replacement requests) */}
+            {row.parentRepairRequest && (
+              <div className="mt-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    jumpToRequest(row.parentRepairRequest!.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 text-[11px] font-medium text-blue-800 transition-colors cursor-pointer"
+                  title="Перейти к исходной заявке на ремонт"
+                >
+                  <Link2 className="h-3 w-3 shrink-0" />
+                  Замена по акту неремонтопригодности (Ремонт #{row.parentRepairRequest.id})
+                </button>
+              </div>
+            )}
+
             {/* Unrepairable reason & linked replacement */}
             {row.isUnrepairable && (
-              <div className="mt-1 rounded-lg bg-rose-50/90 border border-rose-200 px-2.5 py-1.5 text-[11px] space-y-0.5">
+              <div className="mt-1 rounded-lg bg-rose-50/90 border border-rose-200 px-2.5 py-1.5 text-[11px] space-y-1">
                 <div className="font-semibold text-rose-800">
                   Ремонту не подлежит
                 </div>
@@ -860,11 +935,47 @@ export default function MaintenancePage() {
                     Обоснование: {row.unrepairableReason}
                   </p>
                 )}
-                {row.needsReplacement && (
-                  <div className="text-emerald-800 font-medium">
-                    Запрошена замена{row.replacementRequestId ? ` (Заявка #${row.replacementRequestId})` : ''}
+                {row.replacementRequest ? (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        jumpToRequest(row.replacementRequest!.id);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-100/90 hover:bg-emerald-200/80 border border-emerald-300 px-2 py-0.5 font-semibold text-emerald-900 transition-colors cursor-pointer"
+                      title="Перейти к заявке на замену (сбросит фильтры списка)"
+                    >
+                      <Link2 className="h-3 w-3 shrink-0" />
+                      <span>
+                        Запрошена замена: Заявка #{row.replacementRequest.id} ·{' '}
+                        {maintenanceStatusLabels[row.replacementRequest.status] || row.replacementRequest.status}
+                      </span>
+                    </button>
                   </div>
-                )}
+                ) : row.needsReplacement ? (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100/90 border border-amber-300 px-2 py-0.5 text-amber-900 font-medium">
+                      <AlertCircle className="h-3 w-3 shrink-0" />
+                      {row.replacementRequestId
+                        ? `Заявка #${row.replacementRequestId} не найдена (удалена из базы)`
+                        : 'Заявка на замену не создана / удалена'}
+                    </span>
+                    {(isZavhoz || canEditAll || canApprove) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openReplacementModal(row, 'recreate');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md bg-macos-blue hover:bg-macos-blue/90 px-2 py-0.5 text-white font-semibold transition-colors cursor-pointer"
+                      >
+                        <ShoppingCart className="h-3 w-3" />
+                        Создать замену повторно
+                      </button>
+                    )}
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
@@ -1047,17 +1158,7 @@ export default function MaintenancePage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setUnrepairableRequest(row);
-                  setUnrepairableReason('');
-                  setNeedsReplacement(false);
-                  setReplacementTitle(row.title || '');
-                  setReplacementQuantity(1);
-                  setReplacementUnit('шт');
-                  setReplacementCategory('OTHER');
-                  setReplacementNote('');
-                  setUnrepairableModalOpen(true);
-                }}
+                onClick={() => openReplacementModal(row, 'unrepairable')}
                 title="Отметить: ремонту не подлежит и при необходимости потребовать замену на новое"
                 className="h-8 px-2.5 border-rose-300 text-rose-700 hover:bg-rose-600 hover:text-white"
               >
@@ -1066,7 +1167,7 @@ export default function MaintenancePage() {
             )}
 
             {/* Кнопка подтверждения получения для создателя, если статус DONE */}
-            {row.status === 'DONE' && (row.requesterId === user?.employee?.id || canEditAll) && (
+            {row.status === 'DONE' && !row.isUnrepairable && (row.requesterId === user?.employee?.id || canEditAll) && (
               <Button 
                 variant="outline"
                 size="sm"
@@ -1081,7 +1182,7 @@ export default function MaintenancePage() {
             )}
 
             {/* Кнопка возврата в работу для выполненных заявок (Завхоз, Админ, Директор) */}
-            {(row.status === 'DONE' || row.status === 'COMPLETED') && (canEditAll || isZavhoz || canManageThisPurchase) && (
+            {(row.status === 'DONE' || row.status === 'COMPLETED') && !row.isUnrepairable && (canEditAll || isZavhoz || canManageThisPurchase) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -1192,7 +1293,7 @@ export default function MaintenancePage() {
       {activeTab === 'requests' && (
         <PageSection className="space-y-4">
           {/* Статистика по статусам и типам */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
             <div 
               className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === '' && filterType === '' ? 'ring-2 ring-macos-blue border-transparent' : 'border-separator/80'}`}
               onClick={() => { setFilterStatus(''); setFilterType(''); }}
@@ -1245,6 +1346,14 @@ export default function MaintenancePage() {
             >
               <p className="text-[11.5px] font-medium text-text-tertiary">Завершено</p>
               <p className="text-[22px] font-bold tracking-tight text-emerald-600">{stats.completed}</p>
+            </div>
+
+            <div 
+              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'REJECTED' ? 'ring-2 ring-rose-500 border-transparent' : 'border-separator/80'}`}
+              onClick={() => { setFilterStatus(filterStatus === 'REJECTED' ? '' : 'REJECTED'); setFilterType(''); }}
+            >
+              <p className="text-[11.5px] font-medium text-text-tertiary">Отклонено</p>
+              <p className="text-[22px] font-bold tracking-tight text-rose-600">{stats.rejected}</p>
             </div>
           </div>
           
@@ -1339,6 +1448,12 @@ export default function MaintenancePage() {
               total={filteredRequests.length}
               onPageChange={() => {}}
               wrapCells={true}
+              getRowDomId={(row) => `maintenance-row-${row.id}`}
+              getRowClassName={(row) =>
+                row.id === highlightedRequestId
+                  ? '!bg-amber-50/90 ring-2 ring-inset ring-amber-400'
+                  : undefined
+              }
             />
           )}
         </PageSection>
@@ -1663,10 +1778,15 @@ export default function MaintenancePage() {
                 <option value="PENDING">Ожидает одобрения</option>
                 <option value="APPROVED">Одобрено</option>
                 <option value="IN_PROGRESS">В работе</option>
-                <option value="DONE">Выполнено</option>
-                <option value="COMPLETED">Завершено</option>
+                <option value="DONE" disabled={Boolean(editingRequest.isUnrepairable)}>Выполнено</option>
+                <option value="COMPLETED" disabled={Boolean(editingRequest.isUnrepairable)}>Завершено</option>
                 <option value="REJECTED">Отклонено</option>
               </select>
+              {editingRequest.isUnrepairable && (
+                <p className="text-[11px] text-rose-700">
+                  Заявка отмечена как «Ремонту не подлежит» — статус выполнения («Выполнено/Завершено») заблокирован.
+                </p>
+              )}
               {errors.status && <FormError message={errors.status.message} />}
             </div>
           )}
@@ -1738,11 +1858,15 @@ export default function MaintenancePage() {
         </div>
       </Modal>
 
-      {/* Unrepairable + Replacement Modal */}
+      {/* Unrepairable + Replacement / Recreate Replacement Modal */}
       <Modal
         isOpen={unrepairableModalOpen}
         onClose={() => !unrepairableLoading && setUnrepairableModalOpen(false)}
-        title="Ремонту не подлежит"
+        title={
+          unrepairableModalMode === 'recreate'
+            ? 'Создать заявку на замену повторно'
+            : 'Ремонту не подлежит'
+        }
       >
         <div className="p-4 space-y-4">
           {unrepairableRequest && (
@@ -1753,40 +1877,53 @@ export default function MaintenancePage() {
               <p className="text-xs text-rose-700">
                 Заявитель: {unrepairableRequest.requester ? `${unrepairableRequest.requester.lastName} ${unrepairableRequest.requester.firstName}` : '—'}
               </p>
+              {unrepairableModalMode === 'recreate' && unrepairableRequest.unrepairableReason && (
+                <p className="text-xs text-rose-800">
+                  <strong>Обоснование:</strong> {unrepairableRequest.unrepairableReason}
+                </p>
+              )}
             </div>
           )}
 
-          <div>
-            <label htmlFor="unrepairableReason" className="block mb-1 font-medium text-sm text-primary">
-              Обоснование (почему не подлежит ремонту) *
-            </label>
-            <textarea
-              id="unrepairableReason"
-              value={unrepairableReason}
-              onChange={(e) => setUnrepairableReason(e.target.value)}
-              className="w-full p-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
-              rows={3}
-              placeholder="Например: сгорел компрессор / трещина корпуса / ремонт превышает стоимость нового..."
-            />
-          </div>
+          {unrepairableModalMode === 'unrepairable' && (
+            <div>
+              <label htmlFor="unrepairableReason" className="block mb-1 font-medium text-sm text-primary">
+                Обоснование (почему не подлежит ремонту) *
+              </label>
+              <textarea
+                id="unrepairableReason"
+                value={unrepairableReason}
+                onChange={(e) => setUnrepairableReason(e.target.value)}
+                className="w-full p-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                rows={3}
+                placeholder="Например: сгорел компрессор / трещина корпуса / ремонт превышает стоимость нового..."
+              />
+            </div>
+          )}
 
           <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3 space-y-3">
-            <label className="flex items-start gap-2.5 cursor-pointer text-sm">
-              <input
-                type="checkbox"
-                checked={needsReplacement}
-                onChange={(e) => setNeedsReplacement(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-              />
-              <span>
-                <span className="font-semibold text-gray-900">Потребовать замену на новое</span>
-                <span className="block text-xs text-secondary">
-                  Будет автоматически создана заявка на закупку от имени заявителя с прикреплённым обоснованием.
+            {unrepairableModalMode === 'unrepairable' ? (
+              <label className="flex items-start gap-2.5 cursor-pointer text-sm">
+                <input
+                  type="checkbox"
+                  checked={needsReplacement}
+                  onChange={(e) => setNeedsReplacement(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>
+                  <span className="font-semibold text-gray-900">Потребовать замену на новое</span>
+                  <span className="block text-xs text-secondary">
+                    Будет автоматически создана заявка на закупку от имени заявителя с прикреплённым обоснованием.
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            ) : (
+              <div className="text-xs text-blue-900 font-medium">
+                Будет создана новая заявка на покупку от имени заявителя и привязана к ремонту #{unrepairableRequest?.id}.
+              </div>
+            )}
 
-            {needsReplacement && (
+            {(unrepairableModalMode === 'recreate' || needsReplacement) && (
               <div className="space-y-3 pt-2 border-t border-blue-200/70">
                 <div>
                   <label className="block text-xs font-medium text-secondary mb-1">
@@ -1795,7 +1932,7 @@ export default function MaintenancePage() {
                   <Input
                     value={replacementTitle}
                     onChange={(e) => setReplacementTitle(e.target.value)}
-                    placeholder="Напр.: Новый электрочайник / принтер / кран"
+                    placeholder="Напр.: Новое офисное кресло / принтер / кран"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -1855,10 +1992,15 @@ export default function MaintenancePage() {
             <Button
               variant="destructive"
               onClick={handleMarkUnrepairable}
-              disabled={unrepairableLoading || unrepairableReason.trim().length < 3}
+              disabled={
+                unrepairableLoading ||
+                (unrepairableModalMode === 'unrepairable' && unrepairableReason.trim().length < 3)
+              }
             >
               {unrepairableLoading
                 ? 'Сохранение...'
+                : unrepairableModalMode === 'recreate'
+                ? 'Создать заявку на замену'
                 : needsReplacement
                 ? 'Зафиксировать и запросить замену'
                 : 'Подтвердить: ремонту не подлежит'}
