@@ -21,10 +21,15 @@ export function useWidgetData<T = unknown>(options: UseWidgetDataOptions): Widge
     lastUpdated: null,
   });
   const mountedRef = useRef(true);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const filtersKey = JSON.stringify(filters);
 
   const fetchData = useCallback(async () => {
     if (!enabled) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setState(prev => ({ ...prev, isLoading: !prev.data, error: undefined }));
 
@@ -37,7 +42,7 @@ export function useWidgetData<T = unknown>(options: UseWidgetDataOptions): Widge
       ).toString()}` : '';
 
       const data = await api.get(`/api/dashboard/widgets/${widgetId}${params}`);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || controller.signal.aborted) return;
 
       setState({
         data: data as T,
@@ -46,7 +51,7 @@ export function useWidgetData<T = unknown>(options: UseWidgetDataOptions): Widge
         lastUpdated: Date.now(),
       });
     } catch (err: any) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || controller.signal.aborted || err?.name === 'AbortError') return;
       setState(prev => ({
         ...prev,
         isLoading: false,
@@ -57,15 +62,40 @@ export function useWidgetData<T = unknown>(options: UseWidgetDataOptions): Widge
 
   useEffect(() => {
     mountedRef.current = true;
-    if (enabled) fetchData();
-    return () => { mountedRef.current = false; };
+    if (enabled) void fetchData();
+    return () => {
+      mountedRef.current = false;
+      abortControllerRef.current?.abort();
+    };
   }, [fetchData, enabled]);
 
-  // Авт-обновление
+  // Авт-обновление только когда вкладка активна
   useEffect(() => {
     if (!refreshInterval || !enabled) return;
-    const id = setInterval(fetchData, refreshInterval);
-    return () => clearInterval(id);
+
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void fetchData();
+    };
+
+    const id = setInterval(tick, refreshInterval);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void fetchData();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      clearInterval(id);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
   }, [refreshInterval, enabled, fetchData]);
 
   return { ...state, refetch: fetchData };

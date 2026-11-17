@@ -9,10 +9,40 @@ import { ScheduleImportExportService } from "./services/ScheduleImportExportServ
 // Интервал синхронизации Google Drive (30 минут)
 const SYNC_INTERVAL_MS = 30 * 60 * 1000;
 
+let googleDriveSyncTimeout: ReturnType<typeof setTimeout> | null = null;
+let googleDriveSyncInterval: ReturnType<typeof setInterval> | null = null;
+let consolidationTimeout: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Очищает стартовые и фоновые таймеры при остановке сервера
+ */
+function clearStartupTimers(): void {
+  if (googleDriveSyncTimeout) {
+    clearTimeout(googleDriveSyncTimeout);
+    googleDriveSyncTimeout = null;
+  }
+  if (googleDriveSyncInterval) {
+    clearInterval(googleDriveSyncInterval);
+    googleDriveSyncInterval = null;
+  }
+  if (consolidationTimeout) {
+    clearTimeout(consolidationTimeout);
+    consolidationTimeout = null;
+  }
+}
+
 /**
  * Запускает автоматическую синхронизацию с Google Drive
  */
 async function startGoogleDriveSync() {
+  const apiKey = process.env.GOOGLE_DRIVE_API_KEY?.trim();
+  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID?.trim();
+
+  if (!apiKey || !folderId) {
+    console.log("ℹ️ Google Drive sync отключён (переменные не заданы)");
+    return;
+  }
+
   console.log("🔄 Starting initial Google Drive sync...");
   try {
     const result = await AiService.syncGoogleDriveDocuments();
@@ -21,8 +51,12 @@ async function startGoogleDriveSync() {
     console.error("❌ Initial Google Drive sync failed:", error);
   }
 
+  if (googleDriveSyncInterval) {
+    clearInterval(googleDriveSyncInterval);
+  }
+
   // Запускаем периодическую синхронизацию
-  setInterval(async () => {
+  googleDriveSyncInterval = setInterval(async () => {
     console.log("🔄 Running periodic Google Drive sync...");
     try {
       const result = await AiService.syncGoogleDriveDocuments();
@@ -33,9 +67,10 @@ async function startGoogleDriveSync() {
       console.error("❌ Periodic Google Drive sync failed:", error);
     }
   }, SYNC_INTERVAL_MS);
+  googleDriveSyncInterval.unref();
 }
 
-app.listen(config.port, () => {
+const server = app.listen(config.port, () => {
   console.log(`API running on http://0.0.0.0:${config.port}`);
   
   // Инициализируем Telegram бота
@@ -43,10 +78,14 @@ app.listen(config.port, () => {
   
   // Запускаем синхронизацию Google Drive через 5 секунд после старта
   // чтобы дать время для инициализации базы данных
-  setTimeout(startGoogleDriveSync, 5000);
+  googleDriveSyncTimeout = setTimeout(() => {
+    googleDriveSyncTimeout = null;
+    void startGoogleDriveSync();
+  }, 5000);
 
   // Выполняем нормализацию и приведение в порядок предметов и групп
-  setTimeout(async () => {
+  consolidationTimeout = setTimeout(async () => {
+    consolidationTimeout = null;
     try {
       console.log("🧹 Running schedule subjects consolidation...");
       const res = await ScheduleImportExportService.consolidateSubjects();
@@ -55,29 +94,27 @@ app.listen(config.port, () => {
       );
       console.log("📋 Consolidation details:", JSON.stringify(res.details));
 
-      // Проверяем и выводим статус классов для аудита
+      // Проверяем и выводим сводку классов и активных учеников без PII
       const allGroups = await prisma.group.findMany({
-        include: {
+        select: {
+          id: true,
+          name: true,
           _count: {
             select: {
               children: { where: { status: "ACTIVE" } },
             },
           },
-          children: {
-            select: { id: true, firstName: true, lastName: true, status: true },
-          },
         },
         orderBy: { name: "asc" },
       });
+      const totalActiveChildren = allGroups.reduce((sum, g) => sum + g._count.children, 0);
       console.log(
-        "🏫 Current school classes in DB (count=" + allGroups.length + "):",
+        `🏫 Current school classes summary: classes=${allGroups.length}, activeChildren=${totalActiveChildren}`,
         JSON.stringify(
           allGroups.map((g) => ({
             id: g.id,
             name: g.name,
             activeCount: g._count.children,
-            totalCount: g.children.length,
-            children: g.children.map((c) => `${c.lastName} ${c.firstName} (${c.status})`),
           }))
         )
       );
@@ -86,3 +123,5 @@ app.listen(config.port, () => {
     }
   }, 2000);
 });
+
+server.on("close", clearStartupTimers);
