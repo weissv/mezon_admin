@@ -10,7 +10,6 @@ import {
   fulfillMaintenanceSchema,
   returnToProgressMaintenanceSchema,
   unrepairableMaintenanceSchema,
-  recreateReplacementMaintenanceSchema,
 } from "../schemas/maintenance.schema";
 import { notifyRole, sendTelegramMessage } from "../services/TelegramService";
 import {
@@ -39,59 +38,6 @@ async function recordMaintenanceAudit(userId: number, action: string, details: R
   } catch (error) {
     console.warn("Maintenance ActionLog error:", error);
   }
-}
-
-type ReplacementCreateOptions = {
-  reason: string;
-  replacementTitle?: string;
-  replacementQuantity?: number;
-  replacementUnit?: string;
-  replacementCategory?: "STATIONERY" | "HOUSEHOLD" | "OTHER";
-  replacementNote?: string;
-};
-
-async function createReplacementRequestTx(
-  tx: any,
-  sourceRequest: { id: number; title: string; requesterId: number; requester: { firstName: string; lastName: string } },
-  actingUser: { role: string; employeeId: number },
-  options: ReplacementCreateOptions
-) {
-  const autoApproveReplacement = ["DEVELOPER", "DIRECTOR", "DEPUTY"].includes(actingUser.role);
-  const itemTitle = (options.replacementTitle && String(options.replacementTitle).trim()) || sourceRequest.title;
-  const itemQty = options.replacementQuantity && Number(options.replacementQuantity) > 0 ? Number(options.replacementQuantity) : 1;
-  const itemUnit = (options.replacementUnit && String(options.replacementUnit).trim()) || "шт";
-  const itemCat = options.replacementCategory || "OTHER";
-  const requesterFullName = `${sourceRequest.requester.lastName} ${sourceRequest.requester.firstName}`.trim();
-
-  return tx.maintenanceRequest.create({
-    data: {
-      title: `Замена (не подлежит ремонту): ${itemTitle}`,
-      description:
-        `Требуется замена на новое по заявке на ремонт #${sourceRequest.id} (${sourceRequest.title}).\n` +
-        `Заявитель: ${requesterFullName}.\n` +
-        `Обоснование завхоза: ${options.reason}` +
-        (options.replacementNote ? `\nКомментарий: ${String(options.replacementNote).trim()}` : ""),
-      type: "PURCHASE",
-      status: autoApproveReplacement ? "APPROVED" : "PENDING",
-      requesterId: sourceRequest.requesterId,
-      approvedById: autoApproveReplacement ? actingUser.employeeId : null,
-      approvedAt: autoApproveReplacement ? new Date() : null,
-      items: {
-        create: [
-          {
-            name: itemTitle,
-            quantity: itemQty,
-            unit: itemUnit,
-            category: itemCat,
-          },
-        ],
-      },
-    },
-    include: {
-      requester: true,
-      items: true,
-    },
-  });
 }
 
 // GET /api/maintenance - получить заявки с учетом роли
@@ -151,6 +97,10 @@ router.get("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
         {
           type: "PURCHASE",
           status: { in: ["APPROVED", "IN_PROGRESS", "DONE", "COMPLETED"] }
+        },
+        {
+          type: "PURCHASE",
+          isUnrepairable: true,
         },
         ...(linkedReplacementIds.length > 0 ? [{ id: { in: linkedReplacementIds } }] : []),
       ]
@@ -390,9 +340,9 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
   const returnStock = Boolean(updateData.returnStock);
   delete updateData.returnStock;
 
-  if (request.isUnrepairable && (newStatus === "DONE" || newStatus === "COMPLETED")) {
+  if (request.isUnrepairable && effectiveType === "REPAIR" && (newStatus === "DONE" || newStatus === "COMPLETED")) {
     return res.status(400).json({
-      message: "Нельзя перевести в статус «Выполнено/Завершено» заявку, отмеченную как «Ремонту не подлежит»",
+      message: "Нельзя перевести в статус «Выполнено/Завершено» заявку на ремонт, отмеченную как «Ремонту не подлежит»",
     });
   }
 
@@ -802,8 +752,8 @@ router.post("/:id/approve", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), asyn
     return res.status(403).json({ message: "Вы можете одобрять только заявки учителей" });
   }
   
-  // Директор не может одобрять обычные заявки учителей, кроме заявок на замену по акту неремонтопригодности
-  if (user.role === "DIRECTOR" && requesterRole === "TEACHER" && !parentRepair) {
+  // Директор не может одобрять обычные заявки учителей, кроме переведённых из неремонтопригодного ремонта в Покупку
+  if (user.role === "DIRECTOR" && requesterRole === "TEACHER" && !parentRepair && !request.isUnrepairable) {
     return res.status(403).json({ message: "Заявки учителей одобряет завуч" });
   }
   
@@ -891,7 +841,7 @@ router.post("/:id/reject", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), async
   res.json(updated);
 });
 
-// POST /api/maintenance/:id/unrepairable - отметить ремонтную заявку как "Ремонту не подлежит" + потребовать замену на новое
+// POST /api/maintenance/:id/unrepairable - отметить «Невозможно починить» и перевести ЭТУ ЖЕ заявку в категорию "Покупка" (PURCHASE)
 router.post(
   "/:id/unrepairable",
   checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "ZAVHOZ"]),
@@ -901,7 +851,6 @@ router.post(
     const user = req.user!;
     const {
       reason,
-      needsReplacement,
       replacementTitle,
       replacementQuantity,
       replacementUnit,
@@ -917,6 +866,7 @@ router.post(
             user: { select: { id: true, role: true } },
           },
         },
+        items: true,
       },
     });
 
@@ -928,205 +878,122 @@ router.post(
       return res.status(400).json({ message: "Действие доступно только для заявок на ремонт" });
     }
 
-    if (request.status === "REJECTED" || request.status === "DONE" || request.status === "COMPLETED") {
+    if (!request.isUnrepairable && (request.status === "REJECTED" || request.status === "DONE" || request.status === "COMPLETED")) {
       return res.status(400).json({ message: "Заявка уже закрыта или отклонена" });
     }
 
     const trimmedReason = String(reason).trim();
-    const shouldCreateReplacement = Boolean(needsReplacement);
+    const itemTitle = (replacementTitle && String(replacementTitle).trim()) || request.title.trim();
+    const itemQty = replacementQuantity && Number(replacementQuantity) > 0 ? Number(replacementQuantity) : 1;
+    const itemUnit = (replacementUnit && String(replacementUnit).trim()) || "шт";
+    const itemCat = replacementCategory || "OTHER";
+    const noteText = replacementNote ? String(replacementNote).trim() : "";
 
-    const { updated, replacementRequest } = await prisma.$transaction(async (tx) => {
-      let createdReplacement: any = null;
+    const autoApprovePurchase = ["DEVELOPER", "DIRECTOR", "DEPUTY"].includes(user.role);
+    const nextStatus = autoApprovePurchase ? "APPROVED" : "PENDING";
 
-      if (shouldCreateReplacement) {
-        createdReplacement = await createReplacementRequestTx(tx, request, user, {
-          reason: trimmedReason,
-          replacementTitle,
-          replacementQuantity,
-          replacementUnit,
-          replacementCategory,
-          replacementNote,
-        });
-      }
+    const conversionBlock =
+      `[Невозможно починить — переведено в «Покупка»]\n` +
+      (request.title.trim() !== itemTitle ? `Исходный ремонт: ${request.title.trim()}\n` : "") +
+      `Обоснование: ${trimmedReason}` +
+      (noteText ? `\nКомментарий: ${noteText}` : "");
 
-      const updatedReq = await tx.maintenanceRequest.update({
-        where: { id },
-        data: {
-          status: "REJECTED",
-          isUnrepairable: true,
-          unrepairableReason: trimmedReason,
-          needsReplacement: shouldCreateReplacement,
-          replacementRequestId: createdReplacement?.id ?? null,
-          rejectionReason: `Ремонту не подлежит: ${trimmedReason}`,
-          approvedById: request.approvedById ?? user.employeeId,
-          approvedAt: request.approvedAt ?? new Date(),
+    const existingDescription = (request.description || "").trim();
+    const updatedDescription = existingDescription.includes("[Невозможно починить")
+      ? existingDescription
+      : existingDescription
+      ? `${existingDescription}\n\n${conversionBlock}`
+      : conversionBlock;
+
+    const updated = await prisma.maintenanceRequest.update({
+      where: { id },
+      data: {
+        type: "PURCHASE",
+        title: itemTitle,
+        description: updatedDescription,
+        status: nextStatus,
+        isUnrepairable: true,
+        unrepairableReason: trimmedReason,
+        needsReplacement: true,
+        replacementRequestId: null,
+        rejectionReason: null,
+        receivedById: null,
+        receivedAt: null,
+        approvedById: autoApprovePurchase ? user.employeeId : null,
+        approvedAt: autoApprovePurchase ? new Date() : null,
+        items: {
+          deleteMany: {},
+          create: [
+            {
+              name: itemTitle,
+              quantity: itemQty,
+              unit: itemUnit,
+              category: itemCat,
+            },
+          ],
         },
-        include: {
-          requester: {
-            include: {
-              user: { select: { role: true } },
+      },
+      include: {
+        requester: {
+          include: {
+            user: { select: { role: true } },
+          },
+        },
+        approvedBy: true,
+        receivedBy: true,
+        items: {
+          include: {
+            inventoryItem: {
+              select: { id: true, name: true, quantity: true, unit: true, type: true },
             },
           },
-          approvedBy: true,
-          receivedBy: true,
-          items: {
-            include: {
-              inventoryItem: {
-                select: { id: true, name: true, quantity: true, unit: true, type: true },
-              },
-            },
-          },
         },
-      });
-
-      return { updated: updatedReq, replacementRequest: createdReplacement };
+      },
     });
 
-    await recordMaintenanceAudit(user.id, "MARK_UNREPAIRABLE", {
+    await recordMaintenanceAudit(user.id, "CONVERT_UNREPAIRABLE_TO_PURCHASE", {
       id: updated.id,
-      title: updated.title,
+      previousType: request.type,
+      newType: updated.type,
+      previousTitle: request.title,
+      newTitle: updated.title,
+      previousStatus: request.status,
+      newStatus: updated.status,
       reason: trimmedReason,
-      needsReplacement: shouldCreateReplacement,
-      replacementRequestId: replacementRequest?.id ?? null,
+      item: { name: itemTitle, quantity: itemQty, unit: itemUnit, category: itemCat },
     });
 
     try {
       const requesterUserId = request.requester.user?.id;
       if (requesterUserId) {
-        let msg =
-          `🔧⚠️ <b>Ремонт невозможен (не подлежит ремонту)</b>\n\n` +
+        const msg =
+          `🔧➡️🛒 <b>Ремонт невозможен — заявка переведена в «Покупка»</b>\n\n` +
           `🔢 Заявка #${updated.id}: ${updated.title}\n` +
-          `📝 Обоснование: ${trimmedReason}\n`;
-        if (replacementRequest) {
-          msg += `\n🛒 Автоматически создана заявка на замену #${replacementRequest.id}: ${replacementRequest.title}`;
-        }
+          `📦 Позиция к покупке: ${itemTitle} (${itemQty} ${itemUnit})\n` +
+          `📝 Обоснование: ${trimmedReason}`;
         await sendTelegramMessage(requesterUserId, msg);
       }
-      if (replacementRequest && replacementRequest.status === "PENDING") {
+      if (updated.status === "PENDING") {
         await notifyRole(
           "DIRECTOR",
-          `🛒 <b>Требуется замена на новое (акт неремонтопригодности)</b>\n\n` +
-            `🔢 Новая заявка #${replacementRequest.id}: ${replacementRequest.title}\n` +
-            `🔗 По ремонту #${updated.id}\n` +
+          `🛒 <b>Требуется одобрение покупки (ремонт невозможен)</b>\n\n` +
+            `🔢 Заявка #${updated.id}: ${updated.title}\n` +
+            `📦 Позиция: ${itemTitle} (${itemQty} ${itemUnit})\n` +
             `📝 Обоснование: ${trimmedReason}`
+        );
+      } else if (updated.status === "APPROVED" && user.role !== "ZAVHOZ") {
+        await notifyRole(
+          "ZAVHOZ",
+          `🛒 <b>Заявка #${updated.id} переведена в «Покупка» и одобрена</b>\n\n` +
+            `📝 Позиция: ${itemTitle} (${itemQty} ${itemUnit})\n` +
+            `⚡ Готова к закупке`
         );
       }
     } catch (error) {
       console.error("Ошибка отправки Telegram уведомления (unrepairable):", error);
     }
 
-    return res.json({ request: updated, replacementRequest });
-  }
-);
-
-// POST /api/maintenance/:id/recreate-replacement - создать заявку на замену повторно, если связанная заявка отсутствует или была удалена
-router.post(
-  "/:id/recreate-replacement",
-  checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "ZAVHOZ"]),
-  validate(recreateReplacementMaintenanceSchema),
-  async (req, res) => {
-    const id = Number(req.params.id);
-    const user = req.user!;
-    const {
-      replacementTitle,
-      replacementQuantity,
-      replacementUnit,
-      replacementCategory,
-      replacementNote,
-    } = req.body || {};
-
-    const request = await prisma.maintenanceRequest.findUnique({
-      where: { id },
-      include: {
-        requester: {
-          include: {
-            user: { select: { id: true, role: true } },
-          },
-        },
-      },
-    });
-
-    if (!request) {
-      return res.status(404).json({ message: "Заявка не найдена" });
-    }
-
-    if (request.type !== "REPAIR" || !request.isUnrepairable) {
-      return res.status(400).json({ message: "Повторное создание замены доступно только для неремонтопригодных заявок" });
-    }
-
-    if (request.replacementRequestId) {
-      const existingReplacement = await prisma.maintenanceRequest.findUnique({
-        where: { id: request.replacementRequestId },
-        select: { id: true, status: true },
-      });
-      if (existingReplacement) {
-        return res.status(409).json({
-          message: `Связанная заявка на замену #${existingReplacement.id} уже существует`,
-        });
-      }
-    }
-
-    const reasonText = (request.unrepairableReason || request.rejectionReason || "Ремонту не подлежит").trim();
-
-    const { updated, replacementRequest } = await prisma.$transaction(async (tx) => {
-      const createdReplacement = await createReplacementRequestTx(tx, request, user, {
-        reason: reasonText,
-        replacementTitle,
-        replacementQuantity,
-        replacementUnit,
-        replacementCategory,
-        replacementNote,
-      });
-
-      const updatedReq = await tx.maintenanceRequest.update({
-        where: { id },
-        data: {
-          status: "REJECTED",
-          needsReplacement: true,
-          replacementRequestId: createdReplacement.id,
-        },
-        include: {
-          requester: {
-            include: {
-              user: { select: { role: true } },
-            },
-          },
-          approvedBy: true,
-          receivedBy: true,
-          items: {
-            include: {
-              inventoryItem: {
-                select: { id: true, name: true, quantity: true, unit: true, type: true },
-              },
-            },
-          },
-        },
-      });
-
-      return { updated: updatedReq, replacementRequest: createdReplacement };
-    });
-
-    await recordMaintenanceAudit(user.id, "RECREATE_REPLACEMENT_REQUEST", {
-      repairRequestId: updated.id,
-      previousMissingReplacementId: request.replacementRequestId,
-      newReplacementRequestId: replacementRequest.id,
-    });
-
-    try {
-      if (replacementRequest.status === "PENDING") {
-        await notifyRole(
-          "DIRECTOR",
-          `🛒 <b>Создана заявка на замену (повторно по акту неремонтопригодности)</b>\n\n` +
-            `🔢 Новая заявка #${replacementRequest.id}: ${replacementRequest.title}\n` +
-            `🔗 По ремонту #${updated.id}\n` +
-            `📝 Обоснование: ${reasonText}`
-        );
-      }
-    } catch (error) {
-      console.error("Ошибка отправки Telegram уведомления (recreate-replacement):", error);
-    }
-
-    return res.status(201).json({ request: updated, replacementRequest });
+    return res.json({ request: updated });
   }
 );
 
