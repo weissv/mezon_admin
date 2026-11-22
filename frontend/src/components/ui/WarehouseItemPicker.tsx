@@ -136,7 +136,7 @@ export function WarehouseItemPicker({
             )}
             {selectedCategory && (
               <span
-                className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                className={`text-[11px] uppercase font-bold px-1.5 py-0.5 rounded shrink-0 ${
                   itemCategoryColors[selectedCategory] || 'bg-gray-100 text-gray-700'
                 }`}
               >
@@ -238,7 +238,7 @@ export function WarehouseItemPicker({
                       <div className="flex items-center gap-2">
                         <span className="font-semibold truncate">{item.name}</span>
                         {item.type && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-fill-tertiary text-text-secondary">
+                          <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-fill-tertiary text-text-secondary">
                             {item.type === 'STATIONERY'
                               ? 'Канцтовары'
                               : item.type === 'HOUSEHOLD'

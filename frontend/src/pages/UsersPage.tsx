@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Lock, Shield, Users } from 'lucide-react';
-import { PageHeader, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageStack } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { RolesPermissionsView } from './users/RolesPermissionsView';
 import { UsersDirectoryView } from './users/UsersDirectoryView';
@@ -21,27 +21,25 @@ export default function UsersPage() {
             {activeTab === 'users' ? 'Каталог учётных записей' : 'Матрица ролей'}
           </span>
         }
-        description="Учётные записи, роли и права доступа теперь собраны в одном плотном контуре. Переключайтесь между каталогом пользователей и матрицей ролей без визуального разрыва."
+        description="Учётные записи сотрудников, роли и права доступа к модулям."
       />
 
-      <PageToolbar>
-        <div className="mezon-toolbar-group">
-          <Button
-            variant={activeTab === 'users' ? 'default' : 'outline'}
+      <div>
+        <div className="mezon-tabs">
+          <button type="button" className={`mezon-tab${activeTab === 'users' ? ' mezon-tab--active' : ''}`}
             onClick={() => setActiveTab('users')}
           >
             <Users className="h-4 w-4" />
             Пользователи
-          </Button>
-          <Button
-            variant={activeTab === 'roles' ? 'default' : 'outline'}
+          </button>
+          <button type="button" className={`mezon-tab${activeTab === 'roles' ? ' mezon-tab--active' : ''}`}
             onClick={() => setActiveTab('roles')}
           >
             <Lock className="h-4 w-4" />
             Роли и права
-          </Button>
+          </button>
         </div>
-      </PageToolbar>
+      </div>
 
       {activeTab === 'users' ? <UsersDirectoryView /> : <RolesPermissionsView />}
     </PageStack>

@@ -23,9 +23,10 @@ import { SupplierForm} from '../components/forms/SupplierForm';
 import { useOneCProcurementInvoices} from '../features/onec';
 import { api} from '../lib/api';
 import { useAuth} from '../hooks/useAuth';
-import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageStack } from '../components/ui/page';
+import { sumFormatter } from "../lib/utils";
 
-const currency = new Intl.NumberFormat('uz-UZ', { style: 'currency', currency: 'UZS', maximumFractionDigits: 0});
+const currency = sumFormatter;
 
 export default function ProcurementPage() {
   const [viewMode, setViewMode] = useState<'orders' | 'suppliers' | 'invoices'>('orders');
@@ -33,55 +34,40 @@ export default function ProcurementPage() {
   return (
   <PageStack>
   <PageHeader
-  eyebrow="Procurement"
   title="Закупки"
-  description="Управление заказами, поставщиками и накладными в одном рабочем пространстве."
-  icon={<ShoppingCart className="h-5 w-5"/>}
-  meta={<span className="mezon-badge macos-badge-neutral">{viewMode === 'orders' ? 'Заказы' : viewMode === 'suppliers' ? 'Поставщики' : 'Накладные 1С'}</span>}
+  description="Заказы, поставщики и накладные из 1С."
   />
-  <PageToolbar>
-  <div className="flex gap-1 bg-fill-tertiary p-1 rounded-lg">
+  <div>
+  <div className="mezon-tabs">
   <button
  onClick={() => setViewMode('orders')}
- className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium uppercase tracking-widest macos-transition ${
- viewMode === 'orders'
- ? 'bg-white text-macos-blue shadow-sm'
- : 'text-secondary hover:text-gray-800'
-}`}
+ className={`mezon-tab${viewMode === 'orders' ? ' mezon-tab--active' : ''}`}
  >
  <Package className="h-4 w-4"/>
  Заказы
  </button>
  <button
  onClick={() => setViewMode('suppliers')}
- className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium uppercase tracking-widest macos-transition ${
- viewMode === 'suppliers'
- ? 'bg-white text-macos-blue shadow-sm'
- : 'text-secondary hover:text-gray-800'
-}`}
+ className={`mezon-tab${viewMode === 'suppliers' ? ' mezon-tab--active' : ''}`}
  >
  <Users className="h-4 w-4"/>
  Поставщики
  </button>
  <button
  onClick={() => setViewMode('invoices')}
- className={`flex items-center gap-2 px-4 py-2 rounded-md text-[11px] font-medium uppercase tracking-widest macos-transition ${
- viewMode === 'invoices'
- ? 'bg-white text-macos-blue shadow-sm'
- : 'text-secondary hover:text-gray-800'
-}`}
+ className={`mezon-tab${viewMode === 'invoices' ? ' mezon-tab--active' : ''}`}
  >
  <FileText className="h-4 w-4"/>
   Накладные 1С
   </button>
   </div>
-  </PageToolbar>
+  </div>
 
-  <PageSection>
+  <div>
   {viewMode === 'orders' && <OrdersView />}
   {viewMode === 'suppliers' && <SuppliersView />}
   {viewMode === 'invoices' && <IncomingInvoicesView />}
-  </PageSection>
+  </div>
   </PageStack>
   );
 }
@@ -191,7 +177,7 @@ function OrdersView() {
  const [receiveRecipientId, setReceiveRecipientId] = useState<string>('');
  const [employees, setEmployees] = useState<Array<{ id: number; firstName: string; lastName: string; position?: string; status?: string }>>([]);
 
- const currency = new Intl.NumberFormat('uz-UZ', { style: 'currency', currency: 'UZS', maximumFractionDigits: 0});
+ const currency = sumFormatter;
 
  const fetchOrders = useCallback(async () => {
  setLoading(true);
@@ -418,97 +404,63 @@ function OrdersView() {
 
  return (
  <>
- {/* Статистика (мини-дашборд) */}
+ {/* Показатели */}
  {stats && (
- <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
- <div className="bg-white border border-[rgba(0,0,0,0.08)] rounded-xl p-4 flex items-center gap-3">
- <div className="p-2.5 rounded-lg bg-tint-blue">
- <Package className="h-5 w-5 text-macos-blue"/>
+ <dl className="mezon-stats mb-4">
+ <div className="mezon-stat">
+ <dt className="mezon-stat__label">Всего заказов</dt>
+ <dd className="mezon-stat__value">{stats.total}</dd>
  </div>
- <div>
- <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-gray-800">{stats.total}</p>
- <p className="text-xs text-secondary">Всего заказов</p>
+ <div className="mezon-stat">
+ <dt className="mezon-stat__label"><span className="mezon-filter-chip__dot mezon-filter-chip__dot--warning" />На рассмотрении</dt>
+ <dd className="mezon-stat__value">{(stats.byStatus?.['PENDING'] || 0) + (stats.byStatus?.['DRAFT'] || 0)}</dd>
  </div>
+ <div className="mezon-stat">
+ <dt className="mezon-stat__label"><span className="mezon-filter-chip__dot mezon-filter-chip__dot--accent" />В процессе</dt>
+ <dd className="mezon-stat__value">{(stats.byStatus?.['ORDERED'] || 0) + (stats.byStatus?.['DELIVERED'] || 0)}</dd>
  </div>
- <div className="bg-white border border-[rgba(0,0,0,0.08)] rounded-xl p-4 flex items-center gap-3">
- <div className="p-2.5 rounded-lg bg-[rgba(255,204,0,0.06)]">
- <Clock className="h-5 w-5 text-macos-orange"/>
+ <div className="mezon-stat">
+ <dt className="mezon-stat__label">Потрачено</dt>
+ <dd className="mezon-stat__value">{currency.format(stats.totalSpent || 0)}</dd>
  </div>
- <div>
- <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-gray-800">{(stats.byStatus?.['PENDING'] || 0) + (stats.byStatus?.['DRAFT'] || 0)}</p>
- <p className="text-xs text-secondary">На рассмотрении</p>
- </div>
- </div>
- <div className="bg-white border border-[rgba(0,0,0,0.08)] rounded-xl p-4 flex items-center gap-3">
- <div className="p-2.5 rounded-lg bg-[rgba(52,199,89,0.06)]">
- <TrendingUp className="h-5 w-5 text-macos-green"/>
- </div>
- <div>
- <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-gray-800">{(stats.byStatus?.['ORDERED'] || 0) + (stats.byStatus?.['DELIVERED'] || 0)}</p>
- <p className="text-xs text-secondary">В процессе</p>
- </div>
- </div>
- <div className="bg-white border border-[rgba(0,0,0,0.08)] rounded-xl p-4 flex items-center gap-3">
- <div className="p-2.5 rounded-lg bg-emerald-50">
- <DollarSign className="h-5 w-5 text-emerald-600"/>
- </div>
- <div>
- <p className="text-lg font-bold text-gray-800">{currency.format(stats.totalSpent || 0)}</p>
- <p className="text-xs text-secondary">Общие расходы</p>
- </div>
- </div>
- </div>
+ </dl>
  )}
 
- {/* Фильтры */}
- <div className="bg-white border border-[rgba(0,0,0,0.08)] rounded-xl p-4 mb-4">
- <div className="flex flex-wrap gap-3 items-end">
- <div className="flex-1 min-w-[220px]">
- <label className="block text-xs font-medium text-secondary mb-1">Поиск</label>
- <div className="relative">
- <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-tertiary"/>
+ {/* Фильтры и создание */}
+ <div className="mb-4 flex flex-wrap items-center gap-2">
+ <div className="mezon-input-shell max-w-[320px]">
+ <Search className="mezon-input-shell__icon h-4 w-4"/>
  <Input
- placeholder="Поиск по номеру, названию..."
+ placeholder="Номер или название"
  value={searchQuery}
  onChange={(e) => setSearchQuery(e.target.value)}
- className="pl-10"
  />
  </div>
- </div>
- <div>
- <label className="block text-xs font-medium text-secondary mb-1">Статус</label>
- <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="px-3 py-2 mezon-field rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+ <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="mezon-field w-44" aria-label="Статус">
  <option value="">Все статусы</option>
  {Object.entries(purchaseOrderStatusLabels).map(([k, v]) => (
  <option key={k} value={k}>{v}</option>
  ))}
  </select>
- </div>
- <div>
- <label className="block text-xs font-medium text-secondary mb-1">Тип</label>
- <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="px-3 py-2 mezon-field rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+ <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="mezon-field w-40" aria-label="Тип закупки">
  <option value="">Все типы</option>
  <option value="PLANNED">Плановая</option>
  <option value="OPERATIONAL">Оперативная</option>
  </select>
- </div>
- <div>
- <Button variant="outline"size="sm"onClick={() => { fetchOrders(); fetchStats();}} className="h-[38px]">
+ <button type="button" className="mezon-icon-btn" onClick={() => { fetchOrders(); fetchStats();}} title="Обновить" aria-label="Обновить">
  <RefreshCw className="h-4 w-4"/>
- </Button>
- </div>
+ </button>
 
  {canCreate && (
- <div className="flex gap-2 ml-auto">
- <Button onClick={() => handleCreate('PLANNED')} className="bg-macos-blue hover:bg-blue-700 shadow-sm">
- <PlusCircle className="mr-2 h-4 w-4"/> Плановая закупка
+ <div className="ml-auto flex gap-2">
+ <Button variant="outline" onClick={() => handleCreate('OPERATIONAL')}>
+ <PlusCircle className="h-4 w-4"/> Оперативная
  </Button>
- <Button onClick={() => handleCreate('OPERATIONAL')} className="bg-macos-red hover:bg-red-700 shadow-sm">
- <PlusCircle className="mr-2 h-4 w-4"/> Оперативная
+ <Button onClick={() => handleCreate('PLANNED')}>
+ <PlusCircle className="h-4 w-4"/> Плановая закупка
  </Button>
  </div>
  )}
- </div>
  </div>
 
  {/* Таблица заказов */}
@@ -566,7 +518,7 @@ function OrdersView() {
  <td className="p-3">{getStatusBadge(order.status)}</td>
  <td className="p-3">
  {hasInventoryLinks ? (
- <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${allLinked ? 'bg-[rgba(52,199,89,0.12)] text-macos-green' : 'bg-[rgba(255,204,0,0.12)] text-macos-orange'}`}>
+ <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${allLinked ? 'bg-[rgba(30,138,90,0.12)] text-macos-green' : 'bg-[rgba(196,111,0,0.12)] text-macos-orange'}`}>
  <Link2 className="h-3 w-3"/>
  {allLinked ? 'Связан' : 'Частично'}
  </span>
@@ -679,7 +631,7 @@ function OrdersView() {
  )}
 
  {viewOrder.rejectionReason && (
- <div className="p-3 bg-[rgba(255,59,48,0.06)] border border-red-200 rounded-lg text-sm text-macos-red">
+ <div className="p-3 bg-[rgba(204,58,47,0.06)] border border-red-200 rounded-lg text-sm text-macos-red">
  <div className="flex items-center gap-1.5 mb-1 font-medium">
  <AlertCircle className="h-4 w-4"/>
  Причина отклонения
@@ -689,7 +641,7 @@ function OrdersView() {
  )}
 
  {viewOrder.receiveNote && (
- <div className="bg-[rgba(52,199,89,0.06)] border border-green-200 rounded-lg p-3 text-sm text-macos-green">
+ <div className="bg-[rgba(30,138,90,0.06)] border border-green-200 rounded-lg p-3 text-sm text-macos-green">
  <p className="font-medium mb-0.5">Примечание приёмки</p>
  {viewOrder.receiveNote}
  </div>
@@ -872,7 +824,7 @@ function OrdersView() {
  {/* Модал удаления */}
  <Modal isOpen={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} title="Подтверждение удаления">
  <div className="p-4 space-y-4">
- <div className="flex items-start gap-3 p-4 bg-[rgba(255,59,48,0.06)] border border-red-200 rounded-lg">
+ <div className="flex items-start gap-3 p-4 bg-[rgba(204,58,47,0.06)] border border-red-200 rounded-lg">
  <AlertTriangle className="h-6 w-6 text-macos-red flex-shrink-0 mt-0.5"/>
  <div>
  <h4 className="font-semibold text-red-800">Внимание!</h4>
@@ -997,7 +949,7 @@ function SuppliersView() {
  <div key={s.id} className="bg-white border border-[rgba(0,0,0,0.08)] rounded-xl p-4 hover:shadow-md transition-shadow">
  <div className="flex justify-between items-start mb-3">
  <div className="flex items-center gap-2">
- <div className={`w-2 h-2 rounded-full ${s.isActive ? 'bg-[rgba(52,199,89,0.06)]0' : 'bg-gray-400'}`} />
+ <div className={`w-2 h-2 rounded-full ${s.isActive ? 'bg-[rgba(30,138,90,0.06)]0' : 'bg-gray-400'}`} />
  <h3 className="font-semibold text-gray-800">{s.name}</h3>
  </div>
  {canManage && (
@@ -1032,7 +984,7 @@ function SuppliersView() {
  )}
  </div>
  <div className="mt-3 pt-3 border-t border-[rgba(0,0,0,0.04)] flex justify-between items-center">
- <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${s.isActive ? 'bg-[rgba(52,199,89,0.12)] text-macos-green' : 'bg-fill-tertiary text-secondary'}`}>
+ <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${s.isActive ? 'bg-[rgba(30,138,90,0.12)] text-macos-green' : 'bg-fill-tertiary text-secondary'}`}>
  {s.isActive ? 'Активен' : 'Неактивен'}
  </span>
  <span className="text-xs text-secondary">{s._count?.orders ?? 0} заказ(ов)</span>
@@ -1048,7 +1000,7 @@ function SuppliersView() {
 
  <Modal isOpen={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} title="Подтверждение удаления">
  <div className="p-4 space-y-4">
- <div className="flex items-start gap-3 p-4 bg-[rgba(255,59,48,0.06)] border border-red-200 rounded-lg">
+ <div className="flex items-start gap-3 p-4 bg-[rgba(204,58,47,0.06)] border border-red-200 rounded-lg">
  <AlertTriangle className="h-6 w-6 text-macos-red flex-shrink-0 mt-0.5"/>
  <div>
  <h4 className="font-semibold text-red-800">Внимание!</h4>

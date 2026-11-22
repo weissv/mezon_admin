@@ -99,11 +99,11 @@
   border-radius: 50%;
   flex-shrink: 0;
 }
-.bento-card[data-cat="kpi"]       .bento-card__dot { background: #6366F1; }
-.bento-card[data-cat="finance"]   .bento-card__dot { background: #10B981; }
-.bento-card[data-cat="operations"].bento-card__dot { background: #F59E0B; }
+.bento-card[data-cat="kpi"]       .bento-card__dot { background: var(--accent); }
+.bento-card[data-cat="finance"]   .bento-card__dot { background: var(--color-green); }
+.bento-card[data-cat="operations"].bento-card__dot { background: var(--color-orange); }
 .bento-card[data-cat="hr"]        .bento-card__dot { background: #E11D48; }
-.bento-card[data-cat="alerts"]    .bento-card__dot { background: #DC2626; }
+.bento-card[data-cat="alerts"]    .bento-card__dot { background: var(--color-red); }
 .bento-card[data-cat="activity"]  .bento-card__dot { background: #7C3AED; }
 .bento-card[data-cat="actions"]   .bento-card__dot { background: #2563EB; }
 .bento-card:not([data-cat])       .bento-card__dot { background: var(--mezon-accent); }
@@ -207,23 +207,23 @@
   overflow: hidden;
 }
 .bento-overview__metric--default {
-  background: linear-gradient(145deg, #F8FAFC 0%, #F1F5F9 100%);
+  background: linear-gradient(145deg, var(--fill-quaternary) 0%, #F1F5F9 100%);
   border: 1px solid rgba(0,0,0,0.06);
 }
 .bento-overview__metric--info {
-  background: linear-gradient(145deg, #EFF6FF 0%, #DBEAFE 100%);
+  background: linear-gradient(145deg, var(--tint-blue) 0%, #DBEAFE 100%);
   border: 1px solid rgba(37,99,235,0.10);
 }
 .bento-overview__metric--success {
-  background: linear-gradient(145deg, #ECFDF5 0%, #D1FAE5 100%);
+  background: linear-gradient(145deg, var(--tint-green) 0%, #D1FAE5 100%);
   border: 1px solid rgba(16,185,129,0.10);
 }
 .bento-overview__metric--warning {
-  background: linear-gradient(145deg, #FFFBEB 0%, #FEF3C7 100%);
+  background: linear-gradient(145deg, var(--tint-orange) 0%, #FEF3C7 100%);
   border: 1px solid rgba(245,158,11,0.12);
 }
 .bento-overview__metric--danger {
-  background: linear-gradient(145deg, #FEF2F2 0%, #FEE2E2 100%);
+  background: linear-gradient(145deg, var(--tint-red) 0%, #FEE2E2 100%);
   border: 1px solid rgba(220,38,38,0.10);
 }
 
@@ -469,8 +469,8 @@
   letter-spacing: -0.035em;
   line-height: 1;
 }
-.bento-finance__balance-value--pos { color: #059669; }
-.bento-finance__balance-value--neg { color: #DC2626; }
+.bento-finance__balance-value--pos { color: var(--color-green); }
+.bento-finance__balance-value--neg { color: var(--color-red); }
 
 .bento-finance__row {
   display: grid;
@@ -526,26 +526,28 @@
   transition: transform 150ms ease, background 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
   text-align: left;
   position: relative;
-  box-shadow: var(--shadow-subtle);
-  min-height: 48px;
+  min-height: 50px;
 }
 
 .bento-action-btn:hover {
-  background: var(--surface-primary);
-  border-color: rgba(0, 122, 255, 0.3);
-  transform: translateY(-1.5px);
-  box-shadow: var(--shadow-card);
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
 }
+.bento-action-btn:hover .bento-action-btn__icon {
+  background: var(--accent) !important;
+}
+.bento-action-btn:hover .bento-action-btn__icon svg { color: #fff !important; }
+.bento-action-btn:active { transform: scale(0.985); }
 
 .bento-action-btn--pinned {
-  border-color: rgba(0, 122, 255, 0.35);
-  background: var(--tint-blue);
+  border-color: var(--accent-border);
 }
 
 .bento-action-btn__icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  transition: background var(--duration-fast) var(--ease-out);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -553,8 +555,8 @@
 }
 
 .bento-action-btn__label {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 550;
   color: var(--text-primary);
   line-height: 1.2;
   display: -webkit-box;
@@ -570,7 +572,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--color-blue);
+  background: var(--accent);
 }
 
 /* ================================================================
@@ -605,8 +607,8 @@
   letter-spacing: -0.035em;
   line-height: 1;
 }
-.bento-forecast__net-value--pos { color: #059669; }
-.bento-forecast__net-value--neg { color: #DC2626; }
+.bento-forecast__net-value--pos { color: var(--color-green); }
+.bento-forecast__net-value--neg { color: var(--color-red); }
 
 .bento-forecast__bars {
   display: flex;
@@ -622,8 +624,8 @@
   min-height: 4px;
   transition: height 300ms ease;
 }
-.bento-forecast__bar--pos { background: rgba(16,185,129,0.7); }
-.bento-forecast__bar--neg { background: rgba(220,38,38,0.55); }
+.bento-forecast__bar--pos { background: var(--chart-3); }
+.bento-forecast__bar--neg { background: var(--chart-6); }
 
 .bento-forecast__row {
   display: grid;
@@ -978,8 +980,8 @@
 }
 
 .bento-inventory-row__fill { height: 100%; border-radius: 3px; }
-.bento-inventory-row__fill--critical { background: #EF4444; }
-.bento-inventory-row__fill--warn     { background: #F59E0B; }
+.bento-inventory-row__fill--critical { background: var(--color-red); }
+.bento-inventory-row__fill--warn     { background: var(--color-orange); }
 
 .bento-inventory-row__qty {
   font-size: 10px;
@@ -1310,7 +1312,7 @@
   transition: background var(--duration-fast) ease;
 }
 .personalization-toggle input:checked + .personalization-toggle__track {
-  background: var(--color-blue);
+  background: var(--accent);
 }
 .personalization-toggle__thumb {
   position: absolute;
@@ -1443,3 +1445,199 @@
   }
 }
 
+
+/* ================================================================
+   DASHBOARD COVER — the one bold moment of the interface.
+   Deep plum surface, the "//" from the Mezon mark as a giant
+   watermark, greeting set in the brand display face.
+   ================================================================ */
+.mezon-cover {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 22px;
+  color: #fff;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(154, 63, 124, 0.95) 0%, rgba(154, 63, 124, 0) 55%),
+    var(--brand-plum-deep);
+  box-shadow: 0 18px 40px -18px rgba(94, 37, 73, 0.55);
+}
+
+.mezon-cover__motif {
+  position: absolute;
+  right: -0.06em;
+  top: -0.32em;
+  z-index: -1;
+  font-family: var(--font-brand);
+  font-weight: 600;
+  font-size: clamp(220px, 26vw, 380px);
+  line-height: 1;
+  letter-spacing: -0.12em;
+  color: rgba(255, 255, 255, 0.07);
+  user-select: none;
+  pointer-events: none;
+}
+
+.mezon-cover__head {
+  padding: 28px 32px 24px;
+  max-width: 760px;
+}
+
+.mezon-cover__date {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.mezon-cover__title {
+  margin-top: 8px;
+  font-family: var(--font-brand);
+  font-weight: 500;
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.mezon-cover__summary {
+  margin-top: 10px;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.82);
+  max-width: 62ch;
+}
+
+.mezon-cover__signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.mezon-cover__signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  transition: background var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+button.mezon-cover__signal { cursor: pointer; }
+button.mezon-cover__signal:hover { background: rgba(255, 255, 255, 0.18); }
+button.mezon-cover__signal:active { transform: scale(0.98); }
+.mezon-cover__signal svg:first-child { color: #F2C98A; }
+.mezon-cover__signal--danger svg:first-child { color: #F4A79F; }
+.mezon-cover__signal--calm svg:first-child { color: #9FD9BC; }
+
+.mezon-cover__signal-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-plum-deep);
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.mezon-cover__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.mezon-cover__metric {
+  padding: 18px 24px 20px 32px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+.mezon-cover__metric:first-child { border-left: 0; }
+
+.mezon-cover__metric dt {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.mezon-cover__value {
+  margin-top: 6px;
+  font-family: var(--font-brand);
+  font-weight: 500;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mezon-cover__hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.mezon-cover__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mezon-cover__stamp {
+  position: absolute;
+  top: 28px;
+  right: 32px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Section heading above the widget grid */
+.mezon-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 4px;
+}
+.mezon-section-head__title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+.mezon-section-head__hint {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  margin-left: 10px;
+  font-weight: 400;
+}
+.mezon-section-head__actions {
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 768px) {
+  .mezon-cover { border-radius: 18px; }
+  .mezon-cover__head { padding: 22px 20px 20px; }
+  .mezon-cover__stamp { display: none; }
+  .mezon-cover__metrics { grid-template-columns: repeat(2, 1fr); }
+  .mezon-cover__metric { padding: 16px 20px; }
+  .mezon-cover__metric:nth-child(odd) { border-left: 0; }
+  .mezon-cover__metric:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .mezon-cover__value { font-size: 26px; }
+  .mezon-section-head__hint { display: none; }
+}

@@ -11,7 +11,7 @@ interface UnitEcon {
 const formatCompact = (n: number) =>
   new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
-const BAR_COLORS = ['#EC4899', '#3B82F6', '#F59E0B', '#6366F1', '#10B981', '#F43F5E'];
+const BAR_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)'];
 
 export default function UnitEconomicsWidget({ data }: { data: UnitEcon | undefined }) {
   if (!data) return null;
@@ -21,10 +21,10 @@ export default function UnitEconomicsWidget({ data }: { data: UnitEcon | undefin
   return (
     <div className="flex flex-col gap-3.5 h-full">
       {/* Hero card */}
-      <div className="p-3.5 rounded-xl bg-surface-primary dark:bg-slate-800/60 border border-separator/40 shadow-subtle flex items-center justify-between">
+      <div className="p-3.5 rounded-xl border border-separator flex items-center justify-between">
         <div>
           <span className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wider">Себестоимость / ребёнок</span>
-          <p className="text-[26px] font-black text-text-primary tracking-tight leading-tight tabular-nums">
+          <p className="text-[26px] font-semibold text-text-primary tracking-tight leading-tight tabular-nums">
             {formatCompact(data.costPerChild ?? 0)}
           </p>
           <span className="text-[11px] text-text-tertiary">в месяц</span>

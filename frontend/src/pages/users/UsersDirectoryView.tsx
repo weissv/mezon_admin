@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Edit, RotateCcw, Search, Trash2, UserPlus } from 'lucide-react';
+import { Edit, RotateCcw, Search, Trash2, UserPlus, Pencil } from "lucide-react";
+import { RowAction, RowActions } from "../../components/ui/RowActions";
 import { toast } from 'sonner';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../../components/Modal';
 import { DataTable, Column } from '../../components/DataTable/DataTable';
@@ -7,7 +8,6 @@ import { UserForm } from '../../components/forms/UserForm';
 import { EmptyListState, ErrorState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/input';
 import { LoadingCard } from '../../components/ui/LoadingState';
-import { PageToolbar } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../lib/api';
@@ -92,39 +92,27 @@ export function UsersDirectoryView() {
       key: 'actions',
       header: 'Действия',
       render: (row) => (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
+        <RowActions>
+          <RowAction
+            label={`Редактировать пользователя ${row.email}`}
+            icon={<Pencil />}
             onClick={() => {
               setEditingUser(row);
               setIsModalOpen(true);
             }}
-            aria-label={`Редактировать пользователя ${row.email}`}
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
+          />
           {row.status === 'ACTIVE' ? (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setDeleteTarget(row)}
-              aria-label={`Деактивировать пользователя ${row.email}`}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <RowAction label={`Деактивировать пользователя ${row.email}`} tone="danger" icon={<Trash2 />} onClick={() => setDeleteTarget(row)} />
           ) : (
-            <Button
-              variant="secondary"
-              size="sm"
+            <RowAction
+              label={`Восстановить пользователя ${row.email}`}
+              tone="success"
+              icon={<RotateCcw />}
               onClick={() => handleRestore(row)}
               disabled={restoringId === row.id}
-              aria-label={`Восстановить пользователя ${row.email}`}
-            >
-              <RotateCcw className="h-4 w-4" />
-            </Button>
+            />
           )}
-        </div>
+        </RowActions>
       ),
     },
   ];
@@ -159,36 +147,39 @@ export function UsersDirectoryView() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="mezon-card p-4">
-          <p className="text-sm text-secondary">На странице</p>
-          <p className="mt-1 text-2xl font-semibold">{data.length}</p>
-        </div>
-        <div className="mezon-card p-4">
-          <p className="text-sm text-secondary">Активные</p>
-          <p className="mt-1 text-2xl font-semibold">{counts.active}</p>
-        </div>
-        <div className="mezon-card p-4">
-          <p className="text-sm text-secondary">Деактивированные</p>
-          <p className="mt-1 text-2xl font-semibold">{counts.inactive}</p>
-        </div>
-      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="mezon-tabs" aria-label="Статус учётных записей">
+          {([
+            { id: 'ACTIVE', label: 'Активные', count: counts.active },
+            { id: 'INACTIVE', label: 'Отключённые', count: counts.inactive },
+            { id: 'ALL', label: 'Все', count: 0 },
+          ] as const).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`mezon-tab${statusFilter === tab.id ? ' mezon-tab--active' : ''}`}
+              onClick={() => setStatusFilter(tab.id)}
+            >
+              {tab.label}
+              {tab.count > 0 && <span className="mezon-tab__count">{tab.count}</span>}
+            </button>
+          ))}
+        </nav>
 
-      <PageToolbar>
-        <div className="mezon-toolbar-group">
-          <div className="mezon-input-shell">
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div className="mezon-input-shell max-w-[300px]">
             <Search className="mezon-input-shell__icon h-4 w-4" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по логину, ФИО или должности"
-              className="min-w-[280px]"
+              placeholder="Логин, ФИО или должность"
             />
           </div>
           <select
             value={roleFilter}
             onChange={(event) => setRoleFilter(event.target.value)}
-            className={selectClassName}
+            className={`${selectClassName} w-44`}
+            aria-label="Роль"
           >
             <option value="">Все роли</option>
             {Object.entries(ROLE_LABELS).map(([value, label]) => (
@@ -197,17 +188,6 @@ export function UsersDirectoryView() {
               </option>
             ))}
           </select>
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as 'ACTIVE' | 'INACTIVE' | 'ALL')}
-            className={selectClassName}
-          >
-            <option value="ACTIVE">Только активные</option>
-            <option value="INACTIVE">Только деактивированные</option>
-            <option value="ALL">Все статусы</option>
-          </select>
-        </div>
-        <div className="mezon-toolbar-group">
           <Button
             onClick={() => {
               setEditingUser(null);
@@ -215,21 +195,12 @@ export function UsersDirectoryView() {
             }}
           >
             <UserPlus className="h-4 w-4" />
-            Добавить пользователя
+            Добавить
           </Button>
         </div>
-      </PageToolbar>
+      </div>
 
       <DataTable
-        title="Каталог учётных записей"
-        description="Плотный реестр помогает быстро менять роль, отключать доступ и находить привязку к сотруднику без переходов между экранами."
-        toolbar={
-          <div className="mezon-kicker-list">
-            <span className="mezon-data-table__toolbar-pill">Всего: {total}</span>
-            <span className="mezon-data-table__toolbar-pill">Активные: {counts.active}</span>
-            <span className="mezon-data-table__toolbar-pill">Деактивированные: {counts.inactive}</span>
-          </div>
-        }
         columns={columns}
         data={data}
         page={page}

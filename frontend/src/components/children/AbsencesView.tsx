@@ -62,7 +62,7 @@ export function AbsencesView({ childId}: AbsencesViewProps) {
  <PlusCircle className="mr-2 h-4 w-4"/> Добавить отсутствие
  </Button>
  ) : (
- <form onSubmit={handleAdd} className="rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.74)] p-4 shadow-[0_10px_24px_rgba(15,23,42,0.04)] space-y-4">
+ <form onSubmit={handleAdd} className="mezon-fieldset space-y-4">
  <div>
  <label className="mezon-form-label">Дата начала</label>
  <Input type="date"value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
@@ -89,7 +89,7 @@ export function AbsencesView({ childId}: AbsencesViewProps) {
  </ModalNotice>
  ) : (
  absences.map((absence) => (
- <div key={absence.id} className="flex items-start justify-between gap-4 rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.74)] p-4 shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
+ <div key={absence.id} className="flex items-start justify-between gap-4 rounded-xl border border-border-card bg-bg-inset p-4">
  <div>
  <div className="font-medium text-sm text-primary">
  {new Date(absence.startDate).toLocaleDateString('ru-RU')} &mdash; {new Date(absence.endDate).toLocaleDateString('ru-RU')}

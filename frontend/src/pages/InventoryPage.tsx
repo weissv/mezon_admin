@@ -7,6 +7,7 @@ import { Card } from '../components/Card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/Modal';
+import { RowAction, RowActions } from '../components/ui/RowActions';
 import { Input } from '../components/ui/input';
 import { ShoppingListModal } from '../components/modals/ShoppingListModal';
 import { 
@@ -25,7 +26,8 @@ import {
 } from '../types/inventory';
 import { api } from '../lib/api';
 import { 
-  PlusCircle, 
+  PlusCircle,
+  MinusCircle,
   AlertTriangle, 
   AlertCircle,
   Apple, 
@@ -73,8 +75,8 @@ type MainTab = 'ITEMS' | 'AUDITS' | 'LOGS';
 const selectClassName = 'mezon-field';
 
 const inventoryBadgeColors: Record<InventoryType, string> = {
-  FOOD: 'bg-tint-green text-[#1B7A3D] border-macos-green/20',
-  HOUSEHOLD: 'bg-tint-orange text-[#B25E00] border-macos-orange/20',
+  FOOD: 'bg-tint-green text-[var(--text-success)] border-macos-green/20',
+  HOUSEHOLD: 'bg-tint-orange text-[var(--text-warning)] border-macos-orange/20',
   STATIONERY: 'bg-tint-purple text-macos-purple border-macos-purple/20',
   EQUIPMENT: 'bg-tint-blue text-macos-blue border-macos-blue/20',
   OTHER: 'bg-tint-gray text-text-secondary border-black/10 dark:border-white/10',
@@ -325,29 +327,11 @@ export default function InventoryPage() {
   };
 
   const getStockStatusBadge = (quantity: number, minQuantity: number) => {
-    if (quantity === 0) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/80">
-          <span className="h-1.5 w-1.5 rounded-full bg-rose-600 animate-pulse"/>
-          Нет в наличии
-        </span>
-      );
-    }
-    if (minQuantity > 0 && quantity <= minQuantity) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-500"/>
-          Низкий остаток
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"/>
-        В норме
-      </span>
-    );
+    if (quantity === 0) return <span className="mezon-badge macos-badge-danger">Нет в наличии</span>;
+    if (minQuantity > 0 && quantity <= minQuantity) return <span className="mezon-badge macos-badge-warning">Заканчивается</span>;
+    return <span className="mezon-badge macos-badge-success">В норме</span>;
   };
+
 
   const handleCreate = () => {
     setEditingItem(null);
@@ -744,24 +728,12 @@ export default function InventoryPage() {
     <PageStack className="space-y-6">
       {/* ==================== HERO HEADER ==================== */}
       <PageHeader
-        eyebrow="ERP Operations · Складской Учёт"
-        title="Склад и Материальные Активы"
-        description="Контроль остатков, движение ТМЦ, акты инвентаризации и автоматическая калькуляция закупок."
-        icon={<Archive className="h-5 w-5 text-macos-blue" />}
+        eyebrow="Операции"
+        title="Склад"
+        description="Остатки ТМЦ, движение, инвентаризация и расчёт закупок."
+        icon={<Archive className="h-5 w-5" />}
         meta={
-          <div className="flex items-center gap-2">
-            <Badge variant="outline">{items.length} позиций на складе</Badge>
-            {stats.outOfStock > 0 && (
-              <Badge variant="danger" dot>
-                {stats.outOfStock} нет в наличии
-              </Badge>
-            )}
-            {stats.lowStock > 0 && (
-              <Badge variant="warning" dot>
-                {stats.lowStock} заканчивается
-              </Badge>
-            )}
-          </div>
+          <span className="mezon-badge macos-badge-neutral">{items.length} позиций</span>
         }
         actions={
           <div className="flex gap-2 flex-wrap items-center">
@@ -774,21 +746,8 @@ export default function InventoryPage() {
               onChange={handleSelectImportFile}
             />
 
-            <Button onClick={handleCreate} size="md">
-              <PlusCircle className="mr-1.5 h-4 w-4" /> Добавить товар
-            </Button>
-            <Button
-              variant="outline"
-              size="md"
-              onClick={() => {
-                setActiveTab('AUDITS');
-                handleFetchAudits();
-              }}
-            >
-              <ClipboardCheck className="mr-1.5 h-4 w-4 text-macos-blue" /> Инвентаризация
-            </Button>
-            <Button variant="outline" size="md" onClick={() => setIsModalOpen(true)}>
-              <ShoppingBag className="mr-1.5 h-4 w-4 text-[#1B7A3D]" /> Закупки
+            <Button variant="ghost" size="md" onClick={() => setIsModalOpen(true)}>
+              <ShoppingBag className="h-4 w-4" /> Закупки
             </Button>
             <div className="relative inline-block" ref={exportMenuRef}>
               <Button
@@ -801,7 +760,7 @@ export default function InventoryPage() {
                 {exportingExcel ? (
                   <Loader2 className="h-4 w-4 animate-spin text-macos-blue" />
                 ) : (
-                  <Download className="h-4 w-4 text-macos-blue" />
+                  <Download className="h-4 w-4" />
                 )}
                 <span>
                   {filterType !== 'ALL'
@@ -827,7 +786,7 @@ export default function InventoryPage() {
                         <Download className="h-4 w-4 text-macos-blue" />
                         <span>Текущая категория ({inventoryTypeLabels[filterType] || filterType})</span>
                       </div>
-                      <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-macos-blue/15 text-macos-blue font-semibold">Фильтр</span>
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-macos-blue/15 text-macos-blue font-semibold">Фильтр</span>
                     </button>
                   )}
 
@@ -912,27 +871,30 @@ export default function InventoryPage() {
               size="md"
               onClick={() => fileInputRef.current?.click()}
             >
-              <FileSpreadsheet className="mr-1.5 h-4 w-4 text-emerald-600" />
-              Импорт таблицы
+              <FileSpreadsheet className="h-4 w-4" />
+              Импорт
+            </Button>
+            <Button onClick={handleCreate} size="md">
+              <PlusCircle className="h-4 w-4" /> Добавить товар
             </Button>
           </div>
         }
       />
 
       {/* ==================== MAIN TAB NAVIGATION ==================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-1.5 rounded-2xl bg-surface-primary/80 backdrop-blur-xl border border-black/[0.06] shadow-subtle">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="mezon-tabs">
           <button
             type="button"
             onClick={() => setActiveTab('ITEMS')}
             className={clsx(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer",
+              "mezon-tab",
               activeTab === 'ITEMS'
-                ? 'bg-gradient-to-b from-[#0084FF] to-[#007AFF] text-white shadow-[0_2px_8px_rgba(0,122,255,0.3)]'
-                : 'text-text-secondary hover:text-text-primary hover:bg-fill-quaternary'
+                ? 'mezon-tab--active'
+                : ''
             )}
           >
-            <Layers className="h-4 w-4" /> Остатки на складе ({filteredItems.length})
+            <Layers className="h-4 w-4" /> Остатки
           </button>
 
           <button
@@ -942,13 +904,13 @@ export default function InventoryPage() {
               handleFetchAudits();
             }}
             className={clsx(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer",
+              "mezon-tab",
               activeTab === 'AUDITS'
-                ? 'bg-gradient-to-b from-[#0084FF] to-[#007AFF] text-white shadow-[0_2px_8px_rgba(0,122,255,0.3)]'
-                : 'text-text-secondary hover:text-text-primary hover:bg-fill-quaternary'
+                ? 'mezon-tab--active'
+                : ''
             )}
           >
-            <ClipboardCheck className="h-4 w-4" /> Акты инвентаризации
+            <ClipboardCheck className="h-4 w-4" /> Инвентаризация
           </button>
 
           <button
@@ -958,10 +920,10 @@ export default function InventoryPage() {
               handleLoadAllTransactions();
             }}
             className={clsx(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer",
+              "mezon-tab",
               activeTab === 'LOGS'
-                ? 'bg-gradient-to-b from-[#0084FF] to-[#007AFF] text-white shadow-[0_2px_8px_rgba(0,122,255,0.3)]'
-                : 'text-text-secondary hover:text-text-primary hover:bg-fill-quaternary'
+                ? 'mezon-tab--active'
+                : ''
             )}
           >
             <History className="h-4 w-4" /> Журнал движений
@@ -970,14 +932,14 @@ export default function InventoryPage() {
 
         {/* Global Live Search */}
         {activeTab === 'ITEMS' && (
-          <div className="relative min-w-[280px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-text-tertiary" />
+          <div className="relative w-full max-w-[320px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-tertiary" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Поиск товара или артикула..."
-              className="w-full pl-9 pr-8 py-1.5 text-[13px] bg-white border border-separator/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-macos-blue/40 shadow-subtle"
+              placeholder="Товар или артикул"
+              className="mezon-field pl-9 pr-8"
             />
             {searchQuery && (
               <button
@@ -995,178 +957,123 @@ export default function InventoryPage() {
       {/* ==================== TAB 1: ITEMS LIST (ОСТАТКИ) ==================== */}
       {activeTab === 'ITEMS' && (
         <>
-          {/* CATEGORY BENTO CARDS */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            {filterCards.map(({ type, label, count, icon: Icon }) => {
-              const isActive = filterType === type;
-              return (
-                <div
-                  key={type}
-                  onClick={() => setFilterType(type)}
-                  className={clsx(
-                    "p-4 rounded-2xl border transition-all duration-200 cursor-pointer backdrop-blur-xl select-none",
-                    "bg-surface-primary shadow-[0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)]",
-                    isActive
-                      ? 'ring-2 ring-macos-blue border-macos-blue/30 shadow-[0_4px_16px_rgba(0,122,255,0.15)]'
-                      : 'border-black/[0.06] hover:border-black/15 hover:-translate-y-0.5'
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-tint-blue text-macos-blue flex items-center justify-center border border-macos-blue/20 shrink-0">
-                      <Icon className="h-4.5 w-4.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[12px] font-semibold text-text-tertiary block truncate">{label}</span>
-                      <p className="text-[22px] font-bold tracking-[-0.03em] text-text-primary tabular-nums leading-none mt-0.5">{count}</p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* STOCK STATUS FILTER CHIPS */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-surface-primary/80 backdrop-blur-xl border border-black/[0.06] shadow-subtle text-[12px]">
-            <div className="flex flex-wrap items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-text-tertiary ml-1" />
-              <span className="font-semibold text-text-secondary mr-1">Фильтр остатка:</span>
-
-              <button
-                type="button"
-                onClick={() => setStockStatusFilter('ALL')}
-                className={clsx(
-                  "px-3 py-1 rounded-lg font-medium transition-all cursor-pointer",
-                  stockStatusFilter === 'ALL'
-                    ? 'bg-text-primary text-white shadow-subtle font-semibold'
-                    : 'text-text-secondary hover:text-text-primary hover:bg-fill-quaternary'
-                )}
-              >
-                Все остатки ({stats.all})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStockStatusFilter('NORMAL')}
-                className={clsx(
-                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-medium transition-all cursor-pointer",
-                  stockStatusFilter === 'NORMAL'
-                    ? 'bg-tint-green text-[#1B7A3D] border border-macos-green/30 font-semibold'
-                    : 'text-text-secondary hover:text-[#1B7A3D] hover:bg-tint-green/50'
-                )}
-              >
-                <span className="h-2 w-2 rounded-full bg-macos-green shadow-[0_0_0_2px_rgba(52,199,89,0.2)]" />
-                В норме ({stats.normalStock})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStockStatusFilter('LOW')}
-                className={clsx(
-                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-medium transition-all cursor-pointer",
-                  stockStatusFilter === 'LOW'
-                    ? 'bg-tint-orange text-[#B25E00] border border-macos-orange/30 font-semibold'
-                    : 'text-text-secondary hover:text-[#B25E00] hover:bg-tint-orange/50'
-                )}
-              >
-                <span className="h-2 w-2 rounded-full bg-macos-orange shadow-[0_0_0_2px_rgba(255,149,0,0.2)]" />
-                Низкий остаток ({stats.lowStock})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStockStatusFilter('OUT_OF_STOCK')}
-                className={clsx(
-                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-medium transition-all cursor-pointer",
-                  stockStatusFilter === 'OUT_OF_STOCK'
-                    ? 'bg-tint-red text-macos-red border border-macos-red/30 font-semibold'
-                    : 'text-text-secondary hover:text-macos-red hover:bg-tint-red/50'
-                )}
-              >
-                <span className="h-2 w-2 rounded-full bg-macos-red shadow-[0_0_0_2px_rgba(255,59,48,0.2)] animate-pulse" />
-                Нет в наличии ({stats.outOfStock})
-              </button>
+          {/* Категории и состояние остатка — один ряд фильтров */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="mezon-filter-chips" role="group" aria-label="Категория">
+              {filterCards.map(({ type, label, count }) => {
+                const isActive = filterType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setFilterType(type)}
+                    className={clsx('mezon-filter-chip', isActive && 'mezon-filter-chip--active')}
+                  >
+                    {type === 'ALL' ? 'Все' : label}
+                    <span className="mezon-filter-chip__count">{count}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {(searchQuery || filterType !== 'ALL' || stockStatusFilter !== 'ALL') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setFilterType('ALL');
-                  setStockStatusFilter('ALL');
-                }}
-                className="text-[12px] text-macos-blue hover:underline font-semibold cursor-pointer"
-              >
-                Сбросить фильтры
-              </button>
-            )}
+            <nav className="mezon-tabs" aria-label="Остаток">
+              {([
+                { id: 'ALL', label: 'Любой остаток', count: 0, tone: '' },
+                { id: 'NORMAL', label: 'В норме', count: stats.normalStock, tone: 'success' },
+                { id: 'LOW', label: 'Заканчивается', count: stats.lowStock, tone: 'warning' },
+                { id: 'OUT_OF_STOCK', label: 'Нет', count: stats.outOfStock, tone: 'danger' },
+              ] as const).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setStockStatusFilter(item.id)}
+                  className={clsx('mezon-tab', stockStatusFilter === item.id && 'mezon-tab--active')}
+                >
+                  {item.tone && <span className={`mezon-filter-chip__dot mezon-filter-chip__dot--${item.tone}`} />}
+                  {item.label}
+                  {item.count > 0 && <span className="mezon-tab__count">{item.count}</span>}
+                </button>
+              ))}
+            </nav>
           </div>
 
           {/* MAIN INVENTORY TABLE */}
-          <div className="rounded-2xl border border-black/[0.06] bg-surface-primary shadow-[0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)] overflow-hidden">
+          <div className="mezon-data-table">
             {loading ? (
-              <LoadingCard message="Загружаем остатки со склада..." height={240} />
+              <LoadingCard message="Загружаем остатки…" height={240} className="bg-transparent" />
             ) : filteredItems.length === 0 ? (
               <EmptyListState
-                title={searchQuery ? 'Ничего не найдено' : 'Нет товаров на складе'}
-                description={searchQuery ? `По запросу «${searchQuery}» товары не найдены.` : 'Добавьте первую позицию на склад.'}
-                onAction={handleCreate}
-                actionLabel="Добавить товар"
+                title={searchQuery || filterType !== 'ALL' || stockStatusFilter !== 'ALL' ? 'Ничего не найдено' : 'Склад пока пуст'}
+                description={
+                  searchQuery
+                    ? `По запросу «${searchQuery}» товаров нет. Проверьте написание или сбросьте фильтры.`
+                    : filterType !== 'ALL' || stockStatusFilter !== 'ALL'
+                    ? 'В этой категории нет позиций с таким остатком.'
+                    : 'Добавьте первую позицию или загрузите остатки из Excel.'
+                }
+                onAction={
+                  searchQuery || filterType !== 'ALL' || stockStatusFilter !== 'ALL'
+                    ? () => { setSearchQuery(''); setFilterType('ALL'); setStockStatusFilter('ALL'); }
+                    : handleCreate
+                }
+                actionLabel={searchQuery || filterType !== 'ALL' || stockStatusFilter !== 'ALL' ? 'Сбросить фильтры' : 'Добавить товар'}
                 className="py-12"
               />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
-                    <tr className="border-b border-separator/60 bg-fill-quaternary/40 backdrop-blur-md">
-                      <th className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Наименование товара</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Категория</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Статус наличия</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Текущий остаток</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Срок годности</th>
-                      <th className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary text-right">Действия</th>
+                    <tr className="border-b border-separator">
+                      <th className="px-5 py-3 text-[12px] font-medium text-text-tertiary">Товар</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Категория</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Наличие</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Остаток</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Срок годности</th>
+                      <th className="px-5 py-3 text-[12px] font-medium text-text-tertiary text-right"><span className="sr-only">Действия</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-separator/40">
                     {filteredItems.map((item: any) => {
-                      const progressRatio = item.minQuantity > 0 ? Math.min(100, Math.round((item.quantity / item.minQuantity) * 100)) : 100;
                       
                       return (
-                        <tr key={item.id} className="transition-colors duration-150 hover:bg-macos-blue/[0.03]">
+                        <tr key={item.id} className="group transition-colors duration-150 hover:bg-accent/[0.04]">
                           <td className="px-5 py-3.5 font-semibold text-[13.5px] text-text-primary">
                             {item.name}
                             {item.minQuantity > 0 && (
                               <span className="block text-[11px] text-text-tertiary font-normal mt-0.5">
-                                Минимальный порог: {item.minQuantity} {item.unit}
+                                Минимум {item.minQuantity} {item.unit}
                               </span>
                             )}
                           </td>
 
                           <td className="px-4 py-3.5">
-                            <Badge variant={item.type === 'FOOD' ? 'success' : item.type === 'HOUSEHOLD' ? 'warning' : item.type === 'STATIONERY' ? 'purple' : 'default'} dot>
-                              {inventoryTypeLabels[item.type as InventoryType] || item.type}
-                            </Badge>
+                            <span className="text-[12.5px] text-text-secondary">
+                              {inventoryTypeLabels[item.type as InventoryType] || item.type || '—'}
+                            </span>
                           </td>
 
                           <td className="px-4 py-3.5">
-                            <div className="space-y-1.5">
-                              {getStockStatusBadge(item.quantity, item.minQuantity)}
-                              {item.minQuantity > 0 && item.quantity > 0 && (
-                                <div className="w-28 bg-fill-tertiary h-1.5 rounded-full overflow-hidden">
-                                  <div
-                                    className={clsx(
-                                      "h-full rounded-full transition-all duration-300",
-                                      progressRatio <= 100 ? 'bg-macos-orange' : 'bg-macos-green'
-                                    )}
-                                    style={{ width: `${Math.min(100, progressRatio)}%` }}
-                                  />
-                                </div>
-                              )}
-                            </div>
+                            {getStockStatusBadge(item.quantity, item.minQuantity)}
                           </td>
 
-                          <td className="px-4 py-3.5 font-mono text-[15px] font-bold text-text-primary tabular-nums">
-                            {item.quantity} <span className="text-[12px] font-normal text-text-tertiary">{item.unit}</span>
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-baseline gap-1 tabular-nums">
+                              <span className="text-[15px] font-semibold text-text-primary">{item.quantity.toLocaleString('ru-RU')}</span>
+                              <span className="text-[12px] text-text-tertiary">{item.unit}</span>
+                            </div>
+                            {item.minQuantity > 0 && (
+                              <div className="mezon-meter mt-1.5" aria-hidden="true">
+                                <span
+                                  className={clsx(
+                                    'mezon-meter__fill',
+                                    item.quantity === 0 ? 'mezon-meter__fill--danger' : item.quantity <= item.minQuantity ? 'mezon-meter__fill--warning' : 'mezon-meter__fill--success'
+                                  )}
+                                  style={{ width: `${Math.max(4, Math.min(100, (item.quantity / item.minQuantity) * 50))}%` }}
+                                />
+                                <span className="mezon-meter__mark" title="Минимальный остаток" />
+                              </div>
+                            )}
                           </td>
 
                           <td className="px-4 py-3.5">
@@ -1174,62 +1081,43 @@ export default function InventoryPage() {
                           </td>
 
                           <td className="px-5 py-3.5 text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleEdit(item)}
-                                title="Редактировать"
-                              >
-                                <Pencil className="h-3.5 w-3.5 text-text-secondary" />
-                              </Button>
-
-                              <Button
-                                variant="outline"
-                                size="sm"
+                            <RowActions className="justify-end">
+                              <RowAction
+                                label="Приёмка"
+                                tone="success"
+                                icon={<PlusCircle className="h-4 w-4" />}
                                 onClick={() => {
                                   setReceiveItem(item);
                                   setReceiveData({ quantity: '', reason: '' });
                                   setReceiveModalOpen(true);
                                 }}
-                                title="Приёмка товара (+)"
-                                className="text-[#1B7A3D] border-macos-green/30 hover:bg-tint-green"
-                              >
-                                <ArrowDownCircle className="h-3.5 w-3.5 text-macos-green" />
-                              </Button>
-
-                              <Button
-                                variant="outline"
-                                size="sm"
+                              />
+                              <RowAction
+                                label="Списание"
+                                icon={<MinusCircle className="h-4 w-4" />}
                                 onClick={() => {
                                   setWriteOffItem(item);
                                   setWriteOffData({ quantity: '', reason: '' });
                                   setWriteOffModalOpen(true);
                                 }}
-                                title="Списание (-)"
-                                className="text-macos-red border-macos-red/30 hover:bg-tint-red"
-                              >
-                                <Trash2 className="h-3.5 w-3.5 text-macos-red" />
-                              </Button>
-
-                              <Button
-                                variant="ghost"
-                                size="sm"
+                              />
+                              <RowAction
+                                label="История движений"
+                                icon={<History className="h-4 w-4" />}
                                 onClick={() => handleShowHistory(item)}
-                                title="История движений"
-                              >
-                                <History className="h-3.5 w-3.5 text-macos-blue" />
-                              </Button>
-
-                              <Button
-                                variant="destructive"
-                                size="sm"
+                              />
+                              <RowAction
+                                label="Редактировать"
+                                icon={<Pencil className="h-4 w-4" />}
+                                onClick={() => handleEdit(item)}
+                              />
+                              <RowAction
+                                label="Удалить"
+                                tone="danger"
+                                icon={<Trash2 className="h-4 w-4" />}
                                 onClick={() => openDeleteModal(item)}
-                                title="Удалить"
-                              >
-                                &times;
-                              </Button>
-                            </div>
+                              />
+                            </RowActions>
                           </td>
                         </tr>
                       );
@@ -1301,14 +1189,14 @@ export default function InventoryPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
-                    <tr className="border-b border-separator/60 bg-fill-quaternary/40 backdrop-blur-md">
-                      <th className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Номер акта</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Статус</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Позиций</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Основание / Заметки</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Исполнитель</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary">Дата создания</th>
-                      <th className="px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary text-right">Действия</th>
+                    <tr className="border-b border-separator">
+                      <th className="px-5 py-3 text-[12px] font-medium text-text-tertiary">Номер акта</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Статус</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Позиций</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Основание / Заметки</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Исполнитель</th>
+                      <th className="px-4 py-3 text-[12px] font-medium text-text-tertiary">Дата создания</th>
+                      <th className="px-5 py-3 text-[12px] font-medium text-text-tertiary text-right"><span className="sr-only">Действия</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-separator/40">
@@ -1402,7 +1290,7 @@ export default function InventoryPage() {
                               {tx.inventoryItem?.name || '—'}
                             </div>
                             {tx.inventoryItem?.type && (
-                              <span className="inline-block text-[10.5px] text-text-tertiary">
+                              <span className="inline-block text-[11px] text-text-tertiary">
                                 {inventoryTypeLabels[tx.inventoryItem.type] || tx.inventoryItem.type}
                               </span>
                             )}
@@ -1414,7 +1302,7 @@ export default function InventoryPage() {
                               <Badge variant={tx.type === 'IN' ? 'success' : isOut ? 'danger' : 'warning'} dot>
                                 {transactionTypeLabels[tx.type]}
                               </Badge>
-                              <span className={`font-mono font-bold text-[13.5px] ${tx.type === 'IN' ? 'text-[#1B7A3D]' : 'text-macos-red'}`}>
+                              <span className={`font-mono font-bold text-[13.5px] ${tx.type === 'IN' ? 'text-[var(--text-success)]' : 'text-macos-red'}`}>
                                 {tx.type === 'IN' ? '+' : '-'}{tx.quantity} {tx.inventoryItem?.unit || ''}
                               </span>
                             </div>
@@ -1843,7 +1731,7 @@ export default function InventoryPage() {
                           <td className="px-4 py-3">
                             {tx.maintenanceRequest?.requester ? (
                               <div className="flex items-start gap-2 min-w-0">
-                                <div className="w-6 h-6 rounded-full bg-macos-blue/10 text-macos-blue font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                <div className="w-6 h-6 rounded-full bg-macos-blue/10 text-macos-blue font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                                   {tx.maintenanceRequest.requester.lastName?.[0] || 'U'}
                                   {tx.maintenanceRequest.requester.firstName?.[0] || ''}
                                 </div>
@@ -1852,7 +1740,7 @@ export default function InventoryPage() {
                                     {tx.maintenanceRequest.requester.lastName} {tx.maintenanceRequest.requester.firstName}
                                   </span>
                                   {tx.maintenanceRequest.requester.position && (
-                                    <span className="text-[10.5px] text-text-tertiary block leading-tight mt-0.5">
+                                    <span className="text-[11px] text-text-tertiary block leading-tight mt-0.5">
                                       {tx.maintenanceRequest.requester.position}
                                     </span>
                                   )}
@@ -1860,7 +1748,7 @@ export default function InventoryPage() {
                               </div>
                             ) : tx.performedBy ? (
                               <div className="flex items-start gap-2 min-w-0">
-                                <div className="w-6 h-6 rounded-full bg-fill-tertiary text-text-secondary font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                <div className="w-6 h-6 rounded-full bg-fill-tertiary text-text-secondary font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                                   {tx.performedBy.lastName?.[0] || 'A'}
                                   {tx.performedBy.firstName?.[0] || ''}
                                 </div>
@@ -1868,7 +1756,7 @@ export default function InventoryPage() {
                                   <span className="font-medium text-text-secondary block text-[12px] leading-tight">
                                     {tx.performedBy.lastName} {tx.performedBy.firstName}
                                   </span>
-                                  <span className="text-[10.5px] text-text-tertiary block leading-tight mt-0.5">
+                                  <span className="text-[11px] text-text-tertiary block leading-tight mt-0.5">
                                     {tx.performedBy.position || 'Оператор склада'}
                                   </span>
                                 </div>
@@ -2329,7 +2217,7 @@ export default function InventoryPage() {
                                     <AlertCircle className="h-3 w-3 text-rose-600" /> Ошибка
                                   </span>
                                 )}
-                                <div className="text-[10px] text-text-tertiary font-mono">
+                                <div className="text-[11px] text-text-tertiary font-mono">
                                   Стр. #{row.rowIndex}
                                 </div>
                               </div>
@@ -2342,19 +2230,19 @@ export default function InventoryPage() {
                               </div>
                               <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                 {row.id ? (
-                                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-fill-quaternary text-text-tertiary border border-separator/40">
+                                  <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-fill-quaternary text-text-tertiary border border-separator/40">
                                     ID #{row.id}
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-emerald-100/70 text-emerald-800 border border-emerald-200">
+                                  <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-emerald-100/70 text-emerald-800 border border-emerald-200">
                                     Новая позиция
                                   </span>
                                 )}
-                                <span className={`text-[10.5px] px-1.5 py-0.2 rounded border font-medium ${inventoryBadgeColors[row.type] || 'bg-gray-100 text-gray-700'}`}>
+                                <span className={`text-[11px] px-1.5 py-0.2 rounded border font-medium ${inventoryBadgeColors[row.type] || 'bg-gray-100 text-gray-700'}`}>
                                   {row.typeLabel || row.type}
                                 </span>
                                 {row.matchedByName && (
-                                  <span className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.2">
+                                  <span className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.2">
                                     Сопоставлен по имени
                                   </span>
                                 )}
@@ -2372,7 +2260,7 @@ export default function InventoryPage() {
                                   <span className="font-mono font-bold text-emerald-700 text-[13px]">
                                     +{row.quantity} {row.unit}
                                   </span>
-                                  <div className="text-[10.5px] text-text-tertiary">будет оприходовано</div>
+                                  <div className="text-[11px] text-text-tertiary">будет оприходовано</div>
                                 </div>
                               ) : isUpdate && row.quantityDiff !== undefined && Math.abs(row.quantityDiff) > 0.0001 ? (
                                 <div className="space-y-1">

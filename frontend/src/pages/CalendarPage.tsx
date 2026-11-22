@@ -4,7 +4,8 @@ import { useApi } from '../hooks/useApi';
 import { DataTable, Column } from '../components/DataTable/DataTable';
 import { Button } from '../components/ui/button';
 import { Modal } from '../components/Modal';
-import { PlusCircle, CalendarDays, Trash2, AlertTriangle, LayoutGrid, List } from 'lucide-react';
+import { PlusCircle, CalendarDays, Trash2, AlertTriangle, LayoutGrid, List, Pencil } from "lucide-react";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 import { Event } from '../types/calendar';
 import { EventForm } from '../components/forms/EventForm';
 import { api } from '../lib/api';
@@ -83,19 +84,10 @@ export default function CalendarPage() {
       key: 'actions',
       header: 'Действия',
       render: (row) => (
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => handleEdit(row)}>
-            Редактировать
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setDeleteConfirm(row)}
-            className="text-macos-red hover:text-macos-red hover:bg-[rgba(255,59,48,0.06)]"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
+        <RowActions>
+          <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
+          <RowAction label="Удалить" tone="danger" icon={<Trash2 />} onClick={() => setDeleteConfirm(row)} />
+        </RowActions>
       ),
     },
   ];
@@ -107,7 +99,7 @@ export default function CalendarPage() {
       <PageHeader
         eyebrow="Calendar · события"
         title="Календарь событий"
-        description="Переключайтесь между календарной сеткой и реестром событий, не меняя сценарий создания и удаления."
+        description="События школы: сетка по месяцам или списком."
         icon={<CalendarDays className="h-5 w-5" />}
         meta={<span className="mezon-badge macos-badge-neutral">{total} событий</span>}
         actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" />Добавить событие</Button>}

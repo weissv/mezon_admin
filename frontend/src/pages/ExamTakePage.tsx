@@ -205,7 +205,7 @@ export default function ExamTakePage() {
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-primary">{exam.totalPoints}</p>
  </div>
  {exam.timeLimit && (
- <div className="col-span-2 bg-[rgba(255,204,0,0.06)] rounded-lg p-4 text-center">
+ <div className="col-span-2 bg-[rgba(196,111,0,0.06)] rounded-lg p-4 text-center">
  <Clock className="h-5 w-5 text-macos-orange mx-auto mb-1"/>
  <p className="text-macos-orange font-medium">
  Ограничение времени: {exam.timeLimit} минут
@@ -277,7 +277,7 @@ export default function ExamTakePage() {
  {timeLeft !== null && (
  <div
  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg ${
- timeLeft < 300 ?"bg-[rgba(255,59,48,0.12)] text-macos-red":"bg-fill-tertiary text-primary"
+ timeLeft < 300 ?"bg-[rgba(204,58,47,0.12)] text-macos-red":"bg-fill-tertiary text-primary"
 }`}
  >
  <Clock className="h-4 w-4"/>
@@ -403,7 +403,7 @@ export default function ExamTakePage() {
  )}
 
  {result.pendingAiReview && (
- <div className="bg-[rgba(255,204,0,0.06)] text-macos-orange rounded-lg p-4 text-sm">
+ <div className="bg-[rgba(196,111,0,0.06)] text-macos-orange rounded-lg p-4 text-sm">
  <AlertTriangle className="h-5 w-5 inline-block mr-2"/>
  Некоторые ответы ожидают проверки AI. Результат может измениться.
  </div>
@@ -423,10 +423,10 @@ export default function ExamTakePage() {
  <span
  className={`flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full ${
  answer.isCorrect === true
- ?"bg-[rgba(52,199,89,0.12)] text-macos-green"
+ ?"bg-[rgba(30,138,90,0.12)] text-macos-green"
  : answer.isCorrect === false
- ?"bg-[rgba(255,59,48,0.12)] text-macos-red"
- :"bg-[rgba(255,204,0,0.12)] text-macos-orange"
+ ?"bg-[rgba(204,58,47,0.12)] text-macos-red"
+ :"bg-[rgba(196,111,0,0.12)] text-macos-orange"
 }`}
  >
  {answer.isCorrect === true ? (

@@ -137,7 +137,7 @@ export function InventoryAutocomplete({
  >
  <span className="font-medium text-gray-800">{item.name}</span>
  <div className="flex items-center gap-2">
- <span className={`text-xs px-1.5 py-0.5 rounded ${item.quantity > 0 ? 'bg-[rgba(52,199,89,0.12)] text-green-700' : 'bg-[rgba(255,59,48,0.12)] text-red-700'}`}>
+ <span className={`text-xs px-1.5 py-0.5 rounded ${item.quantity > 0 ? 'bg-[rgba(30,138,90,0.12)] text-green-700' : 'bg-[rgba(204,58,47,0.12)] text-red-700'}`}>
  {item.quantity} {item.unit}
  </span>
  <span className="text-secondary text-xs bg-fill-tertiary px-2 py-0.5 rounded">

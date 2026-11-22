@@ -4,6 +4,7 @@ import { Card } from '../../../components/ui/Card';
 import { LoadingCard } from '../../../components/ui/LoadingState';
 import { ErrorState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/input';
+import { formatNumber, formatSum } from "../../../lib/utils";
 
 export default function FinanceStatisticsView() {
   const [loading, setLoading] = useState(true);
@@ -79,12 +80,12 @@ export default function FinanceStatisticsView() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="p-5 flex flex-col justify-center items-center">
           <h3 className="text-sm font-medium text-secondary mb-2">Общие расходы со склада (Сумма)</h3>
-          <p className="text-3xl font-bold text-primary">{expensesData?.expenses?.total?.toLocaleString()} UZS</p>
+          <p className="text-3xl font-bold text-primary">{formatSum(expensesData?.expenses?.total)}</p>
           <p className="text-xs text-secondary mt-1">Основано на выдаче со склада (OUT)</p>
         </Card>
         <Card className="p-5 flex flex-col justify-center items-center">
           <h3 className="text-sm font-medium text-secondary mb-2">Расходы на 1 ученика</h3>
-          <p className="text-3xl font-bold text-primary">{Math.round(expensesData?.students?.expensesPerChild || 0).toLocaleString()} UZS</p>
+          <p className="text-3xl font-bold text-primary">{formatSum(Math.round(expensesData?.students?.expensesPerChild || 0))}</p>
           <p className="text-xs text-secondary mt-1">Активных учеников за период: {expensesData?.students?.activeCount || 0}</p>
         </Card>
       </div>
@@ -95,15 +96,15 @@ export default function FinanceStatisticsView() {
           <div className="space-y-3">
             <div className="flex justify-between border-b pb-2">
               <span>Продукты (FOOD)</span>
-              <span className="font-semibold">{expensesData?.expenses?.food?.toLocaleString() || 0} UZS</span>
+              <span className="font-semibold">{formatSum(expensesData?.expenses?.food)}</span>
             </div>
             <div className="flex justify-between border-b pb-2">
               <span>Хозтовары (HOUSEHOLD)</span>
-              <span className="font-semibold">{expensesData?.expenses?.household?.toLocaleString() || 0} UZS</span>
+              <span className="font-semibold">{formatSum(expensesData?.expenses?.household)}</span>
             </div>
             <div className="flex justify-between border-b pb-2">
               <span>Канцтовары (STATIONERY)</span>
-              <span className="font-semibold">{expensesData?.expenses?.stationery?.toLocaleString() || 0} UZS</span>
+              <span className="font-semibold">{formatSum(expensesData?.expenses?.stationery)}</span>
             </div>
           </div>
         </Card>
@@ -151,8 +152,8 @@ export default function FinanceStatisticsView() {
                   <tr key={item.id} className="hover:bg-mezon-base-neutral">
                     <td className="py-3 font-medium text-primary">{item.name}</td>
                     <td className="py-3 text-secondary text-xs">{item.type}</td>
-                    <td className="py-3 text-right">{item.quantity.toLocaleString()} {item.unit}</td>
-                    <td className="py-3 text-right text-secondary">{item.cost.toLocaleString()} UZS</td>
+                    <td className="py-3 text-right">{formatNumber(item.quantity)} {item.unit}</td>
+                    <td className="py-3 text-right text-secondary">{formatSum(item.cost)}</td>
                     <td className="py-3 text-right font-bold text-mezon-accent">
                       {(item.quantityPerChild).toFixed(3)} {item.unit}/чел
                     </td>

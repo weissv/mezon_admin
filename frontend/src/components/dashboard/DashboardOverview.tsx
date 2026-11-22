@@ -15,13 +15,13 @@ const generatedAtFormatter = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
 });
 
-const toneStyles: Record<string, { bg: string; text: string; border: string }> = {
-  primary: { bg: 'bg-tint-blue/70 dark:bg-blue-950/30', text: 'text-macos-blue dark:text-blue-400', border: 'border-macos-blue/25' },
-  accent: { bg: 'bg-tint-blue/70 dark:bg-blue-950/30', text: 'text-macos-blue dark:text-blue-400', border: 'border-macos-blue/25' },
-  success: { bg: 'bg-tint-green/70 dark:bg-emerald-950/30', text: 'text-[#1B7A3D] dark:text-emerald-400', border: 'border-macos-green/25' },
-  warning: { bg: 'bg-tint-orange/70 dark:bg-amber-950/30', text: 'text-[#B25E00] dark:text-amber-400', border: 'border-macos-orange/25' },
-  danger: { bg: 'bg-tint-red/70 dark:bg-rose-950/30', text: 'text-macos-red dark:text-rose-400', border: 'border-macos-red/25' },
-  neutral: { bg: 'bg-fill-quaternary/40 dark:bg-slate-800/40', text: 'text-text-primary', border: 'border-separator/40' },
+const toneStyles: Record<string, { bar: string; text: string }> = {
+  primary: { bar: 'bg-accent', text: 'text-accent' },
+  accent: { bar: 'bg-accent', text: 'text-accent' },
+  success: { bar: 'bg-macos-green', text: 'text-[var(--text-success)]' },
+  warning: { bar: 'bg-macos-orange', text: 'text-[var(--text-warning)]' },
+  danger: { bar: 'bg-macos-red', text: 'text-[var(--text-danger)]' },
+  neutral: { bar: 'bg-text-quaternary', text: 'text-text-secondary' },
 };
 
 export default function DashboardOverview({ overview }: DashboardOverviewProps) {
@@ -43,34 +43,25 @@ export default function DashboardOverview({ overview }: DashboardOverviewProps) 
   ];
 
   return (
-    <div className="space-y-3.5">
-      {/* Executive Metrics Bento Row — adaptive 3-col on 13" laptops, 6-col on larger screens */}
+    <div className="flex flex-col gap-3">
       {overview.metrics.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
           {overview.metrics.map(metric => {
             const style = toneStyles[metric.tone] ?? toneStyles.neutral;
             return (
               <div
                 key={metric.id}
-                className={clsx(
-                  "p-4 rounded-2xl border transition-all duration-200 backdrop-blur-xl",
-                  "bg-surface-primary/90 dark:bg-slate-900/90 shadow-[0_2px_10px_rgba(0,0,0,0.03),inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]",
-                  "hover:shadow-card hover:-translate-y-0.5",
-                  style.border
-                )}
+                className="relative overflow-hidden rounded-[14px] border border-border-card bg-surface-primary px-4 py-3.5 shadow-card"
               >
-                <div className="flex items-baseline justify-between gap-1">
-                  <p className={clsx("text-[26px] lg:text-[28px] font-extrabold tracking-[-0.03em] leading-none tabular-nums", style.text)}>
-                    {typeof metric.value === 'number'
-                      ? metric.value.toLocaleString('ru-RU')
-                      : metric.value}
-                  </p>
-                </div>
-                <p className="text-[12px] font-bold text-text-primary mt-2 truncate tracking-[-0.01em]">
-                  {metric.label}
+                <span className={clsx('absolute left-0 top-3.5 bottom-3.5 w-[3px] rounded-r', style.bar)} aria-hidden="true" />
+                <p className="text-[13px] font-medium text-text-secondary truncate">{metric.label}</p>
+                <p className="mt-1 text-[28px] font-semibold tracking-[-0.03em] leading-none tabular-nums text-text-primary">
+                  {typeof metric.value === 'number'
+                    ? metric.value.toLocaleString('ru-RU')
+                    : metric.value}
                 </p>
                 {metric.hint && (
-                  <p className="text-[11px] text-text-tertiary mt-0.5 truncate">
+                  <p className={clsx('mt-2 text-[12px] font-medium truncate', style.text)}>
                     {metric.hint}
                   </p>
                 )}
@@ -80,46 +71,47 @@ export default function DashboardOverview({ overview }: DashboardOverviewProps) 
         </div>
       )}
 
-      {/* Signals & Summary Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3.5 rounded-2xl bg-surface-primary/80 dark:bg-slate-900/80 backdrop-blur-xl border border-black/[0.06] dark:border-white/[0.08] shadow-subtle">
-        {/* Signals / Alerts */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
           {activeAlerts.length > 0 ? (
-            activeAlerts.map(alert => (
-              <button
-                key={alert.id}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[12px] font-bold bg-tint-red/90 dark:bg-rose-950/60 text-macos-red dark:text-rose-400 border border-macos-red/25 shadow-subtle hover:bg-macos-red hover:text-white dark:hover:bg-macos-red dark:hover:text-white transition-all cursor-pointer active:scale-[0.97]"
-                onClick={() => navigate(alert.path)}
-                title={`Перейти: ${alert.label}`}
-              >
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>{alert.label}</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-white/50 dark:bg-black/40 text-[11px] font-bold tabular-nums">{alert.value}</span>
-                <ChevronRight className="h-3 w-3 opacity-60 shrink-0" />
-              </button>
-            ))
+            activeAlerts.map(alert => {
+              const isDanger = alert.tone === 'danger';
+              return (
+                <button
+                  key={alert.id}
+                  className={clsx(
+                    'inline-flex items-center gap-2 h-8 pl-2.5 pr-2 rounded-lg text-[13px] font-medium border transition-colors cursor-pointer',
+                    isDanger
+                      ? 'bg-tint-red border-macos-red/20 text-[var(--text-danger)] hover:bg-macos-red/15'
+                      : 'bg-tint-orange border-macos-orange/25 text-[var(--text-warning)] hover:bg-macos-orange/15'
+                  )}
+                  onClick={() => navigate(alert.path)}
+                  title={`Перейти: ${alert.label}`}
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{alert.label}</span>
+                  <span className="min-w-[20px] px-1.5 h-5 inline-flex items-center justify-center rounded-md bg-surface-primary/80 text-[12px] font-semibold tabular-nums">{alert.value}</span>
+                  <ChevronRight className="h-3.5 w-3.5 opacity-60 shrink-0" />
+                </button>
+              );
+            })
           ) : (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-tint-green/60 text-[#1B7A3D] dark:text-emerald-400 border border-macos-green/20">
-              <span className="w-2 h-2 rounded-full bg-macos-green animate-pulse" />
-              <span>Все системы в норме · Критичных сигналов нет</span>
+            <div className="inline-flex items-center gap-2 h-8 px-3 rounded-lg text-[13px] font-medium bg-tint-green text-[var(--text-success)]">
+              <span className="w-2 h-2 rounded-full bg-macos-green" />
+              <span>Критичных сигналов нет</span>
             </div>
           )}
         </div>
 
-        {/* Context chips */}
-        <div className="flex items-center gap-5 overflow-x-auto py-0.5 shrink-0">
+        <div className="hidden sm:flex items-center gap-4 text-[12px] text-text-tertiary">
           {summaryItems.map(item => {
             const Icon = item.icon;
             return (
-              <div key={item.id} className="flex items-center gap-2 shrink-0">
-                <div className="w-6 h-6 rounded-lg bg-tint-blue/80 dark:bg-blue-950/60 text-macos-blue flex items-center justify-center border border-macos-blue/15">
-                  <Icon className="h-3 w-3" />
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-[12px] font-bold text-text-primary leading-none tabular-nums">{item.value}</span>
-                  <span className="text-[11px] text-text-tertiary leading-none">{item.label}</span>
-                </div>
-              </div>
+              <span key={item.id} className="inline-flex items-center gap-1.5 shrink-0">
+                <Icon className="h-3.5 w-3.5" />
+                <span className="font-medium text-text-secondary tabular-nums">{item.value}</span>
+                <span>{item.label}</span>
+              </span>
             );
           })}
         </div>
@@ -127,4 +119,3 @@ export default function DashboardOverview({ overview }: DashboardOverviewProps) 
     </div>
   );
 }
-

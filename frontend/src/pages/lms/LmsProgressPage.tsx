@@ -51,9 +51,9 @@ export default function LmsProgressPage() {
 
  const getStatusConfig = (status: string) => {
  switch (status) {
- case 'present': return { label: 'Присутствовал', icon: CheckCircle2, color: 'text-macos-green bg-[rgba(52,199,89,0.06)]'};
- case 'absent': return { label: 'Отсутствовал', icon: XCircle, color: 'text-macos-red bg-[rgba(255,59,48,0.06)]'};
- case 'late': return { label: 'Опоздал', icon: Clock, color: 'text-macos-orange bg-[rgba(255,204,0,0.06)]'};
+ case 'present': return { label: 'Присутствовал', icon: CheckCircle2, color: 'text-macos-green bg-[rgba(30,138,90,0.06)]'};
+ case 'absent': return { label: 'Отсутствовал', icon: XCircle, color: 'text-macos-red bg-[rgba(204,58,47,0.06)]'};
+ case 'late': return { label: 'Опоздал', icon: Clock, color: 'text-macos-orange bg-[rgba(196,111,0,0.06)]'};
  case 'excused': return { label: 'Уважительная', icon: AlertCircle, color: 'text-macos-blue bg-tint-blue'};
  default: return { label: status, icon: CheckCircle2, color: 'text-secondary bg-fill-quaternary'};
 }
@@ -77,15 +77,15 @@ export default function LmsProgressPage() {
 
  {/* Stats Cards */}
  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
- <div className="bg-[rgba(52,199,89,0.06)] p-4 rounded-xl border border-green-100">
+ <div className="bg-[rgba(30,138,90,0.06)] p-4 rounded-xl border border-green-100">
  <p className="text-macos-green text-[11px] font-medium uppercase tracking-widest">Присутствовал</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-macos-green">{stats.present}</p>
  </div>
- <div className="bg-[rgba(255,59,48,0.06)] p-4 rounded-xl border border-red-100">
+ <div className="bg-[rgba(204,58,47,0.06)] p-4 rounded-xl border border-red-100">
  <p className="text-macos-red text-[11px] font-medium uppercase tracking-widest">Пропуски</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-macos-red">{stats.absent}</p>
  </div>
- <div className="bg-[rgba(255,204,0,0.06)] p-4 rounded-xl border border-yellow-100">
+ <div className="bg-[rgba(196,111,0,0.06)] p-4 rounded-xl border border-yellow-100">
  <p className="text-macos-orange text-[11px] font-medium uppercase tracking-widest">Опоздания</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-macos-orange">{stats.late}</p>
  </div>

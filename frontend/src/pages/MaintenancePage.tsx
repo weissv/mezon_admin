@@ -37,7 +37,9 @@ import {
   Link2,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageSection, PageStack } from '../components/ui/page';
+import { EmptyState } from '../components/ui/EmptyState';
+import { SkeletonTable } from '../components/ui/LoadingState';
 // Импортируем централизованные типы и схемы
 import {
   MaintenanceRequest,
@@ -690,23 +692,23 @@ export default function MaintenancePage() {
             {/* Header row with Type badge, ID and Title */}
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {row.type === 'PURCHASE' ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
-                  <ShoppingCart className="h-3 w-3 text-emerald-600" />
+                <span className="mezon-type-tag">
+                  <ShoppingCart />
                   Покупка
                 </span>
               ) : row.type === 'ISSUE' ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 shrink-0">
-                  <Package className="h-3 w-3 text-purple-600" />
+                <span className="mezon-type-tag">
+                  <Package />
                   Выдача
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200 shrink-0">
-                  <Wrench className="h-3 w-3 text-orange-600" />
+                <span className="mezon-type-tag">
+                  <Wrench />
                   Ремонт
                 </span>
               )}
 
-              <span className="font-mono text-[11px] font-bold text-text-tertiary shrink-0">
+              <span className="text-[12px] font-medium tabular-nums text-text-quaternary shrink-0">
                 #{row.id}
               </span>
 
@@ -743,7 +745,7 @@ export default function MaintenancePage() {
 
                         {/* Отметка выдачи */}
                         {row.type === 'ISSUE' && isDone && item.issuedQuantity != null && (
-                          <span className="ml-0.5 text-[10.5px] font-bold shrink-0">
+                          <span className="ml-0.5 text-[11px] font-bold shrink-0">
                             {isZeroIssued ? (
                               <span className="text-rose-600">✕ 0</span>
                             ) : isPartial ? (
@@ -847,7 +849,7 @@ export default function MaintenancePage() {
 
                                   {row.type === 'ISSUE' && isDone && item.issuedQuantity != null && (
                                     <span
-                                      className={`px-1.5 py-0.2 rounded text-[10.5px] font-bold border ${
+                                      className={`px-1.5 py-0.2 rounded text-[11px] font-bold border ${
                                         isZeroIssued
                                           ? 'bg-rose-50 text-rose-700 border-rose-200'
                                           : isPartial
@@ -965,7 +967,9 @@ export default function MaintenancePage() {
                 {row.requester.user.role === 'TEACHER' ? 'Учитель' :
                  row.requester.user.role === 'DEPUTY' ? 'Завуч' :
                  row.requester.user.role === 'DIRECTOR' ? 'Директор' :
-                 row.requester.user.role === 'ZAVHOZ' ? 'Завхоз' : row.requester.user.role}
+                 row.requester.user.role === 'ZAVHOZ' ? 'Завхоз' :
+                 row.requester.user.role === 'ACCOUNTANT' ? 'Бухгалтер' :
+                 row.requester.user.role === 'ADMIN' ? 'Администратор' : 'Сотрудник'}
               </span>
             )}
             <span className="flex items-center gap-1 shrink-0">
@@ -997,7 +1001,7 @@ export default function MaintenancePage() {
             )}
             {row.isUnrepairable && (
               <div className="mt-1">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
                   {row.type === 'PURCHASE' ? 'Из ремонта (не починить)' : 'Не подлежит ремонту'}
                 </span>
               </div>
@@ -1209,201 +1213,119 @@ export default function MaintenancePage() {
   return (
     <PageStack>
       <PageHeader
-        eyebrow="Maintenance & Supply"
         title="Заявки и обслуживание"
-        description="Заявки на выдачу ТМЦ, закупки, ремонты, графики уборки и оборудование."
-        icon={<Wrench className="h-5 w-5" />}
-        meta={<span className="mezon-badge macos-badge-neutral">{activeTab === 'requests' ? 'Заявки' : activeTab === 'cleaning' ? 'Уборка' : 'Оборудование'}</span>}
+        description="Выдача со склада, закупки, ремонт, уборка и оборудование."
+        actions={
+          activeTab === 'requests' ? (
+            <Button onClick={handleCreate}>
+              <Plus className="h-4 w-4" /> Создать заявку
+            </Button>
+          ) : activeTab === 'cleaning' ? (
+            <Button onClick={() => openCleaningModal()}>
+              <Plus className="h-4 w-4" /> Добавить зону
+            </Button>
+          ) : (
+            <Button onClick={() => openEquipmentModal()}>
+              <Plus className="h-4 w-4" /> Добавить оборудование
+            </Button>
+          )
+        }
       />
 
-      <PageToolbar className="flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-card bg-surface-primary p-1.5 shadow-[0_10px_24px_rgba(15,23,42,0.06)] backdrop-blur-[24px]">
-          <nav className="flex gap-1">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[11px] font-medium uppercase tracking-widest macos-transition ${
-                    activeTab === tab.id
-                      ? 'bg-[rgba(255,255,255,0.9)] text-primary shadow-[0_8px_20px_rgba(15,23,42,0.08)]'
-                      : 'text-secondary hover:bg-[rgba(255,255,255,0.58)] hover:text-primary'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {activeTab === 'requests' ? (
-          <Button onClick={handleCreate} className="bg-macos-blue hover:bg-macos-blue/90 text-white shadow-sm font-semibold">
-            <Plus className="mr-2 h-4 w-4" /> Создать заявку
-          </Button>
-        ) : activeTab === 'cleaning' ? (
-          <Button onClick={() => openCleaningModal()}>
-            <Plus className="mr-2 h-4 w-4" /> Добавить зону уборки
-          </Button>
-        ) : (
-          <Button onClick={() => openEquipmentModal()}>
-            <Plus className="mr-2 h-4 w-4" /> Добавить оборудование
-          </Button>
-        )}
-      </PageToolbar>
+      <nav className="mezon-tabs" aria-label="Разделы">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`mezon-tab${activeTab === tab.id ? ' mezon-tab--active' : ''}`}
+            >
+              <Icon className="h-4 w-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Requests Tab */}
       {activeTab === 'requests' && (
-        <PageSection className="space-y-4">
-          {/* Статистика по статусам и типам */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === '' && filterType === '' ? 'ring-2 ring-macos-blue border-transparent' : 'border-separator/80'}`}
-              onClick={() => { setFilterStatus(''); setFilterType(''); }}
-            >
-              <p className="text-[11.5px] font-medium text-text-tertiary">Всего заявок</p>
-              <p className="text-[22px] font-bold tracking-tight text-text-primary">{stats.total}</p>
-            </div>
-            
-            {/* Для Директора/Завуча показываем Ожидают одобрения */}
-            {canApprove && (
-              <div 
-                className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'PENDING' ? 'ring-2 ring-yellow-500 border-transparent' : 'border-separator/80'}`}
-                onClick={() => { setFilterStatus(filterStatus === 'PENDING' ? '' : 'PENDING'); setFilterType(''); }}
-              >
-                <p className="text-[11.5px] font-medium text-text-tertiary">Ожидают</p>
-                <p className="text-[22px] font-bold tracking-tight text-macos-orange">{stats.pending}</p>
-              </div>
-            )}
-            
-            {/* Для Завхоза показываем Одобренные / Новые */}
-            {(isZavhoz || canApprove) && (
-              <div 
-                className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'APPROVED' ? 'ring-2 ring-green-500 border-transparent' : 'border-separator/80'}`}
-                onClick={() => { setFilterStatus(filterStatus === 'APPROVED' ? '' : 'APPROVED'); setFilterType(''); }}
-              >
-                <p className="text-[11.5px] font-medium text-text-tertiary">{isZavhoz ? 'К исполнению' : 'Одобрены'}</p>
-                <p className="text-[22px] font-bold tracking-tight text-macos-green">{stats.approved}</p>
-              </div>
-            )}
-            
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'IN_PROGRESS' ? 'ring-2 ring-blue-500 border-transparent' : 'border-separator/80'}`}
-              onClick={() => { setFilterStatus(filterStatus === 'IN_PROGRESS' ? '' : 'IN_PROGRESS'); setFilterType(''); }}
-            >
-              <p className="text-[11.5px] font-medium text-text-tertiary">В работе</p>
-              <p className="text-[22px] font-bold tracking-tight text-macos-blue">{stats.inProgress}</p>
-            </div>
-            
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'DONE' ? 'ring-2 ring-gray-500 border-transparent' : 'border-separator/80'}`}
-              onClick={() => { setFilterStatus(filterStatus === 'DONE' ? '' : 'DONE'); setFilterType(''); }}
-            >
-              <p className="text-[11.5px] font-medium text-text-tertiary">Выполнено</p>
-              <p className="text-[22px] font-bold tracking-tight text-text-secondary">{stats.done}</p>
+        <div className="space-y-4">
+          {/* Фильтры: статус — чипами со счётчиками, тип — сегментом */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="mezon-filter-chips" role="group" aria-label="Статус заявки">
+              {([
+                { id: '', label: 'Все', count: stats.total, tone: '' , show: true },
+                { id: 'PENDING', label: 'Ожидают', count: stats.pending, tone: 'warning', show: canApprove },
+                { id: 'APPROVED', label: isZavhoz ? 'К исполнению' : 'Одобрены', count: stats.approved, tone: 'success', show: isZavhoz || canApprove },
+                { id: 'IN_PROGRESS', label: 'В работе', count: stats.inProgress, tone: 'accent', show: true },
+                { id: 'DONE', label: 'Выполнено', count: stats.done, tone: 'neutral', show: true },
+                { id: 'COMPLETED', label: 'Завершено', count: stats.completed, tone: 'success', show: true },
+                { id: 'REJECTED', label: 'Отклонено', count: stats.rejected, tone: 'danger', show: true },
+              ]).filter((item) => item.show).map((item) => {
+                const active = filterStatus === item.id;
+                return (
+                  <button
+                    key={item.id || 'all'}
+                    type="button"
+                    aria-pressed={active}
+                    className={`mezon-filter-chip${active ? ' mezon-filter-chip--active' : ''}`}
+                    onClick={() => setFilterStatus(active && item.id ? '' : item.id)}
+                  >
+                    {item.tone && <span className={`mezon-filter-chip__dot mezon-filter-chip__dot--${item.tone}`} />}
+                    {item.label}
+                    <span className="mezon-filter-chip__count">{item.count}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'COMPLETED' ? 'ring-2 ring-emerald-500 border-transparent' : 'border-separator/80'}`}
-              onClick={() => { setFilterStatus(filterStatus === 'COMPLETED' ? '' : 'COMPLETED'); setFilterType(''); }}
-            >
-              <p className="text-[11.5px] font-medium text-text-tertiary">Завершено</p>
-              <p className="text-[22px] font-bold tracking-tight text-emerald-600">{stats.completed}</p>
-            </div>
-
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle ${filterStatus === 'REJECTED' ? 'ring-2 ring-rose-500 border-transparent' : 'border-separator/80'}`}
-              onClick={() => { setFilterStatus(filterStatus === 'REJECTED' ? '' : 'REJECTED'); setFilterType(''); }}
-            >
-              <p className="text-[11.5px] font-medium text-text-tertiary">Отклонено</p>
-              <p className="text-[22px] font-bold tracking-tight text-rose-600">{stats.rejected}</p>
-            </div>
+            <nav className="mezon-tabs" aria-label="Тип заявки">
+              {([
+                { id: '', label: 'Все типы', icon: ClipboardList, count: 0 },
+                { id: 'ISSUE', label: 'Выдача', icon: Package, count: stats.issue },
+                { id: 'PURCHASE', label: 'Покупка', icon: ShoppingCart, count: stats.purchase },
+                { id: 'REPAIR', label: 'Ремонт', icon: Wrench, count: stats.repair },
+              ]).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id || 'all'}
+                    type="button"
+                    className={`mezon-tab${filterType === item.id ? ' mezon-tab--active' : ''}`}
+                    onClick={() => setFilterType(item.id)}
+                  >
+                    <Icon />
+                    {item.label}
+                    {item.count > 0 && <span className="mezon-tab__count">{item.count}</span>}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
-          
-          {/* Фильтры по категориям (Типам заявок) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle flex items-center justify-between ${filterType === 'ISSUE' ? 'ring-2 ring-purple-500 border-transparent bg-purple-50/20' : 'border-separator/80'}`}
-              onClick={() => { setFilterType(filterType === 'ISSUE' ? '' : 'ISSUE'); setFilterStatus(''); }}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-purple-100/80 text-purple-700">
-                  <Package className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-[11.5px] font-semibold text-text-secondary uppercase">Выдача со склада</p>
-                  <p className="text-[18px] font-bold text-text-primary leading-none mt-0.5">{stats.issue}</p>
-                </div>
-              </div>
-            </div>
-
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle flex items-center justify-between ${filterType === 'PURCHASE' ? 'ring-2 ring-emerald-500 border-transparent bg-emerald-50/20' : 'border-separator/80'}`}
-              onClick={() => { setFilterType(filterType === 'PURCHASE' ? '' : 'PURCHASE'); setFilterStatus(''); }}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-emerald-100/80 text-emerald-700">
-                  <ShoppingCart className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-[11.5px] font-semibold text-text-secondary uppercase">Заявки на покупку</p>
-                  <p className="text-[18px] font-bold text-text-primary leading-none mt-0.5">{stats.purchase}</p>
-                </div>
-              </div>
-            </div>
-
-            <div 
-              className={`bg-white rounded-2xl border p-3.5 cursor-pointer macos-transition hover:shadow-subtle flex items-center justify-between ${filterType === 'REPAIR' ? 'ring-2 ring-orange-500 border-transparent bg-orange-50/20' : 'border-separator/80'}`}
-              onClick={() => { setFilterType(filterType === 'REPAIR' ? '' : 'REPAIR'); setFilterStatus(''); }}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-orange-100/80 text-orange-700">
-                  <Wrench className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-[11.5px] font-semibold text-text-secondary uppercase">Ремонт и хозработы</p>
-                  <p className="text-[18px] font-bold text-text-primary leading-none mt-0.5">{stats.repair}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Активный фильтр */}
-          {(filterStatus || filterType) && (
-            <div className="flex items-center justify-between text-sm bg-blue-50/80 border border-blue-200 text-blue-900 px-3.5 py-2 rounded-xl">
-              <div className="flex items-center gap-2 text-[12.5px] font-medium">
-                <Filter className="h-4 w-4 text-blue-600" />
-                <span>
-                  Активный фильтр: {filterStatus && maintenanceStatusLabels[filterStatus as keyof typeof maintenanceStatusLabels]} {filterType && maintenanceTypeLabels[filterType as keyof typeof maintenanceTypeLabels]}
-                </span>
-              </div>
-              <button 
-                onClick={() => { setFilterStatus(''); setFilterType(''); }} 
-                className="text-[12px] font-bold text-blue-700 hover:underline"
-              >
-                Сбросить фильтр
-              </button>
-            </div>
-          )}
 
           {/* Таблица заявок без горизонтального скролла */}
           {loading ? (
-            <Card className="p-12 text-center border-separator/80">
-              <Loader2 className="h-8 w-8 animate-spin mx-auto text-macos-blue" />
-              <p className="mt-2 text-sm text-text-secondary">Загрузка заявок...</p>
-            </Card>
+            <SkeletonTable rows={5} columns={5} />
           ) : filteredRequests.length === 0 ? (
-            <Card className="p-12 text-center text-text-secondary border-separator/80">
-              <ClipboardList className="h-10 w-10 mx-auto text-text-tertiary mb-2" />
-              <p className="font-semibold text-text-primary">
-                {filterStatus || filterType ? 'Нет заявок по выбранному фильтру' : 'Список заявок пуст'}
-              </p>
-              <p className="text-xs text-text-tertiary mt-1">
-                Нажмите кнопку «Создать заявку» для оформления запроса на выдачу, покупку или ремонт.
-              </p>
-            </Card>
+            <div className="mezon-card">
+              {filterStatus || filterType ? (
+                <EmptyState
+                  icon={ClipboardList}
+                  title="Нет заявок с такими условиями"
+                  description="Измените статус или тип — или сбросьте фильтр."
+                  action={{ label: 'Сбросить фильтр', icon: X, onClick: () => { setFilterStatus(''); setFilterType(''); } }}
+                />
+              ) : (
+                <EmptyState
+                  icon={ClipboardList}
+                  title="Заявок пока нет"
+                  description="Создайте заявку на выдачу со склада, покупку или ремонт — она уйдёт на согласование."
+                  action={{ label: 'Создать заявку', onClick: handleCreate }}
+                />
+              )}
+            </div>
           ) : (
             <DataTable
               columns={columns}
@@ -1416,12 +1338,12 @@ export default function MaintenancePage() {
               getRowDomId={(row) => `maintenance-row-${row.id}`}
               getRowClassName={(row) =>
                 row.id === highlightedRequestId
-                  ? '!bg-amber-50/90 ring-2 ring-inset ring-amber-400'
+                  ? '!bg-accent/[0.06] ring-2 ring-inset ring-accent/40'
                   : undefined
               }
             />
           )}
-        </PageSection>
+        </div>
       )}
 
       {/* Cleaning Tab */}
@@ -1512,7 +1434,7 @@ export default function MaintenancePage() {
                       const isOverdue = nextCheckupDate < new Date();
                       const isUpcoming = nextCheckupDate < new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
                       return (
-                        <tr key={item.id} className={isOverdue ? 'bg-[rgba(255,59,48,0.06)]' : isUpcoming ? 'bg-[rgba(255,204,0,0.06)]' : ''}>
+                        <tr key={item.id} className={isOverdue ? 'bg-[rgba(204,58,47,0.06)]' : isUpcoming ? 'bg-[rgba(196,111,0,0.06)]' : ''}>
                           <td className="px-4 py-3 font-medium">{item.name}</td>
                           <td className="px-4 py-3 text-secondary">{item.location || '—'}</td>
                           <td className="px-4 py-3">{new Date(item.lastCheckup).toLocaleDateString('ru-RU')}</td>
@@ -1567,69 +1489,49 @@ export default function MaintenancePage() {
             <label className="block text-[11px] uppercase font-bold text-text-tertiary mb-1.5 tracking-wider">
               Тип заявки
             </label>
-            <div className="grid grid-cols-3 gap-1.5 p-1 bg-fill-quaternary/80 rounded-2xl border border-separator/60">
-              <button
-                type="button"
-                onClick={() => setValue('type', 'ISSUE')}
-                className={`py-2 px-2 rounded-xl font-semibold text-[12.5px] flex items-center justify-center gap-1.5 transition-all ${
-                  watchType === 'ISSUE'
-                    ? 'bg-white text-purple-700 shadow-sm border border-black/5'
-                    : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <Package className="h-4 w-4 shrink-0" />
-                <span className="truncate">Выдача</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setValue('type', 'PURCHASE')}
-                className={`py-2 px-2 rounded-xl font-semibold text-[12.5px] flex items-center justify-center gap-1.5 transition-all ${
-                  watchType === 'PURCHASE'
-                    ? 'bg-white text-emerald-700 shadow-sm border border-black/5'
-                    : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <ShoppingCart className="h-4 w-4 shrink-0" />
-                <span className="truncate">Покупка</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setValue('type', 'REPAIR')}
-                className={`py-2 px-2 rounded-xl font-semibold text-[12.5px] flex items-center justify-center gap-1.5 transition-all ${
-                  watchType === 'REPAIR'
-                    ? 'bg-white text-orange-700 shadow-sm border border-black/5'
-                    : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <Wrench className="h-4 w-4 shrink-0" />
-                <span className="truncate">Ремонт</span>
-              </button>
+            <div className="mezon-tabs grid w-full grid-cols-3">
+              {([
+                { id: 'ISSUE', label: 'Выдача', icon: Package },
+                { id: 'PURCHASE', label: 'Покупка', icon: ShoppingCart },
+                { id: 'REPAIR', label: 'Ремонт', icon: Wrench },
+              ] as const).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setValue('type', item.id)}
+                    className={`mezon-tab justify-center${watchType === item.id ? ' mezon-tab--active' : ''}`}
+                  >
+                    <Icon />
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
             {errors.type && <FormError message={errors.type.message} />}
           </div>
 
           {/* Поясняющий баннер для типа заявки */}
           {watchType === 'PURCHASE' && (
-            <div className="flex items-start gap-2.5 px-3.5 py-2.5 bg-emerald-50/80 border border-emerald-200/90 rounded-2xl text-[12px] text-emerald-950">
-              <ShoppingCart className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="mezon-hint">
+              <ShoppingCart className="mezon-hint__icon" />
               <div>
-                <p className="font-bold text-emerald-900">Заявка на покупку (закупку) ТМЦ</p>
-                <p className="text-[11.5px] text-emerald-800/90 mt-0.5">
-                  Предназначена для заказа новых товаров, которых нет в школе, либо пополнения закончившихся складских позиций (остаток 0). Товары, имеющиеся в наличии, выдаются через режим «Выдача».
+                <p className="mezon-hint__title">Покупка — то, чего нет на складе</p>
+                <p>
+                  Новые товары или позиции с нулевым остатком. То, что есть в наличии, оформляйте через «Выдачу».
                 </p>
               </div>
             </div>
           )}
 
           {watchType === 'ISSUE' && (
-            <div className="flex items-start gap-2.5 px-3.5 py-2.5 bg-purple-50/80 border border-purple-200/90 rounded-2xl text-[12px] text-purple-950">
-              <Package className="h-4 w-4 text-purple-600 shrink-0 mt-0.5" />
+            <div className="mezon-hint">
+              <Package className="mezon-hint__icon" />
               <div>
-                <p className="font-bold text-purple-900">Заявка на выдачу материалов со склада</p>
-                <p className="text-[11.5px] text-purple-800/90 mt-0.5">
-                  Получение канцелярии и хозтоваров из фактического наличия на складе. Если товар закончился (остаток 0), переключитесь на «Покупку».
+                <p className="mezon-hint__title">Выдача — из того, что есть на складе</p>
+                <p>
+                  Канцелярия и хозтовары из наличия. Если позиция закончилась, переключитесь на «Покупку».
                 </p>
               </div>
             </div>
@@ -1783,7 +1685,7 @@ export default function MaintenancePage() {
       <Modal isOpen={approveModalOpen} onClose={() => setApproveModalOpen(false)} title="Одобрение заявки">
         <div className="p-4">
           <div className="flex items-start gap-3 mb-4">
-            <div className="p-2 bg-[rgba(52,199,89,0.12)] rounded-full">
+            <div className="p-2 bg-[rgba(30,138,90,0.12)] rounded-full">
               <Check className="h-6 w-6 text-macos-green"/>
             </div>
             <div className="flex-1">
@@ -1946,7 +1848,7 @@ export default function MaintenancePage() {
       <Modal isOpen={rejectModalOpen} onClose={() => setRejectModalOpen(false)} title="Отклонение заявки">
         <div className="p-4">
           <div className="flex items-start gap-3 mb-4">
-            <div className="p-2 bg-[rgba(255,59,48,0.12)] rounded-full">
+            <div className="p-2 bg-[rgba(204,58,47,0.12)] rounded-full">
               <X className="h-6 w-6 text-macos-red"/>
             </div>
             <div className="flex-1">
@@ -2000,7 +1902,7 @@ export default function MaintenancePage() {
       <Modal isOpen={!!deleteConfirm} onClose={() => setDeleteConfirm(null)} title="Удаление заявки">
         <div className="p-4">
           <div className="flex items-start gap-3 mb-4">
-            <div className="p-2 bg-[rgba(255,59,48,0.12)] rounded-full">
+            <div className="p-2 bg-[rgba(204,58,47,0.12)] rounded-full">
               <AlertCircle className="h-6 w-6 text-macos-red"/>
             </div>
             <div>

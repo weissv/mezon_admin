@@ -752,70 +752,14 @@ export default function SchedulePage() {
   return (
   <PageStack>
   <PageHeader
-  eyebrow="Schedule"
   title="Расписание"
-  description="Сетка занятий, предметы, кабинеты, звонки и контроль конфликтов в одном пространстве."
-  icon={<Calendar className="h-5 w-5"/>}
-  meta={allConflicts.length > 0 ? <span className="mezon-badge macos-badge-warning">{allConflicts.length} конфликтов</span> : <span className="mezon-badge macos-badge-neutral">{activeTab === "schedule" ? "Сетка" : activeTab === "subjects" ? "Предметы" : activeTab === "rooms" ? "Кабинеты" : activeTab === "timeslots" ? "Звонки" : "Конфликты"}</span>}
-  />
-
-  <PageToolbar>
-  <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
-  <div className="flex flex-wrap gap-2">
-  <Button
-  variant={activeTab ==="schedule"?"default":"outline"}
- size="sm"
- onClick={() => setActiveTab("schedule")}
- >
- <Calendar className="h-4 w-4 mr-2"/>
- Расписание
- </Button>
- <Button
- variant={activeTab ==="subjects"?"default":"outline"}
- size="sm"
- onClick={() => setActiveTab("subjects")}
- >
- <BookOpen className="h-4 w-4 mr-2"/>
- Предметы
- </Button>
- <Button
- variant={activeTab ==="rooms"?"default":"outline"}
- size="sm"
- onClick={() => setActiveTab("rooms")}
- >
- <DoorOpen className="h-4 w-4 mr-2"/>
- Кабинеты
- </Button>
- <Button
- variant={activeTab ==="timeslots"?"default":"outline"}
- size="sm"
- onClick={() => setActiveTab("timeslots")}
- >
- <Clock className="h-4 w-4 mr-2"/>
- Звонки
- </Button>
- <Button
- variant={activeTab ==="conflicts"?"default":"outline"}
- size="sm"
- onClick={() => setActiveTab("conflicts")}
- className={allConflicts.length > 0 ?"border-[rgba(255,59,48,0.3)] text-macos-red":""}
- >
- <AlertTriangle className="h-4 w-4 mr-2"/>
- Конфликты
- {allConflicts.length > 0 && (
- <span className="ml-1 px-1.5 py-0.5 bg-[rgba(255,59,48,0.1)] text-macos-red text-xs rounded">
- {allConflicts.length}
- </span>
-  )}
-  </Button>
-  </div>
-
+  description="Уроки, предметы, кабинеты и звонки. Конфликты подсвечиваются сразу."
+  actions={
   <div className="flex items-center gap-2 relative">
   {/* Меню экспорта */}
   <div className="relative">
   <Button
-  variant="outline"
-  size="sm"
+  variant="ghost"
   onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
   className="flex items-center gap-1.5"
   >
@@ -831,12 +775,12 @@ export default function SchedulePage() {
   onClick={() => handleDownloadSchedule("xlsx")}
   className="w-full text-left px-3.5 py-2 hover:bg-fill-quaternary flex items-center gap-2.5 transition-colors"
   >
-  <div className="p-1 rounded-md bg-macos-green/15 text-macos-green">
+  <div className="p-1 rounded-md bg-accent-tint text-accent">
   <FileSpreadsheet className="w-4 h-4"/>
   </div>
   <div>
-  <div className="font-semibold text-text-primary text-[13px]">Красивый Excel (.xlsx)</div>
-  <div className="text-[11px] text-text-tertiary">Школьная сетка с цветами и стилями</div>
+  <div className="font-semibold text-text-primary text-[13px]">Excel (.xlsx)</div>
+  <div className="text-[11px] text-text-tertiary">Сетка для печати и рассылки</div>
   </div>
   </button>
 
@@ -845,12 +789,12 @@ export default function SchedulePage() {
   onClick={() => handleDownloadSchedule("csv")}
   className="w-full text-left px-3.5 py-2 hover:bg-fill-quaternary flex items-center gap-2.5 transition-colors border-t border-[var(--separator)]"
   >
-  <div className="p-1 rounded-md bg-macos-blue/15 text-macos-blue">
+  <div className="p-1 rounded-md bg-fill-tertiary text-text-secondary">
   <Download className="w-4 h-4"/>
   </div>
   <div>
   <div className="font-semibold text-text-primary text-[13px]">Таблица CSV (.csv)</div>
-  <div className="text-[11px] text-text-tertiary">Строгий формат Mezon School</div>
+  <div className="text-[11px] text-text-tertiary">Для обмена с другими системами</div>
   </div>
   </button>
   </div>
@@ -860,30 +804,65 @@ export default function SchedulePage() {
   {/* Кнопка импорта (ТОЛЬКО ДЛЯ ЗАВУЧА И ВЫШЕ) */}
   {canImportSchedule && (
   <Button
-  variant="default"
-  size="sm"
+  variant="outline"
   onClick={() => setIsImportModalOpen(true)}
-  className="flex items-center gap-1.5 bg-macos-blue hover:bg-macos-blue-hover text-white shadow-subtle"
+  className="flex items-center gap-1.5"
   >
   <Upload className="h-4 w-4"/>
   <span>Импорт</span>
   </Button>
   )}
   </div>
-  </div>
-  </PageToolbar>
+  }
+  />
+
+  <nav className="mezon-tabs" aria-label="Разделы расписания">
+  <button type="button" className={`mezon-tab${activeTab === 'schedule' ? ' mezon-tab--active' : ''}`}
+ onClick={() => setActiveTab("schedule")}
+ >
+ <Calendar className="h-4 w-4"/>
+ Расписание
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'subjects' ? ' mezon-tab--active' : ''}`}
+ onClick={() => setActiveTab("subjects")}
+ >
+ <BookOpen className="h-4 w-4"/>
+ Предметы
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'rooms' ? ' mezon-tab--active' : ''}`}
+ onClick={() => setActiveTab("rooms")}
+ >
+ <DoorOpen className="h-4 w-4"/>
+ Кабинеты
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'timeslots' ? ' mezon-tab--active' : ''}`}
+ onClick={() => setActiveTab("timeslots")}
+ >
+ <Clock className="h-4 w-4"/>
+ Звонки
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'conflicts' ? ' mezon-tab--active' : ''}`}
+ onClick={() => setActiveTab("conflicts")}
+ >
+ <AlertTriangle className="h-4 w-4"/>
+ Конфликты
+ {allConflicts.length > 0 && (
+ <span className="mezon-tab__count mezon-tab__count--danger">
+ {allConflicts.length}
+ </span>
+  )}
+  </button>
+  </nav>
 
   {/* Schedule Tab */}
   {activeTab ==="schedule"&& (
   <PageSection className="space-y-4">
  {/* Controls */}
- <Card className="p-4 mb-4">
- <div className="flex flex-wrap items-center gap-4">
- {/* View mode toggle */}
- <div className="flex items-center gap-2">
- <Button
- size="sm"
- variant={viewMode ==="group"?"default":"outline"}
+ <div className="flex flex-wrap items-center gap-3">
+ <nav className="mezon-tabs" aria-label="Вид расписания">
+ <button
+ type="button"
+ className={`mezon-tab${viewMode === "group" ? " mezon-tab--active" : ""}`}
  onClick={() => {
  setViewMode("group");
  if (groups.length > 0 && !selectedGroupId) {
@@ -891,12 +870,12 @@ export default function SchedulePage() {
 }
 }}
  >
- <Users className="h-4 w-4 mr-1"/>
+ <Users />
  По классам
- </Button>
- <Button
- size="sm"
- variant={viewMode ==="teacher"?"default":"outline"}
+ </button>
+ <button
+ type="button"
+ className={`mezon-tab${viewMode === "teacher" ? " mezon-tab--active" : ""}`}
  onClick={() => {
  setViewMode("teacher");
  if (teachers.length > 0 && !selectedTeacherId) {
@@ -904,26 +883,26 @@ export default function SchedulePage() {
 }
 }}
  >
- <UserCheck className="h-4 w-4 mr-1"/>
+ <UserCheck />
  По учителям
- </Button>
- </div>
+ </button>
+ </nav>
 
             {/* Redesigned Sleek Segmented Selector */}
-            <div className="inline-flex items-center rounded-2xl bg-fill-tertiary/40 border border-[var(--separator)] p-1 shadow-subtle">
+            <div className="inline-flex items-center gap-1">
               <button
                 type="button"
                 onClick={navigatePrev}
                 disabled={!canPrev}
                 title="Предыдущий (влево)"
-                className="p-1.5 rounded-xl text-secondary hover:text-primary hover:bg-fill-secondary active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+                className="mezon-icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
 
               <div className="relative mx-1">
                 <select
-                  className="appearance-none bg-surface-primary hover:bg-fill-secondary text-primary font-semibold text-xs sm:text-sm rounded-xl pl-3 pr-8 py-1.5 border border-[var(--separator)]/70 focus:outline-none focus:ring-2 focus:ring-macos-blue cursor-pointer transition-all min-w-[140px] max-w-[240px] shadow-xs truncate"
+                  className="mezon-field appearance-none font-semibold pr-8 min-w-[160px] max-w-[260px] truncate"
                   value={currentSelector || ""}
                   onChange={(e) => {
                     const id = Number(e.target.value);
@@ -953,21 +932,20 @@ export default function SchedulePage() {
                 onClick={navigateNext}
                 disabled={!canNext}
                 title="Следующий (вправо)"
-                className="p-1.5 rounded-xl text-secondary hover:text-primary hover:bg-fill-secondary active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+                className="mezon-icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
 
- {/* Export */}
+ {/* Скачать сетку выбранного класса */}
  {viewMode ==="group"&& (
- <Button variant="outline"size="sm"onClick={exportSchedule}>
- <Download className="h-4 w-4 mr-1"/>
- Экспорт
+ <Button variant="ghost" size="sm" className="ml-auto" onClick={exportSchedule}>
+ <Download className="h-4 w-4"/>
+ Скачать сетку класса
  </Button>
  )}
  </div>
- </Card>
 
   {/* Schedule Grid */}
   {timeSlots.length === 0 ? (
@@ -978,14 +956,14 @@ export default function SchedulePage() {
  <Card className="overflow-x-auto">
  <table className="w-full min-w-[800px]">
  <thead>
- <tr className="bg-fill-quaternary">
- <th className="p-3 text-left text-[11px] font-medium uppercase tracking-widest text-secondary border-b border-[var(--separator)] w-24">
+ <tr>
+ <th className="p-3 text-left text-[12px] font-medium text-tertiary border-b border-[var(--separator)] w-24">
  Урок
  </th>
  {[1, 2, 3, 4, 5].map((day) => (
  <th
  key={day}
- className="p-3 text-center text-[11px] font-medium uppercase tracking-widest text-secondary border-b border-[var(--separator)]"
+ className="p-3 text-center text-[12px] font-medium text-tertiary border-b border-[var(--separator)]"
  >
  {DAY_NAMES[day]}
  </th>
@@ -996,7 +974,7 @@ export default function SchedulePage() {
  {timeSlots
  .sort((a, b) => a.number - b.number)
  .map((ts) => (
- <tr key={ts.id} className="border-b border-[var(--separator)] hover:bg-[rgba(0,122,255,0.03)]">
+ <tr key={ts.id} className="border-b border-[var(--separator)] hover:bg-[rgba(154,63,124,0.03)]">
  <td className="p-2 text-sm">
  <div className="font-medium">{ts.number} урок</div>
  <div className="text-xs text-tertiary">
@@ -1025,13 +1003,13 @@ export default function SchedulePage() {
  </div>
  {viewMode === "group" ? (
    slot.teacherName && slot.teacherName !== "—" ? (
-     <div className="text-[10px] opacity-90 truncate">{slot.teacherName}</div>
+     <div className="text-[11px] opacity-90 truncate">{slot.teacherName}</div>
    ) : null
  ) : (
-   <div className="text-[10px] opacity-90 truncate">{slot.groupName}</div>
+   <div className="text-[11px] opacity-90 truncate">{slot.groupName}</div>
  )}
  {slot.room && (
- <div className="text-[10px] opacity-75 truncate">
+ <div className="text-[11px] opacity-75 truncate">
  {slot.room.name}
  </div>
  )}
@@ -1051,7 +1029,7 @@ export default function SchedulePage() {
  </div>
  ) : viewMode ==="group"? (
  <button
- className="w-full h-16 border-2 border-dashed border-[var(--separator)] rounded-[var(--radius-md)] text-tertiary hover:border-[rgba(0,122,255,0.3)] hover:text-macos-blue hover:bg-[rgba(0,122,255,0.04)] macos-transition flex items-center justify-center"
+ className="w-full h-16 border-2 border-dashed border-[var(--separator)] rounded-[var(--radius-md)] text-tertiary hover:border-[rgba(154,63,124,0.3)] hover:text-macos-blue hover:bg-[rgba(154,63,124,0.04)] macos-transition flex items-center justify-center"
  onClick={() => handleCreateSlot(day, ts.id)}
  >
  <PlusCircle className="h-5 w-5"/>
@@ -1126,7 +1104,7 @@ export default function SchedulePage() {
  variant="ghost"
  size="sm"
  onClick={() => handleDeleteSubject(subject)}
- className="text-macos-red hover:text-macos-red hover:bg-[rgba(255,59,48,0.06)]"
+ className="text-macos-red hover:text-macos-red hover:bg-[rgba(204,58,47,0.06)]"
  >
  <Trash2 className="h-4 w-4"/>
  </Button>
@@ -1175,7 +1153,7 @@ export default function SchedulePage() {
  variant="ghost"
  size="sm"
  onClick={() => handleDeleteRoom(room)}
- className="text-macos-red hover:text-macos-red hover:bg-[rgba(255,59,48,0.06)]"
+ className="text-macos-red hover:text-macos-red hover:bg-[rgba(204,58,47,0.06)]"
  >
  <Trash2 className="h-4 w-4"/>
  </Button>
@@ -1231,7 +1209,7 @@ export default function SchedulePage() {
  variant="ghost"
  size="sm"
  onClick={() => handleDeleteTimeSlot(slot)}
- className="text-macos-red hover:text-macos-red hover:bg-[rgba(255,59,48,0.06)]"
+ className="text-macos-red hover:text-macos-red hover:bg-[rgba(204,58,47,0.06)]"
  >
  <Trash2 className="h-4 w-4"/>
  </Button>
@@ -1269,10 +1247,10 @@ export default function SchedulePage() {
  key={idx}
  className={`p-4 rounded-[var(--radius-md)] border-l-4 ${
  conflict.type ==="teacher"
- ?"border-macos-red bg-[rgba(255,59,48,0.05)]"
+ ?"border-macos-red bg-[rgba(204,58,47,0.05)]"
  : conflict.type ==="room"
- ?"border-macos-orange bg-[rgba(255,149,0,0.05)]"
- :"border-[var(--color-yellow)] bg-[rgba(255,204,0,0.05)]"
+ ?"border-macos-orange bg-[rgba(196,111,0,0.05)]"
+ :"border-[var(--color-yellow)] bg-[rgba(196,111,0,0.05)]"
 }`}
  >
  <div className="flex items-start gap-3">
@@ -1309,7 +1287,7 @@ export default function SchedulePage() {
  >
  <form onSubmit={handleSaveSlot} className="p-4 space-y-4">
  {formConflicts.length > 0 && (
- <div className="p-3 bg-[rgba(255,59,48,0.06)] border border-[rgba(255,59,48,0.15)] rounded-[var(--radius-md)]">
+ <div className="p-3 bg-[rgba(204,58,47,0.06)] border border-[rgba(204,58,47,0.15)] rounded-[var(--radius-md)]">
  <p className="text-[11px] font-medium uppercase tracking-widest text-macos-red mb-2">Обнаружены конфликты:</p>
  <ul className="text-sm text-macos-red space-y-1">
  {formConflicts.map((c, i) => (
@@ -1555,7 +1533,7 @@ export default function SchedulePage() {
  >
  <div className="p-4">
  <div className="flex items-start gap-4">
- <div className="flex-shrink-0 w-10 h-10 bg-[rgba(255,59,48,0.12)] rounded-full flex items-center justify-center">
+ <div className="flex-shrink-0 w-10 h-10 bg-[rgba(204,58,47,0.12)] rounded-full flex items-center justify-center">
  <AlertTriangle className="h-5 w-5 text-macos-red"/>
  </div>
  <div className="flex-1">

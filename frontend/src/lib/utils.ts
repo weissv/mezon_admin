@@ -26,7 +26,29 @@ export function formatDate(date: string | Date, options?: Intl.DateTimeFormatOpt
 /**
  * Format currency
  */
+const sumNumberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+
+/**
+ * Сумма в сумах: «9 120 000 сум».
+ * Не используем locale `uz-UZ`: во многих браузерах нет данных для неё,
+ * и они откатываются на английский формат «UZS 9,120,000».
+ */
+export function formatSum(amount: number | string | null | undefined): string {
+  const value = Number(amount ?? 0);
+  return `${sumNumberFormat.format(Number.isFinite(value) ? value : 0)} сум`;
+}
+
+/** Drop-in замена для `new Intl.NumberFormat(..., { style: 'currency', currency: 'UZS' })`. */
+export const sumFormatter = { format: (amount: number | bigint) => formatSum(Number(amount)) };
+
+/** Число с русской группировкой разрядов: «12 450». */
+export function formatNumber(value: number | string | null | undefined): string {
+  const num = Number(value ?? 0);
+  return sumNumberFormat.format(Number.isFinite(num) ? num : 0);
+}
+
 export function formatCurrency(amount: number, currency = 'UZS'): string {
+  if (currency === 'UZS') return formatSum(amount);
   return new Intl.NumberFormat('ru-RU', {
     style: 'currency',
     currency,

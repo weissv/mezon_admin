@@ -1,5 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Nunito:wght@300;600;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@400;500;600&display=swap");
 @import "../src/styles/mezon-theme.css";
 @import "../src/styles/dashboard.css";
 
@@ -15,7 +14,7 @@
 	}
 
 	::selection {
-		background: rgba(0, 122, 255, 0.18);
+		background: rgba(154, 63, 124, 0.18);
 		color: var(--text-primary);
 	}
 }
@@ -78,4 +77,19 @@
 .date-label {
 	background: linear-gradient(180deg, #fff, #fafafa);
 	box-shadow: var(--shadow-subtle);
+}
+
+/* Legacy micro-labels across pages use `uppercase tracking-widest` (0.1em),
+   which reads as shouting at 10–11px. Calm the tracking globally. */
+.uppercase.tracking-widest,
+.uppercase.tracking-wider {
+	letter-spacing: 0.04em;
+}
+
+/* Small all-caps labels read as shouting and slow down scanning.
+   Inside the app content they are set in sentence case instead. */
+.mezon-main .uppercase:not(.keep-caps),
+.mezon-modal-root .uppercase:not(.keep-caps) {
+	text-transform: none;
+	letter-spacing: 0;
 }

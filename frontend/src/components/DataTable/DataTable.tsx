@@ -54,12 +54,12 @@ export function DataTable<T extends Record<string, any>>({
 
   const headerCellCls = wrapCells
     ? clsx(
-        "whitespace-normal break-words align-middle text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary select-none",
-        isCompact ? "px-3.5 py-2.5" : "px-4 py-3.5",
+        "whitespace-normal align-middle text-[12px] font-medium text-text-tertiary select-none",
+        isCompact ? "px-3.5 h-9" : "px-4 h-10",
       )
     : clsx(
-        "whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary select-none",
-        isCompact ? "px-3.5 py-2.5" : "px-4 py-3.5",
+        "whitespace-nowrap text-[12px] font-medium text-text-tertiary select-none",
+        isCompact ? "px-3.5 h-9" : "px-4 h-10",
       );
 
   const bodyCellCls = wrapCells
@@ -72,7 +72,9 @@ export function DataTable<T extends Record<string, any>>({
         isCompact ? "px-3.5 py-2.5 text-[13px]" : "px-4 py-3 text-[13.5px]",
       );
 
-  const tableCls = wrapCells ? "w-full table-fixed" : "w-full";
+  // Таблица с переносами держит минимальную ширину: на телефоне она прокручивается
+  // по горизонтали, а не сжимает колонки до одной буквы.
+  const tableCls = wrapCells ? "w-full min-w-[880px] table-fixed" : "w-full";
 
   const downloadCsv = () => {
     const rows = data.map((row) =>
@@ -91,30 +93,30 @@ export function DataTable<T extends Record<string, any>>({
   };
 
   return (
-    <div className="rounded-2xl border border-black/[0.06] bg-surface-primary shadow-[0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)] overflow-hidden transition-all">
+    <div className="mezon-surface rounded-[14px] border border-border-card bg-surface-primary shadow-card overflow-hidden">
       {(title || description || toolbar) && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 lg:p-6 border-b border-separator/50 bg-fill-quaternary/30">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4 border-b border-separator">
           <div className="min-w-0">
-            {title ? <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-text-primary">{title}</h2> : null}
+            {title ? <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">{title}</h2> : null}
             {description ? <p className="text-[13px] text-text-tertiary mt-0.5 leading-relaxed">{description}</p> : null}
           </div>
           {toolbar ? <div className="flex items-center gap-2.5 shrink-0">{toolbar}</div> : null}
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-separator/40 bg-surface-primary">
+      <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-separator bg-surface-primary">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium text-text-secondary bg-fill-quaternary/80 border border-separator/40">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-text-tertiary tabular-nums">
             <Rows3 className="h-3.5 w-3.5 text-text-tertiary" />
             {total === 0 ? "Нет записей" : `${rangeStart}–${rangeEnd} из ${total}`}
           </span>
         </div>
         <button
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-text-secondary hover:text-text-primary hover:bg-fill-tertiary border border-separator/50 transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[12.5px] font-medium text-text-secondary hover:text-text-primary hover:bg-fill-tertiary transition-colors cursor-pointer"
           onClick={downloadCsv}
           type="button"
         >
-          <Download className="h-3.5 w-3.5 text-macos-blue" />
+          <Download className="h-3.5 w-3.5" />
           Экспорт CSV
         </button>
       </div>
@@ -122,7 +124,7 @@ export function DataTable<T extends Record<string, any>>({
       <div className="overflow-x-auto">
         <table className={tableCls}>
           <thead>
-            <tr className="border-b border-separator/60 bg-fill-quaternary/50 backdrop-blur-md">
+            <tr className="border-b border-separator bg-bg-inset/70">
               {columns.map((c) => {
                 const alignCls =
                   c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left";
@@ -138,7 +140,7 @@ export function DataTable<T extends Record<string, any>>({
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-separator/40">
+          <tbody className="divide-y divide-separator">
             {data.length === 0 ? (
               <tr>
                 <td
@@ -171,8 +173,8 @@ export function DataTable<T extends Record<string, any>>({
                   }}
                   className={clsx(
                     "transition-colors duration-150",
-                    onRowClick ? "cursor-pointer hover:bg-macos-blue/[0.06] active:bg-macos-blue/[0.1]" : "hover:bg-macos-blue/[0.03]",
-                    i % 2 === 1 ? 'bg-fill-quaternary/20' : 'bg-transparent',
+                    onRowClick ? "cursor-pointer hover:bg-accent/[0.05] active:bg-accent/[0.08]" : "hover:bg-fill-quaternary",
+                    'bg-transparent',
                     getRowClassName?.(row)
                   )}
                 >
@@ -200,7 +202,7 @@ export function DataTable<T extends Record<string, any>>({
         </table>
       </div>
 
-      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-t border-separator/50 bg-fill-quaternary/20">
+      <div className="flex items-center justify-between gap-4 px-5 py-3 border-t border-separator">
         <div className="text-[12px] text-text-tertiary">
           Всего записей: <span className="font-semibold text-text-primary tabular-nums">{total}</span>
         </div>
@@ -208,7 +210,7 @@ export function DataTable<T extends Record<string, any>>({
           <button
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-medium text-text-secondary bg-surface-primary border border-separator/60 hover:bg-fill-tertiary hover:text-text-primary disabled:opacity-40 disabled:pointer-events-none transition-all shadow-subtle cursor-pointer"
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-[12.5px] font-medium text-text-secondary bg-surface-primary border border-border-field hover:bg-bg-inset hover:text-text-primary disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             Назад
@@ -219,7 +221,7 @@ export function DataTable<T extends Record<string, any>>({
           <button
             disabled={page >= pages}
             onClick={() => onPageChange(page + 1)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-medium text-text-secondary bg-surface-primary border border-separator/60 hover:bg-fill-tertiary hover:text-text-primary disabled:opacity-40 disabled:pointer-events-none transition-all shadow-subtle cursor-pointer"
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-[12.5px] font-medium text-text-secondary bg-surface-primary border border-border-field hover:bg-bg-inset hover:text-text-primary disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             Вперёд
             <ChevronRight className="w-3.5 h-3.5" />

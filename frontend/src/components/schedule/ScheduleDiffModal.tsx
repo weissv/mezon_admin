@@ -307,7 +307,7 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
                 {ds.dayName}
                 {ds.changedCount > 0 && (
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    className={`px-1.5 py-0.2 rounded-full text-[11px] font-bold ${
                       selectedDay === ds.dayOfWeek
                         ? "bg-white/20 text-white"
                         : "bg-macos-orange/15 text-macos-orange"
@@ -387,25 +387,25 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
                   let statusBadge = null;
                   if (item.status === "ADDED") {
                     statusBadge = (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-macos-green/15 text-macos-green">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-macos-green/15 text-macos-green">
                         <PlusCircle className="w-3 h-3" /> Новый
                       </span>
                     );
                   } else if (item.status === "MODIFIED") {
                     statusBadge = (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-macos-orange/15 text-macos-orange">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-macos-orange/15 text-macos-orange">
                         <RotateCcw className="w-3 h-3" /> Изменен
                       </span>
                     );
                   } else if (item.status === "REMOVED") {
                     statusBadge = (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-macos-red/15 text-macos-red">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-macos-red/15 text-macos-red">
                         <MinusCircle className="w-3 h-3" /> Удален
                       </span>
                     );
                   } else {
                     statusBadge = (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-fill-quaternary text-text-tertiary">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-fill-quaternary text-text-tertiary">
                         Без изм.
                       </span>
                     );

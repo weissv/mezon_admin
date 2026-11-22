@@ -13,7 +13,7 @@ import { Button} from"../../components/ui/button";
 import { EmptyListState } from "../../components/ui/EmptyState";
 import { LoadingCard } from "../../components/ui/LoadingState";
 import { Input } from "../../components/ui/input";
-import { PageHeader, PageSection, PageStack, PageToolbar } from "../../components/ui/page";
+import { PageHeader, PageStack } from "../../components/ui/page";
 
 // Debounce hook
 function useDebounce<T>(value: T, delay: number): T {
@@ -37,6 +37,8 @@ export default function ArticleList() {
  const [query, setQuery] = useState(searchParams.get("q") ||"");
  const [tagFilter, setTagFilter] = useState(searchParams.get("tags") ||"");
  const debouncedQuery = useDebounce(query, 400);
+ // Теги, которые встречались в выдаче без фильтров — показываем их как быстрые фильтры
+ const [knownTags, setKnownTags] = useState<string[]>([]);
 
  // Модалка создания
  const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -61,8 +63,12 @@ export default function ArticleList() {
  tags: tagFilter || undefined,
  limit: 50,
 });
- setArticles(result.items);
- setTotal(result.total);
+ const items = Array.isArray(result?.items) ? result.items : [];
+ setArticles(items);
+ if (!debouncedQuery && !tagFilter) {
+ setKnownTags(Array.from(new Set(items.flatMap((a) => a.tags ?? []))).slice(0, 12));
+ }
+ setTotal(result?.total ?? 0);
 } catch (err) {
  console.error("Ошибка загрузки статей:", err);
  toast.error("Не удалось загрузить статьи");
@@ -138,60 +144,76 @@ export default function ArticleList() {
   return (
   <PageStack>
   <PageHeader
-  eyebrow="Knowledge base"
   title="База знаний"
-  description="Семантический поиск, фильтрация по тегам и быстрое создание статей для внутренней базы знаний."
-  icon={<BookOpen className="h-5 w-5"/>}
+  description="Инструкции и правила школы. Поиск понимает смысл вопроса, а не только точные слова."
   meta={<span className="mezon-badge macos-badge-neutral">{total} статей</span>}
-  actions={canCreate ? <Button onClick={() => setIsCreateOpen(true)}><Plus className="mr-2 h-4 w-4"/> Новая статья</Button> : undefined}
+  actions={canCreate ? <Button onClick={() => setIsCreateOpen(true)}><Plus className="h-4 w-4"/> Новая статья</Button> : undefined}
   />
 
-  <PageToolbar className="flex flex-col sm:flex-row gap-3">
-  <div className="relative flex-1">
-  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-tertiary"/>
+  <div className="space-y-3">
+  <div className="mezon-input-shell mezon-input-shell--lg">
+  <Search className="mezon-input-shell__icon h-[18px] w-[18px]"/>
   <Input
-  type="text"
-  placeholder="Семантический поиск по базе знаний..."
+  type="search"
+  placeholder="Спросите, например: как оформить приём ученика"
   value={query}
   onChange={(e) => setQuery(e.target.value)}
-  className="w-full pl-10"
+  aria-label="Поиск по базе знаний"
   />
   </div>
-  <div className="relative sm:w-64">
-  <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-tertiary"/>
-  <Input
-  type="text"
-  placeholder="Фильтр по тегам (через ,)"
-  value={tagFilter}
-  onChange={(e) => setTagFilter(e.target.value)}
-  className="w-full pl-10"
-  />
+  {knownTags.length > 0 && (
+  <div className="mezon-filter-chips" role="group" aria-label="Темы">
+  <button
+  type="button"
+  aria-pressed={!tagFilter}
+  className={`mezon-filter-chip pr-3${!tagFilter ? " mezon-filter-chip--active" : ""}`}
+  onClick={() => setTagFilter("")}
+  >
+  Все темы
+  </button>
+  {knownTags.map((tag) => {
+  const active = tagFilter === tag;
+  return (
+  <button
+  key={tag}
+  type="button"
+  aria-pressed={active}
+  className={`mezon-filter-chip pr-3${active ? " mezon-filter-chip--active" : ""}`}
+  onClick={() => setTagFilter(active ? "" : tag)}
+  >
+  {tag.charAt(0).toUpperCase() + tag.slice(1)}
+  </button>
+  );
+  })}
   </div>
-  </PageToolbar>
+  )}
+  </div>
 
-  <PageSection>
+  <div>
   {loading ? (
-  <LoadingCard message="Загружаем статьи..." height={220} />
+  <LoadingCard message="Ищем статьи…" height={220} className="bg-transparent" />
   ) : articles.length === 0 ? (
   <EmptyListState
-  title="Статьи не найдены"
-  description={query ? "Попробуйте изменить поисковый запрос или фильтр по тегам." : "Пока нет ни одной статьи в базе знаний."}
+  title={query || tagFilter ? "Ничего не нашлось" : "Здесь появятся инструкции"}
+  description={query || tagFilter ? "Сформулируйте вопрос иначе или выберите другую тему." : "Соберите в одном месте правила, регламенты и ответы на частые вопросы."}
   onAction={canCreate ? () => setIsCreateOpen(true) : undefined}
   actionLabel="Новая статья"
   className="py-10"
   />
   ) : (
  <>
- <p className="text-sm text-secondary mb-4">
- Найдено: {total} {total === 1 ?"статья": total < 5 ?"статьи":"статей"}
+ {(query || tagFilter) && (
+ <p className="text-[13px] text-tertiary mb-3">
+ Найдено {total} {total % 10 === 1 && total % 100 !== 11 ?"статья": [2,3,4].includes(total % 10) && ![12,13,14].includes(total % 100) ?"статьи":"статей"}
  </p>
+ )}
 
  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
  {articles.map((article) => (
  <div
  key={article.id}
  onClick={() => navigate(`/knowledge-base/${article.slug}`)}
- className="border border-[rgba(0,0,0,0.08)] rounded-xl p-5 hover:shadow-md hover:border-blue-300 macos-transition cursor-pointer group bg-white"
+ className="mezon-article-card group"
  >
  {/* Скор сходства (при семантическом поиске) */}
  {article.similarity !== undefined && article.similarity !== null && (
@@ -201,11 +223,11 @@ export default function ArticleList() {
  </div>
  )}
 
- <h3 className="font-semibold text-lg mb-2 group-hover:text-macos-blue macos-transition line-clamp-2">
+ <h3 className="mezon-article-card__title">
  {article.title}
  </h3>
 
- <p className="text-secondary text-sm mb-3 line-clamp-3">
+ <p className="text-secondary text-[13px] leading-relaxed mb-4 line-clamp-3">
  {article.summary}
  </p>
 
@@ -215,7 +237,7 @@ export default function ArticleList() {
  {article.tags.slice(0, 4).map((tag) => (
  <span
  key={tag}
- className="px-2 py-0.5 bg-tint-blue text-macos-blue text-xs rounded-full"
+ className="px-2 py-0.5 bg-fill-quaternary text-secondary text-[11.5px] rounded-md"
  >
  {tag}
  </span>
@@ -229,25 +251,28 @@ export default function ArticleList() {
  )}
 
  {/* Мета */}
- <div className="flex items-center justify-between text-xs text-tertiary mt-auto pt-2 border-t border-[rgba(0,0,0,0.04)]">
+ <div className="flex items-center gap-3 text-[12px] text-tertiary mt-auto pt-3 border-t border-separator">
  <div className="flex items-center gap-1">
  <Clock className="h-3 w-3"/>
  {new Date(article.updatedAt).toLocaleDateString("ru-RU")}
  </div>
 
  {article.author && (
- <span>
- {article.author.employee.firstName} {article.author.employee.lastName[0]}.
+ <span className="ml-auto truncate">
+ {article.author.employee
+ ? `${article.author.employee.firstName} ${article.author.employee.lastName?.[0] ?? ''}.`
+ : article.author.email}
  </span>
  )}
 
  {canCreate && (
  <button
  onClick={(e) => handleDelete(article.id, e)}
- className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-macos-red transition-opacity"
- title="Удалить"
+ className="mezon-row-action mezon-row-action--danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+ title="Удалить статью"
+ aria-label="Удалить статью"
  >
- <Trash2 className="h-4 w-4"/>
+ <Trash2 className="h-3.5 w-3.5"/>
  </button>
  )}
  </div>
@@ -256,7 +281,7 @@ export default function ArticleList() {
  </div>
   </>
   )}
-  </PageSection>
+  </div>
 
  {/* ===== Модалка создания ===== */}
  <Modal

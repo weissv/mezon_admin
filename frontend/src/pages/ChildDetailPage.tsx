@@ -64,10 +64,6 @@ export default function ChildDetailPage() {
 
   const fullName = [child.lastName, child.firstName, child.middleName].filter(Boolean).join(' ');
   const initials = `${(child.lastName || '')[0] || ''}${(child.firstName || '')[0] || ''}`.toUpperCase() || 'УЧ';
-  const avatarGradient =
-    child.gender === 'FEMALE'
-      ? 'from-rose-500 via-pink-500 to-amber-400'
-      : 'from-blue-600 via-indigo-600 to-cyan-400';
 
   const docsCount = child._count?.documents ?? child.documents?.length ?? 0;
   const absencesCount = child.temporaryAbsences?.length ?? child._count?.temporaryAbsences ?? 0;
@@ -75,7 +71,7 @@ export default function ChildDetailPage() {
   return (
     <PageStack className="max-w-5xl mx-auto space-y-5">
       {/* Top Breadcrumb Navigation */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" size="sm" onClick={() => navigate('/children')} className="gap-1.5">
           <ArrowLeft className="h-4 w-4" />
           К списку учеников
@@ -106,7 +102,6 @@ export default function ChildDetailPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="text-macos-green border-macos-green/40 hover:bg-macos-green hover:text-white"
                 disabled={saving}
                 onClick={async () => {
                   await unarchiveChild(child.id);
@@ -121,7 +116,7 @@ export default function ChildDetailPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-macos-red hover:bg-macos-red/10"
+                className="text-text-danger hover:bg-tint-red"
                 disabled={saving}
                 onClick={() => setIsDeleteOpen(true)}
               >
@@ -132,24 +127,13 @@ export default function ChildDetailPage() {
         )}
       </div>
 
-      {/* Hero Header Card (единый стиль с Quick View) */}
-      <div className="rounded-3xl border border-separator/40 bg-surface/90 backdrop-blur-xl p-6 shadow-subtle">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          <div
-            className={`w-20 h-20 rounded-2xl bg-gradient-to-tr ${avatarGradient} flex items-center justify-center text-white text-2xl font-bold tracking-tight shadow-md flex-shrink-0`}
-          >
-            {initials}
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold tracking-tight text-text-primary">
-                {fullName}
-              </h1>
-              {renderStudentStatusBadge(child.status)}
-            </div>
-
-            <div className="flex items-center gap-3 mt-2.5 text-xs text-text-secondary flex-wrap">
+      {/* Шапка карточки — тот же язык, что и у выезжающего досье */}
+      <div className="mezon-drawer__hero mezon-profile-hero">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="mezon-drawer__avatar mezon-profile-hero__avatar">{initials}</div>
+          <div className="min-w-0 flex-1">
+            <h1 className="mezon-drawer__name mezon-profile-hero__name">{fullName}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-text-secondary">
               <StudentQuickClassSwitcher
                 childId={child.id}
                 currentGroupId={child.groupId || child.group?.id}
@@ -157,72 +141,40 @@ export default function ChildDetailPage() {
                 canManage={canManage}
                 onChanged={refresh}
               />
-
+              {renderStudentStatusBadge(child.status)}
               <span className="inline-flex items-center gap-1.5 text-text-tertiary">
                 <Calendar className="h-3.5 w-3.5" />
-                {new Date(child.birthDate).toLocaleDateString('ru-RU')} ({getAgeString(child.birthDate)})
+                {new Date(child.birthDate).toLocaleDateString('ru-RU')} · {getAgeString(child.birthDate)}
               </span>
-
-              <span className="text-text-tertiary">•</span>
-
-              <span className="text-text-tertiary">
-                Пол: {child.gender === 'MALE' ? 'Мужской' : child.gender === 'FEMALE' ? 'Женский' : 'Не указан'}
-              </span>
+              {child.gender && (
+                <span className="text-text-tertiary">{child.gender === 'MALE' ? 'Мальчик' : 'Девочка'}</span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Segmented Navigation Tabs */}
-        <div className="flex items-center gap-1.5 mt-6 p-1 bg-surface-secondary/80 rounded-xl border border-separator/30 text-xs font-medium max-w-xl">
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`flex-1 py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'overview'
-                ? 'bg-surface text-text-primary shadow-sm font-semibold'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <User className="h-3.5 w-3.5" />
-            <span>Обзор досье</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('documents')}
-            className={`flex-1 py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'documents'
-                ? 'bg-surface text-macos-blue shadow-sm font-semibold'
-                : 'text-text-secondary hover:text-macos-blue'
-            }`}
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            <span>Документы</span>
-            {docsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-tint-blue text-macos-blue text-[10px] font-bold">
-                {docsCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('absences')}
-            className={`flex-1 py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'absences'
-                ? 'bg-surface text-text-primary shadow-sm font-semibold'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <CalendarX className="h-3.5 w-3.5" />
-            <span>Отсутствия</span>
-            {absencesCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-600 text-[10px] font-bold">
-                {absencesCount}
-              </span>
-            )}
-          </button>
-        </div>
+        <nav className="mezon-drawer__tabs" aria-label="Разделы карточки">
+          {([
+            { id: 'overview', label: 'Профиль и семья', icon: User, count: 0 },
+            { id: 'documents', label: 'Документы', icon: FolderOpen, count: docsCount },
+            { id: 'absences', label: 'Отсутствия', icon: CalendarX, count: absencesCount },
+          ] as const).map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`mezon-drawer__tab${activeTab === tab.id ? ' mezon-drawer__tab--active' : ''}`}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+              >
+                <Icon />
+                {tab.label}
+                {tab.count > 0 && <span className="mezon-drawer__count">{tab.count}</span>}
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Tab Content */}

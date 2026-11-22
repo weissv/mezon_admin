@@ -19,7 +19,8 @@ import { Button} from '../components/ui/button';
 import { Input} from '../components/ui/input';
 import { FormError} from '../components/ui/FormError';
 import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
-import { Calculator, ShoppingCart, Trash2, AlertTriangle} from 'lucide-react';
+import { Calculator, ShoppingCart, Trash2, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { RowAction } from '../components/ui/RowActions';
 
 const mealSchema = z.object({
  name: z.string().min(1, 'Название приема пищи обязательно'),
@@ -187,55 +188,49 @@ export default function MenuPage() {
 
  const renderDay = (date: Date) => {
  const menuForDay = menus.find((menu) => new Date(menu.date).toDateString() === date.toDateString());
+ const isToday = date.toDateString() === new Date().toDateString();
+ const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long'});
 
  return (
- <div key={date.toISOString()}>
- <Card className="flex-1 min-w-[200px]">
- <div className="p-4">
- <h3 className="font-bold text-lg">{date.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long'})}</h3>
+ <div key={date.toISOString()} className={`mezon-day${isToday ? ' mezon-day--today' : ''}${menuForDay ? '' : ' mezon-day--empty'}`}>
+ <div className="mezon-day__head">
+ <span className="mezon-day__weekday">{weekday.charAt(0).toUpperCase() + weekday.slice(1)}</span>
+ <span className="mezon-day__date">{date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long'})}</span>
+ {isToday && <span className="mezon-day__today">Сегодня</span>}
+ </div>
  {menuForDay ? (
- <div className="mt-2">
- <p className="font-semibold text-sm text-secondary">{menuForDay.ageGroup}</p>
- <ul className="mt-1 list-disc list-inside">
+ <div className="mezon-day__body">
+ <p className="text-[12px] text-tertiary">{menuForDay.ageGroup}</p>
+ <ul className="mezon-day__meals">
  {menuForDay.meals.map((meal: any, index: number) => (
- <li key={index}><strong>{meal.name}:</strong> {meal.dish} ({meal.calories} ккал)</li>
+ <li key={index}>
+ <span className="text-tertiary">{meal.name}</span>
+ <span className="font-medium text-primary">{meal.dish}</span>
+ <span className="text-tertiary tabular-nums">{meal.calories} ккал</span>
+ </li>
  ))}
  </ul>
- <div className="flex gap-2 mt-3">
- <Button
- size="sm"
- variant="outline"
- onClick={() => handleCalculateKBZHU(menuForDay.id)}
- className="flex-1"
- >
- <Calculator className="h-3 w-3 mr-1"/> КБЖУ
+ <div className="flex items-center gap-1 mt-3">
+ <Button size="sm" variant="ghost" onClick={() => handleCalculateKBZHU(menuForDay.id)}>
+ <Calculator className="h-3.5 w-3.5"/> КБЖУ
  </Button>
- <Button
- size="sm"
- variant="outline"
- onClick={() => handleGenerateShoppingList(menuForDay.id)}
- className="flex-1"
- >
- <ShoppingCart className="h-3 w-3 mr-1"/> Список
+ <Button size="sm" variant="ghost" onClick={() => handleGenerateShoppingList(menuForDay.id)}>
+ <ShoppingCart className="h-3.5 w-3.5"/> Закупка
  </Button>
- <Button
- size="sm"
- variant="outline"
- onClick={() => setDeleteConfirm(menuForDay)}
- className="text-macos-red hover:text-macos-red hover:bg-[rgba(255,59,48,0.06)]"
- >
- <Trash2 className="h-3 w-3"/>
- </Button>
+ <RowAction label="Удалить меню" tone="danger" icon={<Trash2 />} onClick={() => setDeleteConfirm(menuForDay)} className="ml-auto" />
  </div>
  </div>
  ) : (
- <p className="text-tertiary mt-2">Меню не составлено</p>
+ <p className="mezon-day__placeholder">Меню ещё не составлено</p>
  )}
- <Button onClick={() => handleOpenModal(date)} className="mt-4 w-full">
- {menuForDay ? 'Редактировать' : 'Создать'}
+ <Button
+ onClick={() => handleOpenModal(date)}
+ variant={menuForDay ? 'outline' : 'secondary'}
+ size="sm"
+ className="mt-auto w-full"
+ >
+ {menuForDay ? 'Изменить меню' : 'Составить меню'}
  </Button>
- </div>
- </Card>
  </div>
  );
  };
@@ -249,32 +244,33 @@ export default function MenuPage() {
   return (
   <PageStack>
   <PageHeader
-  eyebrow="Kitchen · неделя"
   title="Меню на неделю"
-  description="Собирайте недельное меню по дням, быстро переходите к КБЖУ и формируйте список покупок для закупки."
+  description="Рацион по дням, КБЖУ и список закупки на выбранную дату."
   icon={<ShoppingCart className="h-5 w-5" />}
   meta={<span className="mezon-badge macos-badge-neutral">{menus.length} дней с меню</span>}
   />
-  <PageToolbar>
-  <div className="mezon-toolbar-group">
-  <Button onClick={() => changeWeek(-7)}>Пред. неделя</Button>
-  <span className="font-semibold">
-  {weekStart.toLocaleDateString('ru-RU')} - {new Date(weekStart.getTime() + 4 * 24 * 60 * 60 * 1000).toLocaleDateString('ru-RU')}
+  <div className="mezon-week-nav">
+  <Button variant="outline" size="icon" onClick={() => changeWeek(-7)} aria-label="Предыдущая неделя" title="Предыдущая неделя">
+  <ChevronLeft className="h-4 w-4" />
+  </Button>
+  <span className="mezon-week-nav__label">
+  {weekStart.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long'})} — {new Date(weekStart.getTime() + 4 * 24 * 60 * 60 * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long'})}
   </span>
-  <Button onClick={() => changeWeek(7)}>След. неделя</Button>
+  <Button variant="outline" size="icon" onClick={() => changeWeek(7)} aria-label="Следующая неделя" title="Следующая неделя">
+  <ChevronRight className="h-4 w-4" />
+  </Button>
   </div>
-  </PageToolbar>
 
-  <PageSection className="flex gap-4 overflow-x-auto pb-4">
+  <div className="mezon-week">
   {weekDates.map((date) => renderDay(date))}
-  </PageSection>
+  </div>
 
  <Modal
  isOpen={!!kbzhuData}
  onClose={() => setKbzhuData(null)}
  title="Пищевая ценность меню"
  eyebrow="Аналитика рациона"
- description="Быстрая сводка по калориям и нутриентам на выбранный день, чтобы повару и администратору было проще сверить баланс меню."
+ description="Калории и нутриенты на выбранный день."
  icon={<Calculator className="h-5 w-5"/>}
  size="lg"
  meta={kbzhuData ? <span className="mezon-badge macos-badge-neutral">{kbzhuData.ageGroup}</span> : null}
@@ -307,7 +303,7 @@ export default function MenuPage() {
  >
  {shoppingList ? (
  <>
- <ModalSection title="Сводка по заказу" description="Коротко о параметрах расчёта списка.">
+ <ModalSection title="Сводка по заказу">
  <div className="mezon-modal-facts">
  <div className="mezon-modal-fact">
  <span className="mezon-modal-fact__label">Дата</span>
@@ -324,10 +320,10 @@ export default function MenuPage() {
  </div>
  </ModalSection>
 
- <ModalSection title="Позиции для закупки" description="Самые важные значения вынесены в карточки, чтобы не искать глазами по строке.">
+ <ModalSection title="Позиции для закупки">
  <div className="space-y-3">
  {shoppingList.items?.map((item: any, index: number) => (
- <div key={index} className="rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.74)] p-4 shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
+ <div key={index} className="rounded-xl border border-border-card bg-bg-inset p-4">
  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
  <div>
  <p className="text-[15px] font-semibold tracking-[-0.015em] text-primary">{item.ingredientName}</p>
@@ -361,7 +357,7 @@ export default function MenuPage() {
  onClose={() => setIsModalOpen(false)}
  title={`Меню на ${selectedDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long'})}`}
  eyebrow="Планирование питания"
- description="Соберите рацион на день так, чтобы повару было удобно редактировать список приёмов пищи и сразу видеть структуру меню."
+ description="Приёмы пищи и блюда на выбранный день."
  size="xl"
  footer={
  <ModalActions>
@@ -373,7 +369,7 @@ export default function MenuPage() {
  }
  >
  <form id={menuFormId} onSubmit={handleSubmit(onSubmit)} className="mezon-modal-form">
- <ModalSection title="Параметры дня" description="Базовые настройки, от которых зависит состав меню.">
+ <ModalSection title="Параметры дня">
  <div className="grid gap-4 md:grid-cols-2">
  <div>
  <label htmlFor="ageGroup"className="mezon-form-label">Возрастная группа</label>
@@ -397,9 +393,9 @@ export default function MenuPage() {
  </p>
  </ModalSection>
 
- <ModalSection title="Приёмы пищи" description="Разбейте меню по этапам дня и укажите основное блюдо для каждой позиции.">
+ <ModalSection title="Приёмы пищи">
  {fields.map((field, index) => (
- <div key={field.id} className="rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.76)] p-4 shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
+ <div key={field.id} className="rounded-xl border border-border-card bg-bg-inset p-4">
  <div className="mb-4 flex items-start justify-between gap-3">
  <div>
  <p className="text-[15px] font-semibold tracking-[-0.015em] text-primary">Приём пищи {index + 1}</p>

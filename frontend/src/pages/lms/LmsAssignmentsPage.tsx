@@ -98,7 +98,7 @@ export default function LmsAssignmentsPage() {
  className="bg-white rounded-xl shadow-subtle border border-card border border-[rgba(0,0,0,0.04)] p-4 hover:shadow-md macos-transition group cursor-pointer"
  >
  <div className="flex items-start gap-4">
- <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 bg-[rgba(0,122,255,0.12)] text-macos-blue">
+ <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 bg-[rgba(154,63,124,0.12)] text-macos-blue">
  <FileText className="h-6 w-6"/>
  </div>
 
@@ -110,7 +110,7 @@ export default function LmsAssignmentsPage() {
  {h.subject?.name ||"Предмет"}
  </span>
  {isOverdue && (
- <span className="text-xs font-medium px-2 py-0.5 rounded-lg bg-[rgba(255,59,48,0.12)] text-macos-red">
+ <span className="text-xs font-medium px-2 py-0.5 rounded-lg bg-[rgba(204,58,47,0.12)] text-macos-red">
  Просрочено
  </span>
  )}

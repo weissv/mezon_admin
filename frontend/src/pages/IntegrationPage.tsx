@@ -164,7 +164,7 @@ export default function IntegrationPage() {
   <PageHeader
   eyebrow="Интеграции"
   title="Импорт / экспорт данных"
-  description="Скачайте шаблоны, обновите их в Excel или Google Sheets и загрузите обратно в систему без перехода по разным экранам."
+  description="Скачайте шаблон, заполните его в Excel или Google Sheets и загрузите обратно."
   icon={<RefreshCw className="h-5 w-5"/>}
   meta={<span className="mezon-badge macos-badge-neutral">{ENTITIES.length} сущности</span>}
   />
@@ -188,22 +188,13 @@ export default function IntegrationPage() {
  <div className="flex flex-wrap gap-3">
  <Button
  type="button"
+ variant="outline"
+ size="sm"
  onClick={() => handleExport(entity.key)}
  disabled={exporting[entity.key]}
- className="flex-1 min-w-[160px]"
  >
- <Download className="h-4 w-4 mr-2"/>
- {exporting[entity.key] ?"Создаём файл...":"Скачать шаблон"}
- </Button>
- <Button
- type="button"
- variant="secondary"
- onClick={() => handleManualUpload(entity.key)}
- disabled={importing[entity.key]}
- className="flex-1 min-w-[160px]"
- >
- <UploadCloud className="h-4 w-4 mr-2"/>
- {importing[entity.key] ?"Загружаем...":"Загрузить"}
+ <Download className="h-4 w-4"/>
+ {exporting[entity.key] ?"Создаём файл…":"Скачать шаблон Excel"}
  </Button>
  <input
  type="file"
@@ -218,8 +209,8 @@ export default function IntegrationPage() {
 
  <div
  className={clsx(
-"border-2 border-dashed rounded-lg p-4 text-center macos-transition cursor-pointer",
- dragActive[entity.key] ?"border-blue-500 bg-tint-blue":"border-field hover:border-blue-400",
+"mezon-dropzone",
+ dragActive[entity.key] &&"mezon-dropzone--active",
  importing[entity.key] &&"opacity-50 pointer-events-none"
  )}
  onClick={() => handleManualUpload(entity.key)}
@@ -229,14 +220,14 @@ export default function IntegrationPage() {
   onDrop={(event) => handleDrop(entity.key, event)}
   >
   <div className="flex flex-col items-center gap-2">
-  <UploadCloud className="h-6 w-6 text-secondary"/>
-  <p className="font-medium">Перетащите XLSX-файл сюда</p>
-  <p className="text-sm text-secondary">или нажмите, чтобы выбрать файл в проводнике</p>
+  <UploadCloud className="h-6 w-6 text-accent"/>
+  <p className="font-medium">{importing[entity.key] ? "Загружаем…" : "Перетащите заполненный шаблон сюда"}</p>
+  <p className="text-sm text-secondary">или нажмите, чтобы выбрать файл .xlsx</p>
    </div>
    </div>
 
   <div>
-  <label className="block text-[11px] font-medium uppercase tracking-widest text-primary mb-1">Google Sheets (публичная ссылка на CSV)</label>
+  <label className="mezon-form-label">Или ссылка на Google Таблицу (публичная, CSV)</label>
   <div className="flex flex-col gap-2 sm:flex-row">
   <Input
   type="url"
@@ -247,11 +238,12 @@ export default function IntegrationPage() {
   />
  <Button
  type="button"
+ variant="outline"
  onClick={() => handleSheetImport(entity.key)}
  disabled={sheetImporting[entity.key]}
  className="flex-none"
   >
-  <Link2 className="h-4 w-4 mr-2"/>
+  <Link2 className="h-4 w-4"/>
   {sheetImporting[entity.key] ?"Импорт...":"Забрать данные"}
   </Button>
    </div>

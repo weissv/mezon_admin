@@ -3,12 +3,9 @@ import { Card} from"../../../components/Card";
 import { useOneCDebtors} from"../../../features/onec";
 import type { DebtorsResponse, DebtorItem} from"../../../types/finance";
 import { Users, AlertTriangle, TrendingUp} from"lucide-react";
+import { sumFormatter } from "../../../lib/utils";
 
-const currency = new Intl.NumberFormat("uz-UZ", {
- style:"currency",
- currency:"UZS",
- maximumFractionDigits: 0,
-});
+const currency = sumFormatter;
 
 export default function DebtorsView() {
  const { items, loading, snapshotDate} = useOneCDebtors(50);
@@ -39,7 +36,7 @@ export default function DebtorsView() {
  {/* Header */}
  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
  <Card className="p-4 flex items-center gap-3">
- <div className="p-2 rounded-lg bg-[rgba(255,59,48,0.06)]">
+ <div className="p-2 rounded-lg bg-[rgba(204,58,47,0.06)]">
  <AlertTriangle className="h-5 w-5 text-macos-red"/>
  </div>
  <div>

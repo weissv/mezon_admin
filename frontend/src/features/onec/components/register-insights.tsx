@@ -295,7 +295,7 @@ export function RegisterInsights({
               />
             </ModalGrid>
 
-            <ModalSection title="Основные реквизиты" description="Поля, которые чаще всего нужны пользователю сразу.">
+            <ModalSection title="Основные реквизиты">
               {selectedData.preview.length > 0 ? (
                 <div className="grid gap-3 md:grid-cols-2">
                   {selectedData.preview.map((field) => (
@@ -311,7 +311,7 @@ export function RegisterInsights({
             </ModalSection>
 
             {selectedData.details.length > 0 ? (
-              <ModalSection title="Дополнительные поля" description="Служебные и дополнительные атрибуты записи.">
+              <ModalSection title="Дополнительные поля">
                 <div className="grid gap-3 md:grid-cols-2">
                   {selectedData.details.map((field) => (
                     <div key={`modal-detail-${field.key}`} className="rounded-2xl border border-gray-200 bg-white p-4">
@@ -334,7 +334,7 @@ export function RegisterInsights({
             {selectedData.rows.length > 0 ? (
               <ModalSection
                 title="Строки набора"
-                description="Каждая строка представлена отдельной карточкой вместо сырого JSON."
+               
               >
                 <div className="space-y-3">
                   {selectedData.rows.slice(0, MAX_VISIBLE_ROWS).map((row, index) => {

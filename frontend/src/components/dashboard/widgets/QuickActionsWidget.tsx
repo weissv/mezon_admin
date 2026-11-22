@@ -12,20 +12,11 @@ const ICON_MAP: Record<string, LucideIcon> = {
   DollarSign, Package, UtensilsCrossed, Wrench, Calendar, CheckSquare, Bot,
 };
 
-const ACTION_COLORS: Record<string, { bg: string; color: string }> = {
-  'add-child':          { bg: '#EFF6FF', color: '#2563EB' },
-  'add-employee':       { bg: '#ECFDF5', color: '#059669' },
-  'add-finance':        { bg: '#F0FDF4', color: '#16A34A' },
-  'mark-attendance':    { bg: '#F5F3FF', color: '#7C3AED' },
-  'create-order':       { bg: '#FFF7ED', color: '#EA580C' },
-  'create-maintenance': { bg: '#FEF2F2', color: '#DC2626' },
-  'view-menu':          { bg: '#FFFBEB', color: '#D97706' },
-  'view-schedule':      { bg: '#ECFEFF', color: '#0891B2' },
-  'view-inventory':     { bg: '#EEF2FF', color: '#4F46E5' },
-  'ai-assistant':       { bg: '#FDF4FF', color: '#A21CAF' },
-};
+// Все быстрые действия в одной фирменной гамме: цвет не несёт смысла,
+// а радуга из десяти оттенков только шумит.
+const ACTION_COLORS: Record<string, { bg: string; color: string }> = {};
 
-const DEFAULT_COLOR = { bg: '#F8FAFC', color: '#64748B' };
+const DEFAULT_COLOR = { bg: 'var(--accent-tint)', color: 'var(--accent)' };
 
 export default function QuickActionsWidget({ data }: { data: { actions: QuickAction[]; pinnedActions?: string[] } | undefined }) {
   const navigate = useNavigate();

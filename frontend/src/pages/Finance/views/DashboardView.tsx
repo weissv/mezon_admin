@@ -30,12 +30,9 @@ import {
  Cell,
  Legend,
 } from"recharts";
+import { sumFormatter } from "../../../lib/utils";
 
-const currency = new Intl.NumberFormat("uz-UZ", {
- style:"currency",
- currency:"UZS",
- maximumFractionDigits: 0,
-});
+const currency = sumFormatter;
 
 const shortCurrency = (v: number) => {
  if (Math.abs(v) >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1)} млрд`;
@@ -45,12 +42,12 @@ const shortCurrency = (v: number) => {
 };
 
 const PIE_THEME_COLORS = [
-"var(--mezon-accent)",
-"var(--macos-green)",
-"var(--macos-orange)",
-"var(--macos-red)",
-"var(--macos-purple)",
-"var(--macos-teal)",
+"var(--chart-1)",
+"var(--chart-2)",
+"var(--chart-3)",
+"var(--chart-4)",
+"var(--chart-5)",
+"var(--chart-6)",
 ];
 
 // ── Balance Cards ──
@@ -61,32 +58,25 @@ function BalanceCards({ data }: { data: BalancesResponse | null }) {
   const bank = data.balances.find((b) => b.type === "BANK");
   const total = (cash?.amount ?? 0) + (bank?.amount ?? 0);
 
-  const cards = [
-    { label: "Касса", amount: cash?.amount ?? 0, icon: Wallet, color: "text-[#1B7A3D]", bg: "bg-tint-green border-macos-green/20" },
-    { label: "Расчётный счёт", amount: bank?.amount ?? 0, icon: Landmark, color: "text-macos-blue", bg: "bg-tint-blue border-macos-blue/20" },
-    { label: "Итого баланс", amount: total, icon: DollarSign, color: "text-macos-purple", bg: "bg-tint-purple border-macos-purple/20" },
-  ];
-
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      {cards.map((c) => (
-        <Card key={c.label} variant="glass" className="p-5">
-          <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-2xl border ${c.bg} shadow-subtle shrink-0`}>
-              <c.icon className={`h-6 w-6 ${c.color}`} />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-[12px] font-semibold uppercase tracking-[0.04em] text-text-tertiary">{c.label}</p>
-              <p className="truncate text-[22px] lg:text-[24px] font-bold tracking-[-0.03em] leading-tight text-text-primary tabular-nums">
-                {currency.format(c.amount)}
-              </p>
-            </div>
-          </div>
-        </Card>
-      ))}
+    <div>
+      <dl className="mezon-stats">
+        <div className="mezon-stat">
+          <dt className="mezon-stat__label"><Wallet className="h-3.5 w-3.5" />Касса</dt>
+          <dd className="mezon-stat__value">{currency.format(cash?.amount ?? 0)}</dd>
+        </div>
+        <div className="mezon-stat">
+          <dt className="mezon-stat__label"><Landmark className="h-3.5 w-3.5" />Расчётный счёт</dt>
+          <dd className="mezon-stat__value">{currency.format(bank?.amount ?? 0)}</dd>
+        </div>
+        <div className="mezon-stat mezon-stat--accent">
+          <dt className="mezon-stat__label">Итого на счетах</dt>
+          <dd className="mezon-stat__value">{currency.format(total)}</dd>
+        </div>
+      </dl>
       {data.snapshotDate && (
-        <p className="col-span-full text-[11px] text-text-tertiary">
-          Данные выписки на {new Date(data.snapshotDate).toLocaleDateString("ru-RU")}
+        <p className="mt-2 text-[12px] text-text-tertiary">
+          По выписке на {new Date(data.snapshotDate).toLocaleDateString("ru-RU")}
         </p>
       )}
     </div>
@@ -104,56 +94,26 @@ function SummarySection({ summary }: { summary: any }) {
   const totalInvoices = Number(summary.totals?.totalInvoices ?? 0);
   const totalDocuments = Number(summary.totals?.totalDocuments ?? totalTransactions);
 
-  const kpis = [
-    {
-      label: "Доходы",
-      value: income,
-      icon: ArrowUpRight,
-      color: "text-[#1B7A3D]",
-      bg: "bg-tint-green border-macos-green/20",
-    },
-    {
-      label: "Расходы",
-      value: expense,
-      icon: ArrowDownRight,
-      color: "text-macos-red",
-      bg: "bg-tint-red border-macos-red/20",
-    },
-    {
-      label: "Чистая прибыль",
-      value: profit,
-      icon: profit >= 0 ? TrendingUp : TrendingDown,
-      color: profit >= 0 ? "text-[#1B7A3D]" : "text-macos-red",
-      bg: profit >= 0 ? "bg-tint-green border-macos-green/20" : "bg-tint-red border-macos-red/20",
-    },
-    {
-      label: "Всего документов",
-      value: totalDocuments,
-      icon: BarChart3,
-      color: "text-macos-blue",
-      bg: "bg-tint-blue border-macos-blue/20",
-      isCurrency: false,
-      hint: `Операций: ${totalTransactions} · Накладных: ${totalInvoices}`,
-    },
-  ];
-
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      {kpis.map((k) => (
-        <Card key={k.label} variant="glass" className="p-5">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <span className="text-[12px] font-semibold uppercase tracking-[0.04em] text-text-tertiary">{k.label}</span>
-            <div className={`p-2 rounded-xl border ${k.bg}`}>
-              <k.icon className={`h-4 w-4 ${k.color}`} />
-            </div>
-          </div>
-          <p className="text-[20px] lg:text-[24px] font-bold tracking-[-0.03em] text-text-primary tabular-nums leading-tight">
-            {k.isCurrency === false ? k.value : currency.format(k.value)}
-          </p>
-          {k.hint && <p className="text-[11px] text-text-tertiary mt-1 truncate">{k.hint}</p>}
-        </Card>
-      ))}
-    </div>
+    <dl className="mezon-stats">
+      <div className="mezon-stat">
+        <dt className="mezon-stat__label"><span className="mezon-filter-chip__dot mezon-filter-chip__dot--success" />Доходы</dt>
+        <dd className="mezon-stat__value">{currency.format(income)}</dd>
+      </div>
+      <div className="mezon-stat">
+        <dt className="mezon-stat__label"><span className="mezon-filter-chip__dot mezon-filter-chip__dot--danger" />Расходы</dt>
+        <dd className="mezon-stat__value">{currency.format(expense)}</dd>
+      </div>
+      <div className="mezon-stat">
+        <dt className="mezon-stat__label">{profit >= 0 ? "Чистая прибыль" : "Убыток"}</dt>
+        <dd className={`mezon-stat__value ${profit >= 0 ? "text-text-success" : "text-text-danger"}`}>{currency.format(profit)}</dd>
+      </div>
+      <div className="mezon-stat">
+        <dt className="mezon-stat__label">Документов</dt>
+        <dd className="mezon-stat__value">{totalDocuments.toLocaleString("ru-RU")}</dd>
+        <dd className="mt-1 text-[12px] text-text-tertiary">{totalTransactions} операций, {totalInvoices} накладных</dd>
+      </div>
+    </dl>
   );
 }
 
@@ -173,7 +133,7 @@ function CategoryChart({ summary}: { summary: any}) {
  <div className="h-64">
  <ResponsiveContainer width="100%"height="100%">
  <BarChart data={data} layout="vertical"margin={{ left: 10, right: 20}}>
- <CartesianGrid strokeDasharray="3 3"stroke="rgba(60,60,67,0.12)"/>
+ <CartesianGrid strokeDasharray="3 3"stroke="var(--separator)" vertical={false}/>
  <XAxis type="number"tickFormatter={(v) => shortCurrency(v)} fontSize={12} stroke="var(--mezon-text-soft)"/>
  <YAxis type="category"dataKey="name"width={100} fontSize={12} stroke="var(--mezon-text-soft)"/>
  <Tooltip
@@ -268,22 +228,22 @@ function UnitEconomicsWidget() {
 
  {/* Summary row */}
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
- <div className="rounded-lg bg-[rgba(10,132,255,0.12)] p-3 text-center">
- <p className="text-xs text-macos-blue">Расход/мес на ребёнка</p>
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
+ <p className="text-xs text-tertiary">Расход/мес на ребёнка</p>
  <p className="text-lg font-bold text-primary">{currency.format(data.totals.costPerChildMonthly)}</p>
  </div>
- <div className="rounded-lg bg-[rgba(52,199,89,0.14)] p-3 text-center">
- <p className="text-xs text-[var(--macos-green)]">Доход на ребёнка</p>
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
+ <p className="text-xs text-tertiary">Доход на ребёнка</p>
  <p className="text-lg font-bold text-primary">{currency.format(data.income.perChild)}</p>
  </div>
- <div className={`${data.income.margin >= 0 ?"bg-[rgba(52,199,89,0.14)]":"bg-[rgba(255,59,48,0.12)]"} rounded-lg p-3 text-center`}>
- <p className={`text-xs ${data.income.margin >= 0 ?"text-[var(--macos-green)]":"text-[var(--macos-red)]"}`}>Маржа</p>
+ <div className={`rounded-xl bg-fill-quaternary p-3 text-center`}>
+ <p className="text-xs text-tertiary">Маржа</p>
  <p className="text-lg font-bold text-primary">
  {currency.format(data.income.margin)}
  </p>
  </div>
- <div className={`${data.income.marginPercent >= 0 ?"bg-[rgba(52,199,89,0.14)]":"bg-[rgba(255,59,48,0.12)]"} rounded-lg p-3 text-center`}>
- <p className={`text-xs ${data.income.marginPercent >= 0 ?"text-[var(--macos-green)]":"text-[var(--macos-red)]"}`}>Маржа %</p>
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
+ <p className={`text-xs ${data.income.marginPercent >= 0 ?"text-text-success":"text-text-danger"}`}>Маржа %</p>
  <p className="text-lg font-bold text-primary">
  {data.income.marginPercent}%
  </p>
@@ -298,7 +258,7 @@ function UnitEconomicsWidget() {
  return (
  <div key={row.label} className="flex items-center gap-3 text-sm">
  <span className="w-24 truncate text-secondary">{row.label}</span>
- <div className="h-3 flex-1 overflow-hidden rounded-full bg-[rgba(60,60,67,0.08)]">
+ <div className="h-3 flex-1 overflow-hidden rounded-full bg-fill-tertiary">
  <div
  className="h-full rounded-full bg-macos-blue macos-transition"
  style={{ width: `${Math.min(pct, 100)}%`}}
@@ -339,29 +299,29 @@ function CashForecastWidget({ currentBalance}: { currentBalance: number}) {
  {hasGaps ? (
  <AlertTriangle className="h-5 w-5 text-[var(--macos-orange)]"/>
  ) : (
- <TrendingUp className="h-5 w-5 text-[var(--macos-green)]"/>
+ <TrendingUp className="h-5 w-5 text-text-success"/>
  )}
  <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-primary">Прогноз на 30 дней</h3>
  </div>
 
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
- <div className="rounded-lg bg-[rgba(255,255,255,0.5)] p-3 text-center">
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
  <p className="text-xs text-secondary">Ожидаемый доход</p>
- <p className="text-base font-bold text-[var(--macos-green)]">{currency.format(data.summary.totalExpectedIncome)}</p>
+ <p className="text-base font-bold text-text-success">{currency.format(data.summary.totalExpectedIncome)}</p>
  </div>
- <div className="rounded-lg bg-[rgba(255,255,255,0.5)] p-3 text-center">
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
  <p className="text-xs text-secondary">Ожидаемый расход</p>
- <p className="text-base font-bold text-[var(--macos-red)]">{currency.format(data.summary.totalExpectedExpense)}</p>
+ <p className="text-base font-bold text-text-danger">{currency.format(data.summary.totalExpectedExpense)}</p>
  </div>
- <div className="rounded-lg bg-[rgba(255,255,255,0.5)] p-3 text-center">
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
  <p className="text-xs text-secondary">Мин. баланс</p>
- <p className={`text-base font-bold ${data.summary.minBalance >= 0 ?"text-primary":"text-[var(--macos-red)]"}`}>
+ <p className={`text-base font-bold ${data.summary.minBalance >= 0 ?"text-primary":"text-text-danger"}`}>
  {currency.format(data.summary.minBalance)}
  </p>
  </div>
- <div className="rounded-lg bg-[rgba(255,255,255,0.5)] p-3 text-center">
+ <div className="rounded-xl bg-fill-quaternary p-3 text-center">
  <p className="text-xs text-secondary">Дней с дефицитом</p>
- <p className={`text-base font-bold ${hasGaps ?"text-[var(--macos-orange)]":"text-[var(--macos-green)]"}`}>
+ <p className={`text-base font-bold ${hasGaps ?"text-[var(--macos-orange)]":"text-text-success"}`}>
  {data.summary.daysWithGaps}
  </p>
  </div>
@@ -402,7 +362,7 @@ export default function DashboardView() {
  return (
  <div className="space-y-4">
  {[...Array(3)].map((_, i) => (
- <div key={i} className="h-32 animate-pulse rounded-[20px] bg-[rgba(255,255,255,0.58)]"/>
+ <div key={i} className="h-32 animate-pulse rounded-xl bg-fill-quaternary"/>
  ))}
  </div>
  );

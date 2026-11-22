@@ -190,6 +190,7 @@ export default function DashboardLayout({
       draggableHandle=".widget-drag-handle"
       compactType="vertical"
       margin={[16, 16]}
+      containerPadding={[0, 0]}
     >
       {visibleWidgets.map(widget => (
         <div key={widget.id}>

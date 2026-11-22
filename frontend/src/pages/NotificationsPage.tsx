@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BellRing, FileText, Megaphone, PlusCircle, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type Column } from "../components/DataTable/DataTable";
+import { RowAction } from "../components/ui/RowActions";
 import { Modal, ModalActions, ModalNotice, ModalSection } from "../components/Modal";
 import { EmptyListState, ErrorState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/input";
@@ -219,15 +220,7 @@ export default function NotificationsPage() {
       header: "Действия",
       render: (row) =>
         canManageBroadcasts ? (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteConfirm(row)}
-            aria-label={`Удалить объявление ${row.title}`}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          <RowAction label={`Удалить объявление ${row.title}`} tone="danger" icon={<Trash2 />} onClick={() => setDeleteConfirm(row)} />
         ) : (
           "—"
         ),
@@ -241,7 +234,7 @@ export default function NotificationsPage() {
         title="Уведомления и объявления"
         icon={<Megaphone className="h-5 w-5" />}
         meta={<span className="mezon-badge macos-badge-neutral">{broadcasts.length} объявлений</span>}
-        description="Системные напоминания и массовые объявления сведены в один плотный операторский экран: отдельно видны срочные сигналы и история рассылок."
+        description="Напоминания о сроках и объявления для сотрудников."
         actions={
           canManageBroadcasts ? (
             <Button onClick={() => setCreateModalOpen(true)}>
@@ -305,7 +298,7 @@ export default function NotificationsPage() {
 
       <DataTable
         title="История массовых объявлений"
-        description="Обзор последних рассылок по ролям и классам с единым форматом удаления и быстрым поиском по содержимому."
+        description="Отправленные объявления по ролям и классам."
         toolbar={<span className="mezon-data-table__toolbar-pill">После фильтров: {filteredBroadcasts.length}</span>}
         columns={broadcastColumns}
         data={filteredBroadcasts}
@@ -337,7 +330,7 @@ export default function NotificationsPage() {
         onClose={() => setCreateModalOpen(false)}
         title="Новое объявление"
         eyebrow="Коммуникации"
-        description="Короткий сценарий для рассылки административного сообщения по ролям и классам."
+        description="Сообщение получат выбранные роли и классы."
         icon={<Megaphone className="h-5 w-5" />}
         size="xl"
         footer={
@@ -352,7 +345,7 @@ export default function NotificationsPage() {
         }
       >
         <form id={broadcastFormId} className="mezon-modal-form" onSubmit={handleCreateBroadcast}>
-          <ModalSection title="Канал объявления" description="Задайте заголовок и сузьте аудиторию, если сообщение не для всех сотрудников и классов.">
+          <ModalSection title="Канал объявления">
             <div>
               <label className="mezon-form-label">Заголовок</label>
               <Input

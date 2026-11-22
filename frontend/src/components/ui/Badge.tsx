@@ -9,28 +9,28 @@ export interface BadgeProps extends HTMLAttributes<HTMLDivElement> {
   dot?: boolean;
 }
 
-const base = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-[-0.01em] leading-normal transition-all duration-150";
+const base = "inline-flex items-center gap-1.5 px-2 h-[22px] rounded-md text-[12px] font-medium leading-none whitespace-nowrap";
 
 const variants: Record<BadgeVariant, string> = {
-  default: "bg-tint-blue text-macos-blue border border-macos-blue/15 shadow-[0_1px_2px_rgba(0,122,255,0.05)]",
-  success: "bg-tint-green text-[#1B7A3D] border border-macos-green/20 shadow-[0_1px_2px_rgba(52,199,89,0.05)]",
-  warning: "bg-tint-orange text-[#B25E00] border border-macos-orange/20 shadow-[0_1px_2px_rgba(255,149,0,0.05)]",
-  danger:  "bg-tint-red text-macos-red border border-macos-red/20 shadow-[0_1px_2px_rgba(255,59,48,0.05)]",
-  purple:  "bg-tint-purple text-macos-purple border border-macos-purple/20 shadow-[0_1px_2px_rgba(175,82,222,0.05)]",
-  neutral: "bg-fill-quaternary text-text-secondary border border-separator/50",
-  outline: "border border-separator text-text-primary bg-surface-primary/80 backdrop-blur-md shadow-subtle",
-  glass:   "bg-white/60 backdrop-blur-md text-text-primary border border-white/80 shadow-subtle",
+  default: "bg-accent-tint text-accent",
+  success: "bg-tint-green text-[var(--text-success)]",
+  warning: "bg-tint-orange text-[var(--text-warning)]",
+  danger:  "bg-tint-red text-[var(--text-danger)]",
+  purple:  "bg-tint-purple text-macos-purple",
+  neutral: "bg-fill-tertiary text-text-secondary",
+  outline: "border border-border-field text-text-secondary bg-surface-primary",
+  glass:   "border border-border-card text-text-secondary bg-surface-primary",
 };
 
 const dotColors: Record<BadgeVariant, string> = {
-  default: "bg-macos-blue shadow-[0_0_0_2px_rgba(0,122,255,0.2)]",
-  success: "bg-macos-green shadow-[0_0_0_2px_rgba(52,199,89,0.2)]",
-  warning: "bg-macos-orange shadow-[0_0_0_2px_rgba(255,149,0,0.2)]",
-  danger:  "bg-macos-red shadow-[0_0_0_2px_rgba(255,59,48,0.2)]",
-  purple:  "bg-macos-purple shadow-[0_0_0_2px_rgba(175,82,222,0.2)]",
-  neutral: "bg-gray-4 shadow-[0_0_0_2px_rgba(142,142,147,0.2)]",
+  default: "bg-accent",
+  success: "bg-macos-green",
+  warning: "bg-macos-orange",
+  danger:  "bg-macos-red",
+  purple:  "bg-macos-purple",
+  neutral: "bg-text-tertiary",
   outline: "bg-text-tertiary",
-  glass:   "bg-macos-blue",
+  glass:   "bg-accent",
 };
 
 export const Badge = forwardRef<HTMLDivElement, BadgeProps>(

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRightLeft, BookOpen, Edit, ExternalLink, Eye, PlusCircle, Search, Trash2, UserCircle, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, BookOpen, Edit, ExternalLink, Eye, PlusCircle, Search, Trash2, UserCircle, UserPlus, Users, Pencil } from "lucide-react";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 import { toast } from 'sonner';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../components/Modal';
 import { DataTable, Column } from '../components/DataTable/DataTable';
 import { EmptyListState, ErrorState } from '../components/ui/EmptyState';
 import { Input } from '../components/ui/input';
 import { LoadingCard } from '../components/ui/LoadingState';
-import { PageHeader, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageStack } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { api } from '../lib/api';
 
@@ -349,32 +350,11 @@ export default function GroupsPage() {
       key: 'actions',
       header: 'Действия',
       render: (row) => (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleView(row)}
-            aria-label={`Просмотр класса ${row.name}`}
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleEdit(row)}
-            aria-label={`Редактировать класс ${row.name}`}
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteConfirm(row)}
-            aria-label={`Удалить класс ${row.name}`}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
+        <RowActions>
+          <RowAction label={`Просмотр класса ${row.name}`} icon={<Eye />} onClick={() => handleView(row)} />
+          <RowAction label={`Редактировать класс ${row.name}`} icon={<Pencil />} onClick={() => handleEdit(row)} />
+          <RowAction label={`Удалить класс ${row.name}`} tone="danger" icon={<Trash2 />} onClick={() => setDeleteConfirm(row)} />
+        </RowActions>
       ),
     },
   ];
@@ -382,17 +362,15 @@ export default function GroupsPage() {
   return (
     <PageStack>
       <PageHeader
-        eyebrow="Учебная структура"
         title="Классы"
-        icon={<Users className="h-5 w-5" />}
-        meta={<span className="mezon-badge macos-badge-neutral">{filteredGroups.length} классов</span>}
-        description="ERP и LMS используют один каталог классов. На этом экране удобно искать класс, видеть руководителя, количество учеников и быстро корректировать параметры."
+        meta={<span className="mezon-badge macos-badge-neutral">{groups.length} классов</span>}
+        description="Состав и классные руководители. Те же классы видны в LMS."
         actions={
           <>
             <Link to="/lms/school/classes">
               <Button variant="outline">
                 <BookOpen className="h-4 w-4" />
-                Открыть в LMS
+                В LMS
               </Button>
             </Link>
             <Button onClick={handleCreate}>
@@ -403,41 +381,39 @@ export default function GroupsPage() {
         }
       />
 
-      <PageToolbar>
-        <div className="mezon-toolbar-group">
-          <div className="mezon-input-shell">
-            <Search className="mezon-input-shell__icon h-4 w-4" />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по названию, руководителю или описанию"
-              className="min-w-[280px]"
-            />
-          </div>
-          <select
-            value={gradeFilter}
-            onChange={(event) => setGradeFilter(event.target.value)}
-            className={selectClassName}
-          >
-            <option value="ALL">Все классы</option>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {gradeOptions.length > 1 ? (
+          <nav className="mezon-tabs" aria-label="Параллель">
+            <button
+              type="button"
+              className={`mezon-tab${gradeFilter === 'ALL' ? ' mezon-tab--active' : ''}`}
+              onClick={() => setGradeFilter('ALL')}
+            >
+              Все параллели
+            </button>
             {gradeOptions.map((grade) => (
-              <option key={grade} value={String(grade)}>
-                {grade} класс
-              </option>
+              <button
+                key={grade}
+                type="button"
+                className={`mezon-tab${gradeFilter === String(grade) ? ' mezon-tab--active' : ''}`}
+                onClick={() => setGradeFilter(String(grade))}
+              >
+                {grade} классы
+              </button>
             ))}
-          </select>
+          </nav>
+        ) : <span />}
+        <div className="mezon-input-shell w-full max-w-[320px]">
+          <Search className="mezon-input-shell__icon h-4 w-4" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Класс или руководитель"
+          />
         </div>
-      </PageToolbar>
+      </div>
 
       <DataTable
-        title="Реестр классов"
-        description="Список помогает быстро находить класс, видеть состав и переходить к редактированию без просмотра карточек по отдельности."
-        toolbar={
-          <div className="mezon-kicker-list">
-            <span className="mezon-data-table__toolbar-pill">Всего: {groups.length}</span>
-            <span className="mezon-data-table__toolbar-pill">После фильтров: {filteredGroups.length}</span>
-          </div>
-        }
         columns={columns}
         data={paginatedGroups}
         page={page}
@@ -468,7 +444,7 @@ export default function GroupsPage() {
         onClose={() => setIsModalOpen(false)}
         title={isViewMode ? 'Просмотр класса' : editingGroup ? 'Редактировать класс' : 'Новый класс'}
         eyebrow="Учебная структура"
-        description="Соберите карточку класса так, чтобы администратору было легко проверить состав, вместимость и ответственного педагога."
+        description="Название собирается из параллели и буквы."
         icon={<Users className="h-5 w-5" />}
         size="lg"
         meta={<span className="mezon-badge macos-badge-neutral">{formSection ? `${formGrade}${formSection}` : `${formGrade} класс`}</span>}
@@ -486,7 +462,7 @@ export default function GroupsPage() {
         }
       >
         <form id={groupFormId} onSubmit={handleSubmit} className="mezon-modal-form">
-          <ModalSection title="Идентификация класса" description="Сначала задайте номер и букву класса, чтобы сразу видеть итоговое название.">
+          <ModalSection title="Идентификация класса">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label className="mezon-form-label">Класс (номер)</label>
@@ -516,7 +492,7 @@ export default function GroupsPage() {
             </ModalNotice>
           </ModalSection>
 
-          <ModalSection title="Организация класса" description="Добавьте параметры, которые чаще всего нужны завучу и классному руководителю.">
+          <ModalSection title="Организация класса">
             <div>
               <label className="mezon-form-label mezon-form-label--regular">Учебный год</label>
               <Input

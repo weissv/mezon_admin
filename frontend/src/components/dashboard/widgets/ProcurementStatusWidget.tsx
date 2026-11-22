@@ -8,11 +8,11 @@ interface ProcurementData {
 }
 
 const STATUS_CFG: Record<string, { icon: typeof Clock; color: string }> = {
-  pending:   { icon: Clock,        color: '#D97706' },
-  approved:  { icon: CheckCircle,  color: '#3B82F6' },
-  ordered:   { icon: ShoppingCart, color: '#6366F1' },
-  delivered: { icon: Truck,        color: '#10B981' },
-  cancelled: { icon: XCircle,      color: '#EF4444' },
+  pending:   { icon: Clock,        color: 'var(--color-orange)' },
+  approved:  { icon: CheckCircle,  color: 'var(--color-blue)' },
+  ordered:   { icon: ShoppingCart, color: 'var(--accent)' },
+  delivered: { icon: Truck,        color: 'var(--color-green)' },
+  cancelled: { icon: XCircle,      color: 'var(--color-red)' },
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -35,7 +35,7 @@ export default function ProcurementStatusWidget({ data }: { data: ProcurementDat
   return (
     <div className="flex flex-col gap-3 h-full">
       {/* Statuses bar */}
-      <div className="flex flex-wrap gap-1.5 p-2 rounded-xl bg-surface-primary dark:bg-slate-800/60 border border-separator/40">
+      <div className="flex flex-wrap gap-1.5 p-2 rounded-xl border border-separator">
         {byStatus.map(s => {
           const cfg = STATUS_CFG[s.status] ?? STATUS_CFG.pending;
           const Icon = cfg.icon;
@@ -62,13 +62,13 @@ export default function ProcurementStatusWidget({ data }: { data: ProcurementDat
           recentOrders.slice(0, 5).map(order => (
             <div
               key={order.id}
-              className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/30 text-[12px]"
+              className="flex items-center justify-between gap-3 py-2.5 border-b border-separator last:border-b-0 text-[12px]"
             >
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-text-primary truncate text-[11px]">
                   {order.supplier}
                 </p>
-                <p className="text-[10px] text-text-tertiary mt-0.5 tabular-nums">
+                <p className="text-[11px] text-text-tertiary mt-0.5 tabular-nums">
                   {new Date(order.date).toLocaleDateString('ru-RU')}
                 </p>
               </div>

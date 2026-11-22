@@ -1,130 +1,148 @@
 /* ============================================================================
-   macOS Sequoia — Design System
-   Mezon ERP · Clean Surfaces, Warm Neutrals, Professional Depth
+   Mezon ERP — Design System v2
+   Brand-led, calm, dense. Plum accent from the Mezon mark, cool graphite
+   neutrals, flat surfaces with hairline borders instead of stacked shadows.
    ============================================================================ */
 
 /* ─────────────────────────────────────────────────────────────────────────────
    1. DESIGN TOKENS
    ───────────────────────────────────────────────────────────────────────────── */
 :root {
-  /* ── macOS System Colors ── */
-  --color-blue:    #007AFF;
-  --color-green:   #34C759;
-  --color-red:     #FF3B30;
-  --color-orange:  #FF9500;
-  --color-yellow:  #FFCC00;
-  --color-purple:  #AF52DE;
-  --color-pink:    #FF2D55;
-  --color-teal:    #5AC8FA;
-  --color-indigo:  #5856D6;
+  /* ── Brand ── */
+  --brand-plum:        #9A3F7C;   /* "Me" in the Mezon logo */
+  --brand-plum-hover:  #85346A;
+  --brand-plum-active: #6F2B58;
+  --brand-graphite:    #4A4850;   /* "zon" in the Mezon logo */
 
-  /* Hover tints */
-  --color-blue-hover:   #0071EE;
-  --color-blue-active:  #005EC4;
-  --color-red-hover:    #E8342A;
-  --color-red-active:   #C5221F;
+  /* ── Accent (primary action colour) ── */
+  --accent:          var(--brand-plum);
+  --accent-hover:    var(--brand-plum-hover);
+  --accent-active:   var(--brand-plum-active);
+  --accent-tint:     rgba(154, 63, 124, 0.08);
+  --accent-tint-strong: rgba(154, 63, 124, 0.14);
+  --accent-border:   rgba(154, 63, 124, 0.22);
 
-  /* ── Neutrals (Warm Sequoia Palette) ── */
-  --gray-1: #8E8E93;
-  --gray-2: #AEAEB2;
-  --gray-3: #C7C7CC;
-  --gray-4: #D1D1D6;
-  --gray-5: #E5E5EA;
-  --gray-6: #F2F2F7;
+  /* ── Status colours (tuned for legibility on white) ── */
+  --color-blue:    #2556B5;
+  --color-green:   #1E8A5A;
+  --color-red:     #CC3A2F;
+  --color-orange:  #C46F00;
+  --color-yellow:  #C49A5A;
+  --color-purple:  #8C7BC2;   /* лаванда из палитры графиков */
+  --color-pink:    #C4677F;   /* роза из палитры графиков */
+  --color-teal:    #5F9A84;   /* шалфей из палитры графиков */
+  --color-indigo:  #6B5FA8;
 
-  /* ── Semantic Surfaces ── */
-  --bg-canvas:     #F5F5F7;
-  --bg-grouped:    #F2F2F7;
-  --bg-elevated:   #FFFFFF;
-  --bg-inset:      #F0F0F4;
+  --color-blue-hover:   #2857B3;
+  --color-blue-active:  #224A99;
+  --color-red-hover:    #B33228;
+  --color-red-active:   #992A22;
 
-  --surface-primary:  #FFFFFF;
-  --surface-secondary: rgba(255, 255, 255, 0.92);
-  --surface-overlay:   rgba(255, 255, 255, 0.97);
+  /* Status text on tinted backgrounds (AA on tint) */
+  --text-success: #17704A;
+  --text-warning: #965400;
+  --text-danger:  #B02F25;
+  --text-info:    #2556B5;
 
-  /* ── Text Colors ── */
-  --text-primary:    #1D1D1F;
-  --text-secondary:  #6E6E73;
-  --text-tertiary:   #86868B;
-  --text-quaternary: #AEAEB2;
+  /* ── Neutrals (cool graphite, faintly violet to sit with the plum) ── */
+  --gray-1: #85828C;
+  --gray-2: #A9A6AF;
+  --gray-3: #C9C7CE;
+  --gray-4: #DCDAE0;
+  --gray-5: #E9E8EC;
+  --gray-6: #F3F2F5;
+
+  /* ── Semantic surfaces ── */
+  --bg-canvas:   #F5F4F7;
+  --bg-grouped:  #F0EFF3;
+  --bg-elevated: #FFFFFF;
+  --bg-inset:    #F3F2F5;
+  --bg-sidebar:  #FBFAFC;
+
+  --surface-primary:   #FFFFFF;
+  --surface-secondary: #FCFBFD;
+  --surface-overlay:   #FFFFFF;
+
+  /* ── Text ── */
+  --text-primary:    #1D1B22;
+  --text-secondary:  #57545F;
+  --text-tertiary:   #7E7A87;
+  --text-quaternary: #A9A6AF;
   --text-on-accent:  #FFFFFF;
 
-  /* Legacy aliases (backward compat) */
-  --mezon-dark:           var(--text-primary);
-  --mezon-text-soft:      var(--text-tertiary);
-  --mezon-text-secondary: var(--text-secondary);
-  --mezon-accent:         var(--color-blue);
-  --mezon-teal:           var(--color-teal);
-  --mezon-bg:             var(--bg-canvas);
-  --mezon-panel-muted:    var(--surface-primary);
-  --mezon-separator:      var(--separator);
-  --macos-blue:   var(--color-blue);
-  --macos-green:  var(--color-green);
-  --macos-red:    var(--color-red);
-  --macos-orange: var(--color-orange);
-  --macos-yellow: var(--color-yellow);
-  --macos-purple: var(--color-purple);
-  --macos-pink:   var(--color-pink);
-  --macos-teal:   var(--color-teal);
+  /* ── Fills ── */
+  --fill-primary:    rgba(29, 27, 34, 0.12);
+  --fill-secondary:  rgba(29, 27, 34, 0.09);
+  --fill-tertiary:   rgba(29, 27, 34, 0.065);
+  --fill-quaternary: rgba(29, 27, 34, 0.04);
 
-  /* ── Fill ── */
-  --fill-primary:    rgba(120, 120, 128, 0.20);
-  --fill-secondary:  rgba(120, 120, 128, 0.16);
-  --fill-tertiary:   rgba(120, 120, 128, 0.12);
-  --fill-quaternary: rgba(120, 120, 128, 0.08);
+  /* ── Tints ── */
+  --tint-blue:   rgba(37, 86, 181, 0.08);
+  --tint-green:  rgba(30, 138, 90, 0.09);
+  --tint-red:    rgba(204, 58, 47, 0.08);
+  --tint-orange: rgba(196, 111, 0, 0.10);
+  --tint-purple: rgba(140, 123, 194, 0.12);
+  --tint-accent: var(--accent-tint);
 
-  /* ── Accent tints ── */
-  --tint-blue:   rgba(0, 122, 255, 0.08);
-  --tint-green:  rgba(52, 199, 89, 0.08);
-  --tint-red:    rgba(255, 59, 48, 0.08);
-  --tint-orange: rgba(255, 149, 0, 0.08);
-  --tint-purple: rgba(175, 82, 222, 0.08);
+  /* ── Lines ── */
+  --separator:        rgba(29, 27, 34, 0.08);
+  --separator-opaque: #E4E2E8;
+  --border-card:      rgba(29, 27, 34, 0.08);
+  --border-field:     rgba(29, 27, 34, 0.16);
+  --border-strong:    rgba(29, 27, 34, 0.14);
 
-  /* ── Separators ── */
-  --separator:        rgba(60, 60, 67, 0.12);
-  --separator-opaque: #C6C6C8;
-  --border-card:      rgba(0, 0, 0, 0.06);
-  --border-field:     rgba(0, 0, 0, 0.12);
+  /* ── Elevation: hairline borders do the work, shadows stay quiet ── */
+  --shadow-subtle:   0 1px 1px rgba(29, 27, 34, 0.04);
+  --shadow-card:     0 1px 2px rgba(29, 27, 34, 0.04), 0 1px 1px rgba(29, 27, 34, 0.02);
+  --shadow-floating: 0 16px 40px rgba(29, 27, 34, 0.14), 0 2px 8px rgba(29, 27, 34, 0.06);
 
-  /* ── Shadows – 3-level depth system ── */
-  --shadow-subtle:   0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.03);
-  --shadow-card:     0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.04);
-  --shadow-floating: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-xs:     var(--shadow-subtle);
+  --shadow-sm:     var(--shadow-subtle);
+  --shadow-md:     var(--shadow-card);
+  --shadow-lg:     var(--shadow-floating);
+  --shadow-xl:     var(--shadow-floating);
+  --shadow-window: var(--shadow-floating);
+  --glass-shadow:  var(--shadow-subtle);
 
-  /* Legacy shadow aliases */
-  --shadow-xs:      var(--shadow-subtle);
-  --shadow-sm:      var(--shadow-subtle);
-  --shadow-md:      var(--shadow-card);
-  --shadow-lg:      var(--shadow-floating);
-  --shadow-xl:      var(--shadow-floating);
-  --shadow-window:  var(--shadow-floating);
-  --glass-shadow:   0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --glass-bg:     var(--surface-primary);
+  --glass-border: var(--border-card);
+  --glass-blur:   blur(12px);
 
-  /* Legacy glass aliases */
-  --glass-bg:      var(--surface-primary);
-  --glass-border:  var(--border-card);
-  --glass-blur:    blur(40px) saturate(180%);
+  /* ── Focus ── */
+  --ring-accent: 0 0 0 3px rgba(154, 63, 124, 0.22);
+  --ring-danger: 0 0 0 3px rgba(204, 58, 47, 0.22);
 
-  /* ── Focus ring ── */
-  --ring-accent: 0 0 0 3px rgba(0, 122, 255, 0.25);
-  --ring-danger: 0 0 0 3px rgba(255, 59, 48, 0.25);
-
-  /* ── Border Radii ── */
+  /* ── Radii (tighter, more "tool" than "toy") ── */
   --radius-xs:     4px;
   --radius-sm:     6px;
   --radius-md:     8px;
   --radius-lg:     10px;
-  --radius-xl:     14px;
-  --radius-2xl:    18px;
-  --radius-3xl:    24px;
-  --radius-window: 16px;
-  --radius-sheet:  20px;
+  --radius-xl:     12px;
+  --radius-2xl:    14px;
+  --radius-3xl:    18px;
+  --radius-window: 14px;
+  --radius-sheet:  16px;
   --radius-pill:   999px;
 
   /* ── Typography ── */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-  --font-mono: "SF Mono", "Fira Code", "JetBrains Mono", ui-monospace, monospace;
+  --font-sans:    "Onest", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Onest", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* Brand display face: wide geometric grotesque that echoes the sturdy
+     letterforms of the Mezon mark. Used sparingly — page titles, the
+     dashboard cover and key numerals — never for UI text. */
+  --font-brand:   "Unbounded", "Onest", system-ui, sans-serif;
+
+  /* Deep plum for the brand cover surfaces */
+  --brand-plum-deep: #5E2549;
+
+  /* Chart palette: plum first, then calm companions that sit with it */
+  --chart-1: #9A3F7C;
+  --chart-2: #4A4850;
+  --chart-3: #5F9A84;
+  --chart-4: #C49A5A;
+  --chart-5: #8C7BC2;
+  --chart-6: #C4677F;
+  --font-mono:    "JetBrains Mono", "SF Mono", ui-monospace, monospace;
 
   /* ── Spacing (4px grid) ── */
   --space-1:  4px;
@@ -139,30 +157,44 @@
   --space-16: 64px;
 
   /* ── Layout ── */
-  --top-bar-height:      52px;
-  --sidebar-w:           256px;
+  --top-bar-height:      56px;
+  --sidebar-w:           248px;
   --sidebar-collapsed-w: 68px;
-  --shell-gap:           16px;
-  --content-max-width:   1600px;
+  --shell-gap:           24px;
+  --content-max-width:   1480px;
 
-  /* ── Animations (HIG) ── */
+  /* ── Motion ── */
   --ease-spring:    cubic-bezier(0.32, 0.72, 0, 1);
   --ease-out:       cubic-bezier(0.2, 0, 0, 1);
   --ease-in-out:    cubic-bezier(0.4, 0, 0.2, 1);
-  --duration-fast:   150ms;
-  --duration-normal: 250ms;
-  --duration-slow:   400ms;
+  --duration-fast:   120ms;
+  --duration-normal: 200ms;
+  --duration-slow:   320ms;
 
-  /* Legacy animation aliases */
-  --macos-ease-spring:    var(--ease-spring);
-  --macos-ease-out:       var(--ease-out);
-  --macos-ease-in-out:    var(--ease-in-out);
-  --macos-duration-fast:  var(--duration-fast);
+  /* ── Legacy aliases (kept so older components keep working) ── */
+  --mezon-dark:           var(--text-primary);
+  --mezon-text-soft:      var(--text-tertiary);
+  --mezon-text-secondary: var(--text-secondary);
+  --mezon-accent:         var(--accent);
+  --mezon-teal:           var(--color-teal);
+  --mezon-bg:             var(--bg-canvas);
+  --mezon-panel-muted:    var(--surface-primary);
+  --mezon-separator:      var(--separator);
+  --macos-blue:   var(--accent);
+  --macos-green:  var(--color-green);
+  --macos-red:    var(--color-red);
+  --macos-orange: var(--color-orange);
+  --macos-yellow: var(--color-yellow);
+  --macos-purple: var(--color-purple);
+  --macos-pink:   var(--color-pink);
+  --macos-teal:   var(--color-teal);
+  --macos-ease-spring:     var(--ease-spring);
+  --macos-ease-out:        var(--ease-out);
+  --macos-ease-in-out:     var(--ease-in-out);
+  --macos-duration-fast:   var(--duration-fast);
   --macos-duration-normal: var(--duration-normal);
-  --macos-duration-slow:  var(--duration-slow);
-
-  /* ── Gradients ── */
-  --mezon-hero-glow: linear-gradient(135deg, rgba(10, 132, 255, 0.03) 0%, transparent 50%);
+  --macos-duration-slow:   var(--duration-slow);
+  --mezon-hero-glow: none;
 }
 
 
@@ -179,38 +211,41 @@ body {
   font-size: 14px;
   background: var(--bg-canvas);
   color: var(--text-primary);
-  letter-spacing: -0.006em;
+  letter-spacing: -0.005em;
   line-height: 1.5;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* macOS Scrollbars */
-::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+
+.tabular-nums,
+table td,
+table th {
+  font-variant-numeric: tabular-nums;
 }
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  background-color: rgba(0, 0, 0, 0.15);
+  background-color: rgba(29, 27, 34, 0.16);
   background-clip: padding-box;
   border-radius: 10px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.3);
-}
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
+::-webkit-scrollbar-thumb:hover { background-color: rgba(29, 27, 34, 0.3); }
+::-webkit-scrollbar-corner { background: transparent; }
 
 
 /* ─────────────────────────────────────────────────────────────────────────────
    3. APP SHELL
+   Sidebar is pinned to the left edge at full height; the workspace column
+   holds a slim top bar and the page.
    ───────────────────────────────────────────────────────────────────────────── */
 .mezon-app {
   min-height: 100vh;
@@ -218,300 +253,308 @@ body {
   position: relative;
 }
 
+.mezon-workspace {
+  margin-left: var(--sidebar-w);
+  min-width: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 
 /* ─────────────────────────────────────────────────────────────────────────────
    4. TOP BAR
    ───────────────────────────────────────────────────────────────────────────── */
 .mezon-top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0 var(--space-5);
-  min-height: 64px;
-  border-bottom: 0.5px solid var(--separator);
-  background: rgba(245, 245, 247, 0.86);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-          backdrop-filter: blur(40px) saturate(180%);
   position: sticky;
   top: 0;
   z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--top-bar-height);
+  padding: 0 var(--shell-gap);
+  background: rgba(245, 244, 247, 0.86);
+  -webkit-backdrop-filter: saturate(160%) blur(12px);
+          backdrop-filter: saturate(160%) blur(12px);
+  border-bottom: 1px solid var(--separator);
 }
 
 .mezon-top-bar__leading {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
   flex: 1;
 }
 
-.mezon-window-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-right: var(--space-2);
-}
-.mezon-window-controls span {
-  width: 12px;
-  height: 12px;
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1);
-  display: inline-block;
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-.mezon-window-controls span:nth-child(1) { background: #FF5F57; }
-.mezon-window-controls span:nth-child(2) { background: #FEBC2E; }
-.mezon-window-controls span:nth-child(3) { background: #28C840; }
-
-.mezon-top-bar__title {
+.mezon-breadcrumb {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-}
-.mezon-top-bar__title span {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-tertiary);
-  letter-spacing: 0.02em;
-  font-weight: 500;
-  line-height: 1.3;
 }
-.mezon-top-bar__title strong {
-  font-size: 14px;
+.mezon-breadcrumb__sep {
+  flex-shrink: 0;
+  color: var(--accent);
+  opacity: 0.55;
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  transform: translateY(-0.5px);
+}
+.mezon-breadcrumb__current {
   color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mezon-top-bar__cluster {
   display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
   align-items: center;
-}
-.mezon-top-bar__cluster--compact { gap: 6px; }
-
-.mezon-top-bar__spacer {
-  flex: 1;
+  gap: var(--space-2);
+  flex-shrink: 0;
 }
 
-/* Chips / Pills */
+.mezon-top-bar__date {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  padding-right: var(--space-2);
+  margin-right: var(--space-1);
+  border-right: 1px solid var(--separator);
+  line-height: 20px;
+}
+
+.mezon-top-bar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+.mezon-top-bar__link:hover {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+}
+
+/* Chips / pills (shared) */
 .mezon-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: var(--radius-pill);
   background: var(--fill-quaternary);
-  border: 0.5px solid var(--separator);
+  border: 1px solid var(--separator);
   color: var(--text-secondary);
   font-weight: 500;
   font-size: 12px;
-  letter-spacing: -0.01em;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background var(--duration-fast) var(--ease-out);
 }
-.mezon-chip:hover {
-  background: var(--fill-tertiary);
-}
+.mezon-chip:hover { background: var(--fill-tertiary); }
 .mezon-chip--teal {
-  background: var(--tint-blue);
-  color: var(--color-blue);
-  border-color: rgba(0, 122, 255, 0.12);
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
-.mezon-chip--teal:hover {
-  background: rgba(0, 122, 255, 0.14);
-}
+.mezon-chip--teal:hover { background: var(--accent-tint-strong); }
 
 .mezon-toolbar-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 34px;
+  min-height: 32px;
   padding: 6px 12px;
   border-radius: var(--radius-pill);
   background: var(--surface-primary);
-  border: 0.5px solid var(--separator);
-  box-shadow: var(--shadow-subtle);
+  border: 1px solid var(--border-card);
   font-size: 12px;
   color: var(--text-secondary);
 }
-.mezon-toolbar-pill--strong {
-  color: var(--text-primary);
-  font-weight: 600;
-}
+.mezon-toolbar-pill--strong { color: var(--text-primary); font-weight: 600; }
 .mezon-toolbar-pill__dot {
   width: 8px;
   height: 8px;
   border-radius: var(--radius-pill);
   background: var(--color-green);
-  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.18);
-}
-
-.mezon-top-bar__social {
-  display: inline-flex;
-  gap: 2px;
-}
-.mezon-top-bar__social a {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-tertiary);
-  transition: all var(--duration-fast) var(--ease-out);
-}
-.mezon-top-bar__social a:hover {
-  background: var(--fill-quaternary);
-  color: var(--text-primary);
 }
 
 
 /* ─────────────────────────────────────────────────────────────────────────────
    5. SIDEBAR
    ───────────────────────────────────────────────────────────────────────────── */
-.mezon-shell {
-  display: flex;
-  gap: var(--shell-gap);
-  width: min(100%, var(--content-max-width));
-  margin: 0 auto;
-  padding: var(--shell-gap);
-  position: relative;
-  z-index: 1;
-}
-
 .mezon-sidenav {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 50;
   width: var(--sidebar-w);
-  min-height: calc(100vh - var(--top-bar-height) - var(--shell-gap) * 2);
-  background: var(--surface-primary);
-  border: 0.5px solid var(--border-card);
-  box-shadow: var(--shadow-card);
-  position: sticky;
-  top: calc(var(--top-bar-height) + var(--shell-gap));
-  padding: var(--space-4) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  border-radius: var(--radius-2xl);
-  overflow: hidden;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--separator);
 }
 
 .mezon-sidenav__brand {
-  position: relative;
-  z-index: 1;
-  padding: 4px 10px 16px;
-  border-bottom: 0.5px solid var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--top-bar-height);
+  padding: 0 18px;
+  flex-shrink: 0;
 }
 .mezon-sidenav__brand img {
-  width: 120px;
+  height: 34px;
+  width: auto;
   object-fit: contain;
-}
-.mezon-sidenav__brand p {
-  margin-top: var(--space-1);
-  color: var(--text-tertiary);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.mezon-sidenav__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: var(--space-2);
-  padding: 5px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--tint-blue);
-  color: var(--color-blue);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.mezon-sidenav__user {
-  display: grid;
-  gap: 4px;
-  padding: 12px;
-  border-radius: var(--radius-xl);
-  background: var(--bg-inset);
-  border: 0.5px solid var(--border-card);
-}
-.mezon-sidenav__user strong {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--text-primary);
-}
-.mezon-sidenav__user span {
-  font-size: 11px;
-  color: var(--text-tertiary);
+  cursor: pointer;
+  user-select: none;
 }
 
 .mezon-sidenav__nav {
   flex: 1;
-  position: relative;
-  z-index: 1;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 4px 10px 16px;
+  scrollbar-width: thin;
 }
 
+.mezon-nav-group + .mezon-nav-group { margin-top: 14px; }
+
 .mezon-nav-label {
-  text-transform: uppercase;
   font-size: 11px;
-  letter-spacing: 0.08em;
   font-weight: 600;
-  color: var(--text-tertiary);
-  padding: var(--space-3) 10px var(--space-1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-quaternary);
+  padding: 0 10px 6px;
 }
 
 .mezon-nav-link {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: 9px 12px;
-  margin: 2px 0;
-  border-radius: var(--radius-lg);
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  margin: 1px 0;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
   font-weight: 500;
-  font-size: 13px;
-  color: var(--text-primary);
-  transition: all var(--duration-fast) var(--ease-out);
-  letter-spacing: -0.01em;
+  color: var(--text-secondary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 .mezon-nav-link:hover {
   background: var(--fill-quaternary);
+  color: var(--text-primary);
 }
-.mezon-nav-link--active {
-  background: var(--tint-blue);
-  color: var(--color-blue);
-  font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1);
-}
+.mezon-nav-link--active,
 .mezon-nav-link--active:hover {
-  background: rgba(0, 122, 255, 0.12);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+.mezon-nav-link--active::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
 }
 
 .mezon-nav-link__icon {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
-  opacity: 0.7;
+  color: var(--text-tertiary);
+  transition: color var(--duration-fast) var(--ease-out);
 }
-.mezon-nav-link--active .mezon-nav-link__icon {
-  opacity: 1;
-  color: var(--color-blue);
+.mezon-nav-link:hover .mezon-nav-link__icon { color: var(--text-secondary); }
+.mezon-nav-link--active .mezon-nav-link__icon { color: var(--accent); }
+
+.mezon-nav-link__label {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mezon-nav-link__external {
+  width: 13px;
+  height: 13px;
+  color: var(--text-quaternary);
 }
 
 .mezon-sidenav__footer {
-  position: relative;
-  z-index: 1;
-  padding: 14px 10px var(--space-1);
-  border-top: 0.5px solid var(--separator);
+  flex-shrink: 0;
+  padding: 10px;
+  border-top: 1px solid var(--separator);
 }
-.mezon-sidenav__footer p {
-  font-size: 11px;
+
+.mezon-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+}
+.mezon-user__avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  background: var(--accent-tint-strong);
+}
+.mezon-user__meta { min-width: 0; flex: 1; line-height: 1.25; }
+.mezon-user__name {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mezon-user__role {
+  display: block;
+  font-size: 12px;
   color: var(--text-tertiary);
-  margin-bottom: var(--space-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mezon-icon-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.mezon-icon-btn:hover {
+  background: var(--fill-tertiary);
+  color: var(--text-primary);
 }
 
 
@@ -521,9 +564,12 @@ body {
 .mezon-main {
   flex: 1;
   min-width: 0;
+  padding: var(--shell-gap);
 }
 .mezon-main-inner {
-  min-height: calc(100vh - var(--top-bar-height) - var(--shell-gap) * 2);
+  width: 100%;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -605,10 +651,7 @@ body {
   line-height: 1.2;
 }
 .mezon-section-title span {
-  background: linear-gradient(135deg, var(--color-blue), var(--color-purple));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--accent);
 }
 .mezon-subtitle {
   color: var(--text-tertiary);
@@ -617,58 +660,55 @@ body {
   line-height: 1.5;
 }
 
-/* ── Page Header Pattern ── */
+/* ── Page Header Pattern ──
+   Sits directly on the canvas (no card): the title is the anchor,
+   actions align to the right, the description stays short. */
 .mezon-page-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border-radius: var(--radius-2xl);
-  border: 0.5px solid var(--border-card);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.9) 100%);
-  box-shadow: var(--shadow-card);
+  gap: var(--space-4) var(--space-6);
+  padding: 4px 0 var(--space-1);
 }
 .mezon-page-header__icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   border-radius: var(--radius-xl);
-  background: var(--tint-blue);
-  color: var(--color-blue);
+  background: var(--surface-primary);
+  border: 1px solid var(--border-card);
+  box-shadow: var(--shadow-subtle);
+  color: var(--accent);
 }
 .mezon-page-header__content {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
+  align-items: center;
+  gap: 14px;
   flex: 1;
-  min-width: 0;
+  min-width: min(100%, 320px);
 }
 .mezon-page-header__eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-tertiary);
-  margin-bottom: 6px;
+  margin-bottom: 2px;
 }
 .mezon-page-header__title-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2) 10px;
 }
 .mezon-page-header__title {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
+  font-family: var(--font-brand);
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
   color: var(--text-primary);
 }
 .mezon-page-header__meta {
@@ -677,16 +717,17 @@ body {
   gap: var(--space-2);
 }
 .mezon-page-header__description {
-  margin-top: 10px;
-  max-width: 760px;
+  margin-top: 4px;
+  max-width: 72ch;
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.5;
   color: var(--text-secondary);
 }
 .mezon-page-header__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: var(--space-2);
 }
 
@@ -698,7 +739,7 @@ body {
 
 .mezon-page-section {
   border-radius: var(--radius-2xl);
-  border: 0.5px solid var(--border-card);
+  border: 1px solid var(--border-card);
   background: var(--surface-primary);
   box-shadow: var(--shadow-card);
   padding: var(--space-4);
@@ -708,17 +749,14 @@ body {
   background: var(--bg-inset);
 }
 
+/* Панель инструментов — просто строка на холсте: вкладки, поиск и фильтры
+   не нуждаются в отдельной карточке-подложке. */
 .mezon-page-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-xl);
-  border: 0.5px solid var(--border-card);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: var(--shadow-subtle);
 }
 
 .mezon-toolbar-group {
@@ -759,7 +797,7 @@ body {
 
 .mezon-data-table {
   border-radius: var(--radius-2xl);
-  border: 0.5px solid var(--border-card);
+  border: 1px solid var(--border-card);
   background: var(--surface-primary);
   box-shadow: var(--shadow-card);
   overflow: hidden;
@@ -782,8 +820,8 @@ body {
 
 .mezon-data-table__title {
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
 }
 
@@ -794,8 +832,8 @@ body {
 }
 
 .mezon-data-table__toolbar {
-  border-bottom: 0.5px solid var(--separator);
-  background: rgba(242, 242, 247, 0.7);
+  border-bottom: 1px solid var(--separator);
+  background: var(--surface-secondary);
 }
 
 .mezon-data-table__toolbar-summary,
@@ -813,7 +851,7 @@ body {
   padding: 6px 10px;
   border-radius: var(--radius-pill);
   background: var(--surface-primary);
-  border: 0.5px solid var(--separator);
+  border: 1px solid var(--separator);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -856,7 +894,7 @@ body {
    ───────────────────────────────────────────────────────────────────────────── */
 .mezon-card {
   background: var(--surface-primary);
-  border: 0.5px solid var(--border-card);
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
   padding: var(--space-5);
@@ -870,7 +908,7 @@ body {
   border-color: rgba(0, 0, 0, 0.08);
 }
 .mezon-card--accent {
-  background: linear-gradient(135deg, var(--color-blue), var(--color-indigo));
+  background: var(--accent);
   color: #fff;
   border: none;
   box-shadow: var(--shadow-card);
@@ -886,15 +924,15 @@ body {
   border-radius: var(--radius-md);
   border: 1px solid var(--border-field);
   background: var(--surface-primary);
-  padding: 8px 12px;
+  padding: 7px 12px;
   font-size: 14px;
   color: var(--text-primary);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
   transition: border-color var(--duration-fast) var(--ease-out),
               box-shadow var(--duration-fast) var(--ease-out);
 }
+.mezon-field:hover:not(:disabled):not(:focus-visible) { border-color: rgba(29, 27, 34, 0.26); }
 .mezon-field:focus-visible {
-  border-color: var(--color-blue);
+  border-color: var(--accent);
   background: var(--surface-primary);
   outline: none;
   box-shadow: var(--ring-accent);
@@ -910,12 +948,11 @@ body {
 
 .mezon-form-label {
   display: block;
-  margin-bottom: 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0;
+  color: var(--text-secondary);
 }
 
 .mezon-form-label--regular {
@@ -953,7 +990,7 @@ body {
   padding: 7px 16px;
   border: none;
   color: var(--text-on-accent);
-  background: var(--color-blue);
+  background: var(--accent);
   box-shadow: var(--shadow-subtle);
   transition: all var(--duration-fast) var(--ease-out);
   cursor: pointer;
@@ -969,7 +1006,7 @@ body {
 
 .mezon-btn--outline {
   background: var(--surface-primary);
-  border: 0.5px solid var(--separator);
+  border: 1px solid var(--separator);
   color: var(--text-primary);
   box-shadow: var(--shadow-subtle);
 }
@@ -994,15 +1031,15 @@ body {
   font-weight: 600;
   letter-spacing: -0.01em;
   background: var(--tint-blue);
-  color: var(--color-blue);
+  color: var(--accent);
 }
 .macos-badge-success {
   background: var(--tint-green);
-  color: #1B7A3D;
+  color: var(--text-success);
 }
 .macos-badge-warning {
   background: var(--tint-orange);
-  color: #B25E00;
+  color: var(--text-warning);
 }
 .macos-badge-danger {
   background: var(--tint-red);
@@ -1024,7 +1061,7 @@ body {
 .mezon-hero-panel {
   border-radius: var(--radius-xl);
   padding: var(--space-6);
-  border: 0.5px solid var(--border-card);
+  border: 1px solid var(--border-card);
   background: var(--surface-primary);
   box-shadow: var(--shadow-card);
 }
@@ -1045,11 +1082,15 @@ body {
 
 /* Fade-in for page transitions */
 .macos-animate-fade-in {
-  animation: macos-fade-in var(--duration-normal) var(--ease-out) forwards;
+  /* `backwards`, not `forwards`: a filled animation keeps the element a
+     stacking context, which traps fixed drawers/modals under the top bar. */
+  animation: macos-fade-in var(--duration-normal) var(--ease-out) backwards;
 }
+/* Opacity only: a lingering transform would turn the page container into a
+   stacking context, pushing fixed drawers/modals under the top bar and sidebar. */
 @keyframes macos-fade-in {
-  0%   { opacity: 0; transform: translateY(4px); }
-  100% { opacity: 1; transform: translateY(0); }
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 /* Utility transition class */
@@ -1088,10 +1129,9 @@ body {
 .mezon-modal-overlay {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(120% 120% at 50% 18%, rgba(255, 255, 255, 0.22), transparent 42%),
-    linear-gradient(145deg, rgba(9, 18, 31, 0.82), rgba(11, 24, 39, 0.68));
-  backdrop-filter: blur(20px) saturate(1.18);
+  background: rgba(24, 20, 30, 0.42);
+  -webkit-backdrop-filter: blur(3px);
+          backdrop-filter: blur(3px);
 }
 
 .mezon-modal-surface {
@@ -1099,68 +1139,45 @@ body {
   display: flex;
   flex-direction: column;
   max-height: min(92vh, 960px);
-  border-radius: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.52);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(247, 247, 249, 0.92)),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(242, 244, 248, 0.7));
-  box-shadow:
-    0 28px 80px rgba(7, 15, 25, 0.32),
-    0 14px 32px rgba(7, 15, 25, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  border-radius: var(--radius-3xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  box-shadow: 0 24px 64px rgba(24, 20, 30, 0.22), 0 4px 12px rgba(24, 20, 30, 0.08);
   overflow: hidden;
   isolation: isolate;
 }
 
 .mezon-modal-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  pointer-events: none;
-  opacity: 0.9;
+  content: none;
 }
 
 .mezon-modal-surface--danger {
-  background:
-    linear-gradient(180deg, rgba(255, 250, 250, 0.96), rgba(248, 244, 244, 0.92)),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(249, 239, 239, 0.72));
+  background: var(--surface-primary);
 }
 
 .mezon-modal-accent {
-  position: absolute;
-  inset: -16% -12% auto -12%;
-  height: 42%;
-  background:
-    radial-gradient(circle at 16% 48%, rgba(0, 122, 255, 0.13), transparent 40%),
-    radial-gradient(circle at 84% 28%, rgba(90, 200, 250, 0.09), transparent 38%),
-    radial-gradient(circle at 58% 82%, rgba(52, 199, 89, 0.08), transparent 44%);
-  filter: blur(32px);
-  opacity: 0.95;
-  pointer-events: none;
-  z-index: 0;
+  display: none;
 }
 
 .mezon-modal-accent--warning {
   background:
-    radial-gradient(circle at 16% 48%, rgba(255, 149, 0, 0.14), transparent 40%),
-    radial-gradient(circle at 84% 28%, rgba(255, 204, 0, 0.12), transparent 38%),
+    radial-gradient(circle at 16% 48%, rgba(196, 111, 0, 0.14), transparent 40%),
+    radial-gradient(circle at 84% 28%, rgba(196, 111, 0, 0.12), transparent 38%),
     radial-gradient(circle at 58% 82%, rgba(255, 214, 10, 0.08), transparent 44%);
 }
 
 .mezon-modal-accent--danger {
   background:
-    radial-gradient(circle at 18% 42%, rgba(255, 59, 48, 0.18), transparent 38%),
-    radial-gradient(circle at 82% 26%, rgba(255, 149, 0, 0.1), transparent 34%),
+    radial-gradient(circle at 18% 42%, rgba(204, 58, 47, 0.18), transparent 38%),
+    radial-gradient(circle at 82% 26%, rgba(196, 111, 0, 0.1), transparent 34%),
     radial-gradient(circle at 52% 86%, rgba(255, 99, 92, 0.12), transparent 42%);
 }
 
 .mezon-modal-accent--success {
   background:
-    radial-gradient(circle at 18% 42%, rgba(52, 199, 89, 0.18), transparent 38%),
+    radial-gradient(circle at 18% 42%, rgba(30, 138, 90, 0.18), transparent 38%),
     radial-gradient(circle at 82% 26%, rgba(90, 200, 250, 0.08), transparent 34%),
-    radial-gradient(circle at 52% 86%, rgba(52, 199, 89, 0.12), transparent 42%);
+    radial-gradient(circle at 52% 86%, rgba(30, 138, 90, 0.12), transparent 42%);
 }
 
 .mezon-modal-header {
@@ -1168,10 +1185,9 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 24px 24px 18px;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.12);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.42));
-  backdrop-filter: blur(18px);
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--surface-primary);
   position: relative;
   z-index: 2;
 }
@@ -1188,32 +1204,31 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
-  border-radius: 16px;
-  background: rgba(0, 122, 255, 0.1);
-  color: var(--color-blue);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  border-radius: var(--radius-xl);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 
 .mezon-modal-icon--info {
-  background: rgba(0, 122, 255, 0.1);
-  color: var(--color-blue);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 
 .mezon-modal-icon--success {
-  background: rgba(52, 199, 89, 0.12);
+  background: rgba(30, 138, 90, 0.12);
   color: var(--color-green);
 }
 
 .mezon-modal-icon--warning {
-  background: rgba(255, 149, 0, 0.14);
+  background: rgba(196, 111, 0, 0.14);
   color: var(--color-orange);
 }
 
 .mezon-modal-icon--danger {
-  background: rgba(255, 59, 48, 0.12);
+  background: rgba(204, 58, 47, 0.12);
   color: var(--color-red);
 }
 
@@ -1233,10 +1248,8 @@ body {
 }
 
 .mezon-modal-eyebrow {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-tertiary);
   margin: 0;
 }
@@ -1250,12 +1263,12 @@ body {
 
 .mezon-modal-heading {
   font-family: var(--font-display);
-  font-size: clamp(1.125rem, 2vw, 1.375rem);
-  letter-spacing: -0.025em;
-  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  font-weight: 650;
   color: var(--text-primary);
   margin: 0;
-  line-height: 1.15;
+  line-height: 1.25;
 }
 
 .mezon-modal-description {
@@ -1267,26 +1280,24 @@ body {
 }
 
 .mezon-modal-close {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  border-radius: 999px;
-  border: 0.5px solid rgba(60, 60, 67, 0.14);
-  background: rgba(255, 255, 255, 0.82);
-  color: var(--text-secondary);
-  box-shadow: var(--shadow-subtle);
+  border-radius: var(--radius-md);
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 20px;
   line-height: 1;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
 .mezon-modal-close:hover {
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--fill-tertiary);
   color: var(--text-primary);
-  transform: translateY(-1px);
 }
 
 .mezon-modal-close:active {
@@ -1332,9 +1343,9 @@ body {
 }
 
 .mezon-modal-surface .mezon-field {
-  min-height: 42px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.84);
+  min-height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
 }
 
 .mezon-modal-surface .mezon-field:hover {
@@ -1349,10 +1360,9 @@ body {
 .mezon-modal-footer {
   position: relative;
   z-index: 2;
-  padding: 16px 24px 20px;
-  border-top: 1px solid rgba(60, 60, 67, 0.12);
-  background: linear-gradient(180deg, rgba(252, 252, 253, 0.68), rgba(248, 248, 250, 0.94));
-  backdrop-filter: blur(18px);
+  padding: 14px 24px;
+  border-top: 1px solid var(--separator);
+  background: var(--bg-inset);
 }
 
 .mezon-modal-actions,
@@ -1378,19 +1388,19 @@ body {
 
 .mezon-modal-inline-actions {
   padding-top: 16px;
-  border-top: 1px solid rgba(60, 60, 67, 0.12);
+  border-top: 1px solid var(--separator);
 }
 
 .mezon-modal-section {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px;
-  border-radius: 20px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
+  gap: 14px;
+}
+.mezon-modal-section + .mezon-modal-section,
+.mezon-modal-section + .mezon-modal-notice + .mezon-modal-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--separator);
 }
 
 .mezon-modal-section__header {
@@ -1401,8 +1411,8 @@ body {
 
 .mezon-modal-section__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14.5px;
+  font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--text-primary);
 }
@@ -1432,30 +1442,30 @@ body {
 
 .mezon-modal-stat {
   display: flex;
-  min-height: 120px;
+  min-height: 104px;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  padding: 16px;
-  border-radius: 18px;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  background: rgba(255, 255, 255, 0.74);
+  padding: 14px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
 }
 
 .mezon-modal-stat--info {
-  background: rgba(0, 122, 255, 0.08);
+  background: var(--accent-tint);
 }
 
 .mezon-modal-stat--success {
-  background: rgba(52, 199, 89, 0.1);
+  background: rgba(30, 138, 90, 0.1);
 }
 
 .mezon-modal-stat--warning {
-  background: rgba(255, 149, 0, 0.12);
+  background: rgba(196, 111, 0, 0.12);
 }
 
 .mezon-modal-stat--danger {
-  background: rgba(255, 59, 48, 0.1);
+  background: rgba(204, 58, 47, 0.1);
 }
 
 .mezon-modal-stat__label {
@@ -1484,26 +1494,26 @@ body {
 .mezon-modal-notice {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 18px;
-  border-radius: 18px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(246, 249, 255, 0.82);
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-tint);
 }
 
 .mezon-modal-notice--success {
-  border-color: rgba(52, 199, 89, 0.16);
-  background: rgba(52, 199, 89, 0.1);
+  border-color: rgba(30, 138, 90, 0.16);
+  background: rgba(30, 138, 90, 0.1);
 }
 
 .mezon-modal-notice--warning {
-  border-color: rgba(255, 149, 0, 0.2);
-  background: rgba(255, 149, 0, 0.11);
+  border-color: rgba(196, 111, 0, 0.2);
+  background: rgba(196, 111, 0, 0.11);
 }
 
 .mezon-modal-notice--danger {
-  border-color: rgba(255, 59, 48, 0.2);
-  background: rgba(255, 59, 48, 0.1);
+  border-color: rgba(204, 58, 47, 0.2);
+  background: rgba(204, 58, 47, 0.1);
 }
 
 .mezon-modal-notice__title {
@@ -1550,7 +1560,7 @@ body {
   bottom: -24px;
   margin: auto 0 -24px;
   padding-top: 16px;
-  background: linear-gradient(180deg, rgba(252, 252, 253, 0), rgba(248, 248, 250, 0.94) 32%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 32%);
   z-index: 2;
 }
 
@@ -1559,23 +1569,18 @@ body {
 }
 
 .mezon-alert-dialog-overlay {
-  background: rgba(244, 244, 246, 0.28);
-  backdrop-filter: blur(20px) saturate(1.18);
+  background: rgba(24, 20, 30, 0.36);
+  -webkit-backdrop-filter: blur(2px);
+          backdrop-filter: blur(2px);
 }
 
 .mezon-alert-dialog {
-  width: min(100%, 292px);
+  width: min(100%, 340px);
   max-height: none;
-  border-radius: 26px;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  background:
-    linear-gradient(180deg, rgba(245, 245, 245, 0.76), rgba(232, 232, 232, 0.74)),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.7), rgba(230, 230, 230, 0.62));
-  box-shadow:
-    0 36px 86px rgba(0, 0, 0, 0.22),
-    0 17px 45px rgba(0, 0, 0, 0.18),
-    0 0 1px rgba(0, 0, 0, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border-radius: var(--radius-3xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  box-shadow: 0 24px 64px rgba(24, 20, 30, 0.22), 0 4px 12px rgba(24, 20, 30, 0.08);
 }
 
 .mezon-alert-dialog::before {
@@ -1587,10 +1592,9 @@ body {
 }
 
 .mezon-alert-dialog .mezon-modal-header {
-  padding: 20px 16px 0;
+  padding: 22px 20px 0;
   border-bottom: 0;
   background: transparent;
-  backdrop-filter: none;
 }
 
 .mezon-alert-dialog .mezon-modal-header__main {
@@ -1603,22 +1607,22 @@ body {
 
 .mezon-alert-dialog .mezon-modal-heading {
   font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 16px;
+  line-height: 1.3;
   letter-spacing: -0.01em;
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .mezon-alert-dialog .mezon-modal-description {
   font-family: var(--font-sans);
-  font-size: 11px;
-  line-height: 14px;
-  color: rgba(29, 29, 31, 0.82);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
   max-width: none;
 }
 
 .mezon-alert-dialog__body {
-  padding: 0 16px 16px;
+  padding: 0 20px 20px;
   overflow: visible;
   scrollbar-gutter: auto;
 }
@@ -1638,29 +1642,23 @@ body {
 .mezon-alert-dialog__action {
   appearance: none;
   width: 100%;
-  min-height: 28px;
+  min-height: 38px;
   border: 0;
-  border-radius: var(--radius-pill);
-  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 1.2;
   font-weight: 600;
-  letter-spacing: -0.01em;
   text-align: center;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
 .mezon-alert-dialog__action:hover {
-  transform: translateY(-1px);
+  filter: none;
 }
 
 .mezon-alert-dialog__action:active {
@@ -1674,12 +1672,12 @@ body {
 }
 
 .mezon-alert-dialog__action--primary {
-  background: #0088ff;
+  background: var(--accent);
   color: white;
 }
 
 .mezon-alert-dialog__action--primary:hover {
-  background: #007be6;
+  background: var(--accent-hover);
 }
 
 .mezon-alert-dialog__action--primary:focus-visible {
@@ -1688,12 +1686,12 @@ body {
 }
 
 .mezon-alert-dialog__action--destructive {
-  background: rgba(255, 56, 60, 0.23);
-  color: #ff383c;
+  background: var(--color-red);
+  color: #fff;
 }
 
 .mezon-alert-dialog__action--destructive:hover {
-  background: rgba(255, 56, 60, 0.3);
+  background: var(--color-red-hover);
 }
 
 .mezon-alert-dialog__action--destructive:focus-visible {
@@ -1702,12 +1700,12 @@ body {
 }
 
 .mezon-alert-dialog__action--secondary {
-  background: rgba(118, 118, 128, 0.22);
-  color: rgba(0, 0, 0, 0.85);
+  background: var(--fill-tertiary);
+  color: var(--text-primary);
 }
 
 .mezon-alert-dialog__action--secondary:hover {
-  background: rgba(118, 118, 128, 0.28);
+  background: var(--fill-secondary);
 }
 
 .mezon-alert-dialog__action--secondary:focus-visible {
@@ -1748,11 +1746,6 @@ body {
 
   .mezon-modal-footer {
     padding: 14px 18px 18px;
-  }
-
-  .mezon-modal-section {
-    padding: 16px;
-    border-radius: 18px;
   }
 
   .mezon-modal-fact {
@@ -1822,27 +1815,24 @@ body {
   display: none;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.25);
-  z-index: 998;
-  -webkit-backdrop-filter: blur(8px);
-          backdrop-filter: blur(8px);
+  background: rgba(24, 20, 30, 0.36);
+  z-index: 49;
 }
 
 .mezon-mobile-close {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
   background: transparent;
   border: none;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
 }
 .mezon-mobile-close:hover {
-  background: var(--fill-quaternary);
+  background: var(--fill-tertiary);
   color: var(--text-primary);
 }
 
@@ -1850,86 +1840,48 @@ body {
 /* ─────────────────────────────────────────────────────────────────────────────
    15. RESPONSIVE
    ───────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 1280px) {
+  :root { --shell-gap: 20px; }
+  .mezon-top-bar__date { display: none; }
+}
+
 @media (max-width: 1024px) {
-  .mezon-top-bar {
-    padding: 0 var(--space-4);
-  }
-  .mezon-shell {
-    padding: var(--space-3);
-    gap: 14px;
-  }
+  .mezon-mobile-menu-btn { display: inline-flex; }
+  .mezon-mobile-overlay { display: block; }
+  .mezon-mobile-close { display: inline-flex; }
+
+  .mezon-workspace { margin-left: 0; }
+
   .mezon-sidenav {
-    width: 240px;
+    width: 280px;
+    max-width: 86vw;
+    transform: translateX(-100%);
+    transition: transform var(--duration-slow) var(--ease-spring);
+    box-shadow: none;
   }
-  .mezon-page-header {
-    padding: var(--space-4);
+  .mezon-sidenav--mobile-open {
+    transform: translateX(0);
+    box-shadow: var(--shadow-floating);
   }
 }
 
 @media (max-width: 768px) {
-  .mezon-top-bar__title span { display: none; }
-  .mezon-mobile-menu-btn { display: flex; }
-  .mezon-mobile-overlay { display: block; }
-  .mezon-mobile-close { display: flex; }
+  :root { --shell-gap: 16px; }
 
-  .mezon-top-bar {
-    min-height: 56px;
-    padding: 0 var(--space-3);
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-  .mezon-top-bar__cluster {
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    width: auto;
-    justify-content: flex-end;
-  }
-  .mezon-top-bar__leading {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .mezon-window-controls { display: none; }
-  .mezon-top-bar__cluster--compact,
-  .mezon-top-bar__social {
-    display: none;
-  }
+  .mezon-top-bar__link span { display: none; }
+  .mezon-top-bar__link { padding: 0 9px; }
 
-  .mezon-shell { padding: var(--space-3); }
-
-  .mezon-sidenav {
-    position: fixed;
-    top: var(--space-3);
-    left: 0;
-    height: calc(100vh - var(--space-6));
-    width: 280px;
-    max-width: 85vw;
-    z-index: 999;
-    transform: translateX(-100%);
-    transition: transform 0.3s var(--ease-spring);
-    box-shadow: var(--shadow-floating);
-    overflow-y: auto;
-    border-radius: 0 var(--radius-2xl) var(--radius-2xl) 0;
-  }
-  .mezon-sidenav--mobile-open { transform: translateX(0); }
-
-  .mezon-main-inner { min-height: auto; }
   .mezon-section-title { font-size: clamp(1.25rem, 5vw, 1.75rem); }
   .mezon-card { padding: var(--space-4); border-radius: var(--radius-lg); }
   .mezon-hero-panel { padding: var(--space-4); border-radius: var(--radius-lg); }
-  .mezon-page-header__content {
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-  .mezon-page-header__title {
-    font-size: 24px;
-  }
+  .mezon-page-header { align-items: stretch; }
+  .mezon-page-header__icon { display: none; }
+  .mezon-page-header__title { font-size: 21px; }
   .mezon-page-header__actions {
     width: 100%;
     justify-content: stretch;
   }
-  .mezon-page-header__actions > * {
-    flex: 1 1 auto;
-  }
+  .mezon-page-header__actions > * { flex: 1 1 auto; }
   .mezon-page-toolbar,
   .mezon-data-table__intro,
   .mezon-data-table__toolbar,
@@ -1939,25 +1891,1162 @@ body {
 }
 
 @media (max-width: 480px) {
-  .mezon-top-bar { padding: 6px var(--space-2); }
-  .mezon-shell { padding: var(--space-2); }
   .mezon-section-title { font-size: 1.25rem; }
   .mezon-card { padding: var(--space-3); }
-  .mezon-top-bar__cluster .mezon-chip:nth-child(n+2) { display: none; }
 }
-.mezon-nav-link__label {
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   16. TABS (shared segmented navigation)
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-tabs {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--fill-tertiary);
+  scrollbar-width: none;
+}
+.mezon-tabs::-webkit-scrollbar { display: none; }
+
+.mezon-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.mezon-tab svg { width: 15px; height: 15px; opacity: 0.8; }
+.mezon-tab:hover { color: var(--text-primary); }
+.mezon-tab--active,
+.mezon-tab--active:hover {
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(29, 27, 34, 0.08), 0 0 0 1px rgba(29, 27, 34, 0.04);
+}
+.mezon-tab--active svg { color: var(--accent); opacity: 1; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   17. COLLAPSIBLE SIDEBAR
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -6px;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.mezon-sidebar-toggle:hover { background: var(--fill-tertiary); color: var(--text-primary); }
+
+.mezon-sidenav__mark {
+  display: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.mezon-sidenav,
+.mezon-workspace {
+  transition: width var(--duration-normal) var(--ease-out), margin-left var(--duration-normal) var(--ease-out);
+}
+
+@media (min-width: 1025px) {
+  .mezon-app--collapsed { --sidebar-w: var(--sidebar-collapsed-w); }
+
+  .mezon-sidenav--collapsed .mezon-sidenav__brand { justify-content: center; padding: 0; }
+  .mezon-sidenav--collapsed .mezon-sidenav__brand img { display: none; }
+  .mezon-sidenav--collapsed .mezon-sidenav__mark { display: inline-flex; }
+
+  .mezon-sidenav--collapsed .mezon-sidenav__nav { padding: 4px 12px 16px; }
+  .mezon-sidenav--collapsed .mezon-nav-label {
+    height: 1px;
+    padding: 0;
+    margin: 10px 6px;
+    overflow: hidden;
+    color: transparent;
+    background: var(--separator);
+  }
+  .mezon-sidenav--collapsed .mezon-nav-group:first-child .mezon-nav-label { display: none; }
+  .mezon-sidenav--collapsed .mezon-nav-group + .mezon-nav-group { margin-top: 0; }
+  .mezon-sidenav--collapsed .mezon-nav-link { justify-content: center; padding: 0; height: 38px; }
+  .mezon-sidenav--collapsed .mezon-nav-link__label,
+  .mezon-sidenav--collapsed .mezon-nav-link__external { display: none; }
+  .mezon-sidenav--collapsed .mezon-nav-link--active::before { left: -12px; }
+  .mezon-sidenav--collapsed .mezon-nav-link__icon { width: 18px; height: 18px; }
+
+  .mezon-sidenav--collapsed .mezon-user { flex-direction: column; padding: 4px 0; gap: 6px; }
+  .mezon-sidenav--collapsed .mezon-user__meta { display: none; }
+}
+
+@media (max-width: 1024px) {
+  .mezon-sidebar-toggle { display: none; }
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   18. SEARCH TRIGGER & COMMAND PALETTE
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border-field);
+  background: var(--surface-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  line-height: 1;
+}
+
+.mezon-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: min(320px, 30vw);
+  height: 34px;
+  padding: 0 6px 0 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  color: var(--text-tertiary);
+  font-size: 13px;
+  text-align: left;
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+.mezon-search-trigger:hover { border-color: var(--border-field); box-shadow: var(--shadow-subtle); }
+.mezon-search-trigger__label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 768px) {
+  .mezon-search-trigger { width: 34px; padding: 0; justify-content: center; }
+  .mezon-search-trigger__label,
+  .mezon-search-trigger .mezon-kbd { display: none; }
+}
+
+.mezon-palette {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+}
+.mezon-palette__overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 20, 30, 0.32);
+}
+.mezon-palette__panel {
+  position: relative;
+  width: min(100%, 560px);
+  max-height: min(72vh, 560px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-3xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  box-shadow: 0 24px 64px rgba(24, 20, 30, 0.24), 0 4px 12px rgba(24, 20, 30, 0.08);
+  overflow: hidden;
+}
+.mezon-palette__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 16px;
+  height: 54px;
+  border-bottom: 1px solid var(--separator);
+}
+.mezon-palette__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.mezon-palette__input::placeholder { color: var(--text-quaternary); }
+.mezon-palette__input:focus-visible { outline: none; }
+.mezon-palette__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+.mezon-palette__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.mezon-palette__item--active { background: var(--accent-tint); }
+.mezon-palette__icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+}
+.mezon-palette__item--active .mezon-palette__icon { background: var(--surface-primary); color: var(--accent); }
+.mezon-palette__section { font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+.mezon-palette__empty { padding: 28px 12px; text-align: center; font-size: 14px; color: var(--text-tertiary); }
+.mezon-palette__footer {
+  display: flex;
+  gap: 16px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--separator);
+  background: var(--bg-inset);
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.mezon-palette__footer span { display: inline-flex; align-items: center; gap: 4px; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   19. TABLE ROW ACTIONS
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.mezon-row-action {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.mezon-row-action svg { width: 16px; height: 16px; }
+.mezon-row-action:hover { background: var(--fill-tertiary); color: var(--text-primary); }
+.mezon-row-action--danger:hover { background: var(--tint-red); color: var(--color-red); }
+.mezon-row-action--success:hover { background: var(--tint-green); color: var(--color-green); }
+
+/* Compact inline notice (signals, reminders) */
+.mezon-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(196, 111, 0, 0.22);
+  background: var(--tint-orange);
+}
+.mezon-notice__icon { color: var(--color-orange); flex-shrink: 0; margin-top: 1px; }
+.mezon-notice__title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.mezon-notice__items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.mezon-notice__item {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 24px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-primary);
+  border: 1px solid var(--border-card);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.mezon-notice__item strong { color: var(--text-primary); font-weight: 600; }
+
+.mezon-sidenav__product {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--accent-tint-strong);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   20. MOTION PREFERENCES & TOASTS
+   ───────────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Sonner toasts in the house style: paper card, hairline, coloured icon only */
+[data-sonner-toaster] {
+  --normal-bg: var(--surface-primary);
+  --normal-border: var(--border-card);
+  --normal-text: var(--text-primary);
+  --success-bg: var(--surface-primary);
+  --success-border: var(--border-card);
+  --success-text: var(--text-primary);
+  --error-bg: var(--surface-primary);
+  --error-border: rgba(204, 58, 47, 0.25);
+  --error-text: var(--text-primary);
+  --warning-bg: var(--surface-primary);
+  --warning-border: rgba(196, 111, 0, 0.25);
+  --warning-text: var(--text-primary);
+  --info-bg: var(--surface-primary);
+  --info-border: var(--border-card);
+  --info-text: var(--text-primary);
+  --border-radius: 12px;
+  font-family: var(--font-sans) !important;
+}
+[data-sonner-toast] {
+  box-shadow: 0 12px 32px rgba(29, 27, 34, 0.12), 0 2px 6px rgba(29, 27, 34, 0.05) !important;
+  padding: 14px 16px !important;
+  gap: 10px !important;
+}
+[data-sonner-toast] [data-title] { font-weight: 600; font-size: 13.5px; }
+[data-sonner-toast] [data-description] { color: var(--text-secondary) !important; font-size: 13px; }
+[data-sonner-toast][data-type="success"] [data-icon] { color: var(--color-green); }
+[data-sonner-toast][data-type="error"] [data-icon] { color: var(--color-red); }
+[data-sonner-toast][data-type="warning"] [data-icon] { color: var(--color-orange); }
+[data-sonner-toast][data-type="info"] [data-icon] { color: var(--accent); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   21. FORM SECTIONS
+   Sections of long forms are separated by a hairline and a quiet heading,
+   not nested boxes.
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
   min-width: 0;
 }
+.mezon-fieldset + .mezon-fieldset,
+.mezon-modal-form > .mezon-fieldset ~ .mezon-fieldset {
+  padding-top: 20px;
+  border-top: 1px solid var(--separator);
+}
+.mezon-fieldset__legend,
+.mezon-fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.mezon-fieldset__legend + * { clear: both; }
 
-.mezon-nav-link__indicator {
+/* Required-field asterisk in labels reads as a soft plum mark */
+.mezon-form-label .text-macos-red { color: var(--accent); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   22. EMPTY STATES
+   The icon sits on a soft plum tile with the "//" of the Mezon mark
+   tucked into its corner — a quiet brand signature where pages are empty.
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-empty__mark {
+  position: relative;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.mezon-empty__mark::after {
+  content: "//";
+  position: absolute;
+  right: -10px;
+  top: -12px;
+  font-family: var(--font-brand);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.12em;
+  color: var(--accent);
+  opacity: 0.35;
+}
+.mezon-empty__mark--danger { background: var(--tint-red); color: var(--color-red); }
+.mezon-empty__mark--danger::after { color: var(--color-red); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   23. WEEK PLANNER (menu)
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-week-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mezon-week-nav__label {
+  min-width: 190px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.mezon-week {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(200px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.mezon-day {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 220px;
+  padding: 16px;
+  border-radius: var(--radius-2xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  box-shadow: var(--shadow-card);
+}
+.mezon-day--empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--border-field);
+  box-shadow: none;
+}
+.mezon-day--today { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-tint); }
+.mezon-day__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.mezon-day__weekday { font-size: 15px; font-weight: 650; color: var(--text-primary); width: 100%; }
+.mezon-day__date { font-size: 13px; color: var(--text-tertiary); }
+.mezon-day__today {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.mezon-day__placeholder { font-size: 13px; color: var(--text-tertiary); }
+.mezon-day__meals { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; font-size: 13px; }
+.mezon-day__meals li { display: grid; gap: 1px; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   24. FILTER CHIPS, INLINE CHIPS
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mezon-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 6px 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.mezon-filter-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-border);
+}
+.mezon-filter-chip__count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--fill-tertiary);
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mezon-filter-chip--active,
+.mezon-filter-chip--active:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.mezon-filter-chip--active .mezon-filter-chip__count {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+/* Класс ученика: тихий чип, внутри — select для быстрого перевода */
+.mezon-class-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--fill-quaternary);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.mezon-class-chip:hover { background: var(--accent-tint); color: var(--accent); }
+.mezon-class-chip__select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding-right: 14px;
+  font: inherit;
   color: inherit;
-  opacity: 0;
-  transform: translateX(-2px);
-  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238B8794' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right center;
+}
+.mezon-class-chip__select:focus { outline: none; }
+
+/* Ссылка-счётчик в ячейке (документы, вложения) */
+.mezon-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.mezon-link-chip svg { color: var(--text-tertiary); }
+.mezon-link-chip:hover { background: var(--accent-tint); color: var(--accent); }
+.mezon-link-chip:hover svg { color: var(--accent); }
+.mezon-link-chip--muted { color: var(--text-quaternary); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   25. DOSSIER (досье ученика / сотрудника)
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-dossier-section {
+  padding: 18px 20px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-primary);
+  border: 1px solid var(--border-card);
+}
+.mezon-dossier-section__icon {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.mezon-dossier-section__icon svg { width: 15px; height: 15px; }
+.mezon-dossier-section__title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.mezon-dossier-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill-quaternary);
+}
+.mezon-dossier-item--danger { background: var(--tint-red); color: var(--text-danger); }
+.mezon-dossier-item--warning { background: var(--tint-orange, var(--tint-yellow)); color: var(--text-warning); }
+.mezon-dossier-empty {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--separator-opaque, var(--separator));
+  font-size: 12.5px;
+  color: var(--text-tertiary);
 }
 
-.mezon-nav-link:hover .mezon-nav-link__indicator,
-.mezon-nav-link--active .mezon-nav-link__indicator {
-  opacity: 1;
-  transform: translateX(0);
+/* Выезжающая панель досье */
+.mezon-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 50;
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas, var(--surface-secondary));
+  box-shadow: -24px 0 64px rgba(24, 20, 30, 0.18);
+  transition: transform 320ms var(--ease-out);
+  overflow: hidden;
 }
+@media (min-width: 640px) {
+  .mezon-drawer { border-radius: 20px 0 0 20px; }
+}
+.mezon-drawer__hero {
+  position: relative;
+  padding: 22px 24px 0;
+  background: var(--surface-primary);
+  border-bottom: 1px solid var(--separator);
+}
+.mezon-drawer__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.mezon-drawer__avatar {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-family: var(--font-brand);
+  font-size: 19px;
+  font-weight: 500;
+}
+.mezon-drawer__name {
+  font-family: var(--font-brand);
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.mezon-drawer__tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mezon-drawer__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+.mezon-drawer__tab svg { width: 15px; height: 15px; opacity: 0.75; }
+.mezon-drawer__tab:hover { color: var(--text-primary); }
+.mezon-drawer__tab--active { color: var(--text-primary); }
+.mezon-drawer__tab--active svg { color: var(--accent); opacity: 1; }
+.mezon-drawer__tab--active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.mezon-drawer__count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--fill-tertiary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mezon-drawer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--separator);
+  background: var(--surface-primary);
+}
+
+.mezon-filter-chip__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: -2px;
+  background: var(--text-quaternary);
+}
+.mezon-filter-chip__dot--warning { background: var(--color-orange, #C46F00); }
+.mezon-filter-chip__dot--success { background: var(--color-green, #2F8F5B); }
+.mezon-filter-chip__dot--danger  { background: var(--color-red, #CC3A2F); }
+.mezon-filter-chip__dot--accent  { background: var(--accent); }
+.mezon-filter-chip--active .mezon-filter-chip__dot { background: rgba(255, 255, 255, 0.85); }
+
+.mezon-tab__count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--fill-tertiary);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mezon-tab--active .mezon-tab__count { background: var(--accent-tint); color: var(--accent); }
+
+/* Тип записи (заявка, документ): нейтральный тег с иконкой */
+.mezon-type-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fill-quaternary);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.mezon-type-tag svg { width: 12px; height: 12px; color: var(--accent); }
+
+/* Пояснение внутри формы */
+.mezon-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--fill-quaternary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.mezon-hint__icon { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; color: var(--accent); }
+.mezon-hint__title { font-weight: 600; color: var(--text-primary); margin-bottom: 2px; }
+
+/* Шкала остатка: заполнение до 2× минимума, засечка — минимум */
+.mezon-meter {
+  position: relative;
+  width: 96px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--fill-tertiary);
+}
+.mezon-meter__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--text-quaternary);
+  transition: width var(--duration-normal, 240ms) var(--ease-out);
+}
+.mezon-meter__fill--success { background: var(--color-green); }
+.mezon-meter__fill--warning { background: var(--color-orange); }
+.mezon-meter__fill--danger  { background: var(--color-red); }
+.mezon-meter__mark {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  border-radius: 1px;
+  background: var(--text-tertiary);
+}
+
+/* Секция страницы, внутри которой уже есть свои карточки, не рисует
+   вокруг них ещё одну рамку: «карточка в карточке» визуально шумит. */
+.mezon-page-section:has(> .mezon-surface, > .mezon-card, > .mezon-data-table, > div > .mezon-data-table) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.mezon-tab__count--danger,
+.mezon-tab--active .mezon-tab__count--danger { background: var(--tint-red); color: var(--text-danger); }
+
+/* Крупное поле поиска (база знаний, справка) */
+.mezon-input-shell--lg .mezon-field,
+.mezon-input-shell--lg input {
+  height: 48px;
+  padding-left: 44px;
+  font-size: 15px;
+  border-radius: 14px;
+}
+.mezon-input-shell--lg .mezon-input-shell__icon { left: 16px; }
+
+/* Карточка статьи */
+.mezon-article-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+.mezon-article-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 6px 20px rgba(29, 27, 34, 0.06);
+}
+.mezon-article-card__title {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+.mezon-article-card:hover .mezon-article-card__title { color: var(--accent); }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   26. ROLL CALL (посещаемость)
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-rollcall__head {
+  position: sticky;
+  top: 68px;
+  z-index: 5;
+  box-shadow: 0 6px 18px rgba(29, 27, 34, 0.04);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  padding: 14px 16px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+}
+.mezon-rollcall__date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.mezon-rollcall__date:hover { background: var(--fill-quaternary); }
+.mezon-rollcall__date-text {
+  font-family: var(--font-brand);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.mezon-rollcall__date input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.mezon-rollcall__date input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.mezon-rollcall__stats {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 20px;
+  max-width: 560px;
+}
+.mezon-rollcall__bar {
+  display: flex;
+  height: 6px;
+  margin-top: 7px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--fill-tertiary);
+}
+.mezon-rollcall__bar span { transition: width 280ms var(--ease-out); }
+.mezon-rollcall__bar-present { background: var(--color-green); }
+.mezon-rollcall__bar-absent { background: var(--color-red); }
+.mezon-rollcall__legend { display: inline-flex; align-items: center; gap: 6px; }
+.mezon-rollcall__legend::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.mezon-rollcall__legend--present::before { background: var(--color-green); }
+.mezon-rollcall__legend--absent::before { background: var(--color-red); }
+
+.mezon-rollcall {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  overflow: hidden;
+}
+.mezon-rollcall__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px 8px 16px;
+  border-top: 1px solid var(--separator);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.mezon-rollcall__row:first-child { border-top: 0; }
+.mezon-rollcall__row:hover { background: var(--fill-quaternary); }
+.mezon-rollcall__row--absent { background: rgba(204, 58, 47, 0.035); }
+.mezon-rollcall__index {
+  width: 22px;
+  font-size: 12px;
+  color: var(--text-quaternary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mezon-rollcall__avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--fill-tertiary);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.mezon-rollcall__row--present .mezon-rollcall__avatar { background: var(--tint-green); color: var(--text-success); }
+.mezon-rollcall__row--absent .mezon-rollcall__avatar { background: var(--tint-red); color: var(--text-danger); }
+.mezon-rollcall__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.mezon-rollcall__toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--fill-tertiary);
+}
+.mezon-rollcall__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+.mezon-rollcall__btn svg { opacity: 0.6; }
+.mezon-rollcall__btn:hover { color: var(--text-primary); }
+.mezon-rollcall__btn--present,
+.mezon-rollcall__btn--present:hover {
+  background: var(--surface-primary);
+  color: var(--text-success);
+  box-shadow: 0 1px 2px rgba(29, 27, 34, 0.08), 0 0 0 1px rgba(30, 138, 90, 0.18);
+}
+.mezon-rollcall__btn--absent,
+.mezon-rollcall__btn--absent:hover {
+  background: var(--color-red);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(204, 58, 47, 0.25);
+}
+.mezon-rollcall__btn--present svg,
+.mezon-rollcall__btn--absent svg { opacity: 1; }
+
+@media (max-width: 640px) {
+  .mezon-rollcall__index { display: none; }
+  .mezon-rollcall__btn { padding: 0 10px; }
+  .mezon-rollcall__stats { max-width: none; justify-content: stretch; }
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   27. 404
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-lost {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(48px, 10vh, 120px) 16px 64px;
+  overflow: hidden;
+}
+.mezon-lost__mark {
+  font-family: var(--font-brand);
+  font-size: clamp(120px, 22vw, 220px);
+  font-weight: 600;
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  color: var(--accent);
+  opacity: 0.12;
+  user-select: none;
+}
+.mezon-lost__code {
+  margin-top: -18px;
+  font-family: var(--font-brand);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+}
+.mezon-lost__title {
+  margin-top: 10px;
+  font-family: var(--font-brand);
+  font-size: clamp(24px, 3.2vw, 32px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.mezon-lost__text {
+  max-width: 420px;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.mezon-lost__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+/* Полная карточка ученика использует шапку досье как самостоятельный блок */
+.mezon-profile-hero {
+  padding: 24px 24px 0;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-2xl, 18px);
+}
+.mezon-profile-hero__avatar { width: 64px; height: 64px; font-size: 22px; }
+.mezon-profile-hero__name { font-size: 26px; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   28. STAT STRIP — светлая версия полосы показателей с обложки дашборда
+   ───────────────────────────────────────────────────────────────────────────── */
+.mezon-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-xl);
+  background: var(--surface-primary);
+  overflow: hidden;
+}
+.mezon-stat {
+  padding: 14px 20px 16px;
+  box-shadow: -1px 0 0 var(--separator);
+}
+.mezon-stat__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+.mezon-stat__label .mezon-filter-chip__dot { margin-right: 0; }
+.mezon-stat__value {
+  margin-top: 4px;
+  font-family: var(--font-brand);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Зона перетаскивания файла */
+.mezon-dropzone {
+  padding: 18px 16px;
+  border: 1.5px dashed var(--border-field);
+  border-radius: 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+.mezon-dropzone:hover { border-color: var(--accent-border); background: var(--accent-tint); }
+.mezon-dropzone--active { border-color: var(--accent); background: var(--accent-tint-strong); }
+.mezon-stat__label svg { color: var(--text-quaternary); }
+.mezon-stat--accent { background: var(--accent-tint); }
+.mezon-stat--accent .mezon-stat__value { color: var(--accent); }
+
+/* Страхуемся от горизонтальной прокрутки на узких экранах: дети колонки
+   страницы не растягивают её шире окна, а группы кнопок в шапке переносятся. */
+.mezon-page-stack > * { min-width: 0; max-width: 100%; }
+.mezon-page-header__actions > div { flex-wrap: wrap; }

@@ -188,7 +188,6 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
       )}
       <ModalSection
         title="Личные данные"
-        description="Заполните имя и дату рождения так, как эти данные должны отображаться в кадровых карточках и связанных документах."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -216,7 +215,6 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
 
       <ModalSection
         title="Кадровые параметры"
-        description="Должность и ставка влияют на справочники, подбор ролей и внутренние HR-отчёты."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -234,7 +232,6 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
 
       <ModalSection
         title="Трудовой цикл"
-        description="Укажите дату приёма, чтобы запись сразу корректно участвовала в кадровых отчётах и напоминаниях."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -290,7 +287,7 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
               }} 
             />
           </div>
-          <div className="sm:col-span-2 rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.78)] p-4">
+          <div className="sm:col-span-2 rounded-xl border border-border-card bg-bg-inset p-4">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-tint-blue text-macos-blue">
                 {initialData ? <BriefcaseBusiness className="h-5 w-5" /> : <UserRound className="h-5 w-5" />}
@@ -316,7 +313,7 @@ export function EmployeeForm({ initialData, onSuccess, onCancel }: EmployeeFormP
       >
         <div className="space-y-4">
           {contractFields.map((field: any, index: number) => (
-            <div key={field.id} className="relative rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.82)] p-4">
+            <div key={field.id} className="relative rounded-xl border border-border-card bg-bg-inset p-4">
               <Button
                 type="button"
                 variant="ghost"

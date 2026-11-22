@@ -16,11 +16,11 @@ interface CalendarTodayData {
 }
 
 const TYPE_STRIPE: Record<string, string> = {
-  lesson:   '#3B82F6',
-  meeting:  '#8B5CF6',
-  event:    '#10B981',
-  holiday:  '#EF4444',
-  deadline: '#F59E0B',
+  lesson:   'var(--color-blue)',
+  meeting:  'var(--color-purple)',
+  event:    'var(--color-green)',
+  holiday:  'var(--color-red)',
+  deadline: 'var(--color-orange)',
 };
 
 const timeFmt = (iso: string) =>
@@ -49,7 +49,7 @@ export default function CalendarTodayWidget({ data }: { data: CalendarTodayData 
             />
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-text-primary truncate leading-tight">{ev.title}</p>
-              <div className="flex items-center gap-3 text-[10px] text-text-tertiary mt-1 leading-tight">
+              <div className="flex items-center gap-3 text-[11px] text-text-tertiary mt-1 leading-tight">
                 <span className="flex items-center gap-1 tabular-nums">
                   <Clock className="h-3 w-3 opacity-70" />
                   {timeFmt(ev.startTime)}

@@ -47,7 +47,7 @@ export function FileUpload({ label, value, onChange, accept = ".pdf,.doc,.docx,.
     <div className="flex flex-col gap-2">
       {label && <label className="mezon-form-label">{label}</label>}
       {value ? (
-        <div className="flex items-center justify-between rounded-xl border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.8)] p-3">
+        <div className="flex items-center justify-between rounded-lg border border-border-card bg-bg-inset p-3">
           <div className="flex items-center gap-3 overflow-hidden">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-tint-blue text-macos-blue">
               <File className="h-5 w-5" />

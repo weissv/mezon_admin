@@ -27,10 +27,10 @@ export default function CashForecastWidget({ data }: { data: CashForecastData | 
   return (
     <div className="flex flex-col gap-3.5 h-full justify-between">
       {/* Net forecast hero */}
-      <div className="p-3.5 rounded-xl bg-surface-primary dark:bg-slate-800/60 border border-separator/40 shadow-subtle flex items-center justify-between">
+      <div className="p-3.5 rounded-xl border border-separator flex items-center justify-between">
         <div>
           <span className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wider">Прогноз нетто · 30 дн.</span>
-          <p className={`text-[26px] font-black tracking-tight leading-tight tabular-nums ${data.netChange >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+          <p className={`text-[26px] font-semibold tracking-tight leading-tight tabular-nums ${data.netChange >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
             {data.netChange >= 0 ? '+' : ''}{fmt(data.netChange)}
           </p>
         </div>
@@ -40,7 +40,7 @@ export default function CashForecastWidget({ data }: { data: CashForecastData | 
       </div>
 
       {/* Bars container */}
-      <div className="p-3 rounded-xl bg-surface-primary/60 dark:bg-slate-800/40 border border-separator/40 flex flex-col justify-end flex-1 min-h-[80px]">
+      <div className="p-3 rounded-xl border border-separator flex flex-col justify-end flex-1 min-h-[80px]">
         <div className="flex items-end gap-1 h-16 w-full">
           {days.map((d, i) => {
             const h = Math.round((Math.abs(d.cumulative) / maxAbs) * 100);
@@ -48,14 +48,14 @@ export default function CashForecastWidget({ data }: { data: CashForecastData | 
             return (
               <div
                 key={i}
-                className={`flex-1 rounded-t-sm transition-all duration-300 hover:opacity-80 ${isPos ? 'bg-emerald-500/80' : 'bg-rose-500/80'}`}
+                className={`flex-1 rounded-t-sm transition-all duration-300 hover:opacity-80 ${isPos ? 'bg-[var(--chart-3)]' : 'bg-[var(--chart-6)]'}`}
                 style={{ height: `${Math.max(h, 6)}%` }}
                 title={`${d.date}: ${fmt(d.cumulative)}`}
               />
             );
           })}
         </div>
-        <div className="flex justify-between items-center text-[9px] text-text-tertiary mt-1 pt-1 border-t border-separator/30">
+        <div className="flex justify-between items-center text-[10px] text-text-tertiary mt-1 pt-1 border-t border-separator/30">
           <span>День 1</span>
           <span>15</span>
           <span>День 30</span>
@@ -64,26 +64,26 @@ export default function CashForecastWidget({ data }: { data: CashForecastData | 
 
       {/* 3 summary cells */}
       <div className="grid grid-cols-3 gap-2">
-        <div className="p-2.5 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/40 text-center">
+        <div className="p-2.5 rounded-xl border border-separator text-center">
           <div className="flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400 mb-0.5">
             <TrendingUp className="h-3 w-3" />
-            <span className="text-[10px] font-semibold uppercase">Доход</span>
+            <span className="text-[11px] font-semibold uppercase">Доход</span>
           </div>
           <p className="text-[13px] font-bold text-text-primary tabular-nums">{fmt(data.totalIncome)}</p>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/40 text-center">
+        <div className="p-2.5 rounded-xl border border-separator text-center">
           <div className="flex items-center justify-center gap-1 text-rose-600 dark:text-rose-400 mb-0.5">
             <TrendingDown className="h-3 w-3" />
-            <span className="text-[10px] font-semibold uppercase">Расход</span>
+            <span className="text-[11px] font-semibold uppercase">Расход</span>
           </div>
           <p className="text-[13px] font-bold text-text-primary tabular-nums">{fmt(data.totalExpense)}</p>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/40 text-center">
+        <div className="p-2.5 rounded-xl border border-separator text-center">
           <div className="flex items-center justify-center gap-1 text-macos-blue mb-0.5">
             <Minus className="h-3 w-3" />
-            <span className="text-[10px] font-semibold uppercase">Нетто</span>
+            <span className="text-[11px] font-semibold uppercase">Нетто</span>
           </div>
           <p className={`text-[13px] font-bold tabular-nums ${data.netChange >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
             {fmt(data.netChange)}

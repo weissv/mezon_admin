@@ -1,5 +1,5 @@
 // src/pages/ChildrenPage.tsx
-// Премиальный реестр контингента учащихся с интерактивным Slide-Over Drawer и сегментированной фильтрацией
+// Реестр учеников: фильтр по классам, статусу и поиску, досье в выезжающей панели
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -13,30 +13,27 @@ import {
   Eye,
   Archive,
   RotateCcw,
-  Filter,
   X,
   Users,
   Paperclip,
   GraduationCap,
   Lock,
   Phone,
-  Calendar,
-  Sparkles,
   Edit,
-  CheckCircle2,
 } from 'lucide-react';
 import { DataTable, Column } from '../components/DataTable/DataTable';
+import { RowAction, RowActions } from '../components/ui/RowActions';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../components/Modal';
-import { Card } from '../components/Card';
 import { ChildForm } from '../components/forms/ChildForm';
 import { StudentProfileDrawer } from '../components/children/StudentProfileDrawer';
 import { useChildren, useChildMutations, useGroups } from '../hooks/useChildren';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../lib/api';
 import { toast } from 'sonner';
-import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageStack } from '../components/ui/page';
+import { EmptyState } from '../components/ui/EmptyState';
 import type { Child, ChildFilters, Gender } from '../types/child';
 
 const selectClassName = 'mezon-field';
@@ -120,7 +117,6 @@ export default function ChildrenPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
 
   // Автоматическая фиксация класса для учителя-классного руководителя
   useEffect(() => {
@@ -230,31 +226,20 @@ export default function ChildrenPage() {
   if (isTeacher && !isClassTeacher) {
     return (
       <PageStack>
-        <PageHeader
-          eyebrow="Контингент"
-          title="Раздел учеников"
-          icon={<Users className="h-5 w-5" />}
-          description="Доступ к персональным карточкам и документам учащихся открыт исключительно классным руководителям."
-        />
-        <Card className="py-14 px-6 text-center max-w-lg mx-auto my-10 shadow-subtle border border-separator/50">
-          <div className="mx-auto w-14 h-14 bg-amber-500/10 text-amber-600 rounded-2xl flex items-center justify-center mb-4 shadow-sm border border-amber-500/20">
-            <Lock className="h-7 w-7" />
-          </div>
-          <h2 className="text-[18px] font-semibold text-text-primary mb-2">
-            Доступ только для классных руководителей
-          </h2>
-          <p className="text-[14px] text-text-secondary leading-relaxed mb-6">
-            Вы авторизованы как учитель-предметник. Личные дела, документы и карточки учеников доступны только классным руководителям для их классов.
-          </p>
-          <div className="flex justify-center gap-3">
+        <PageHeader title="Ученики" />
+        <div className="mezon-card mx-auto w-full max-w-xl">
+          <EmptyState
+            icon={Lock}
+            title="Раздел открыт классным руководителям"
+            description="Личные дела и документы учеников видят только классные руководители — по своему классу. Расписание и журнал доступны вам как обычно."
+          />
+          <div className="-mt-4 flex justify-center gap-2 pb-10">
             <Button variant="outline" onClick={() => navigate('/schedule')}>
-              Перейти к расписанию
+              Расписание
             </Button>
-            <Button onClick={() => navigate('/dashboard')}>
-              В рабочий кабинет
-            </Button>
+            <Button onClick={() => navigate('/dashboard')}>На главную</Button>
           </div>
-        </Card>
+        </div>
       </PageStack>
     );
   }
@@ -266,26 +251,22 @@ export default function ChildrenPage() {
       header: 'Ученик',
       render: (row) => {
         const initials = `${(row.lastName || '')[0] || ''}${(row.firstName || '')[0] || ''}`.toUpperCase();
-        const avatarGradient = row.gender === 'FEMALE'
-          ? 'from-rose-500 to-amber-500'
-          : 'from-blue-600 to-indigo-600';
         const age = getAgeCompact(row.birthDate);
 
         return (
           <div className="flex items-center gap-3 py-0.5">
             <div
-              className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${avatarGradient} flex items-center justify-center text-white text-[12px] font-bold tracking-tight shadow-sm flex-shrink-0`}
+              className="w-9 h-9 rounded-full bg-accent-tint flex items-center justify-center text-accent text-[12px] font-semibold flex-shrink-0"
             >
               {initials}
             </div>
             <div className="min-w-0">
-              <div className="font-semibold text-text-primary group-hover:text-macos-blue transition-colors text-[13.5px] truncate">
+              <div className="font-semibold text-text-primary text-[13.5px] truncate">
                 {row.lastName} {row.firstName} {row.middleName || ''}
               </div>
-              <div className="text-[11.5px] text-text-tertiary flex items-center gap-1.5 mt-0.5">
+              <div className="text-[11.5px] text-text-tertiary flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
                 {age && <span>{age}</span>}
-                {age && <span>•</span>}
-                <span>д.р. {new Date(row.birthDate).toLocaleDateString('ru-RU')}</span>
+                <span className="text-text-quaternary">{new Date(row.birthDate).toLocaleDateString('ru-RU')}</span>
               </div>
             </div>
           </div>
@@ -298,11 +279,10 @@ export default function ChildrenPage() {
       width: '140px',
       render: (row) => (
         <div
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-secondary text-text-primary text-[12px] font-medium border border-separator/40"
+          className="mezon-class-chip"
           data-prevent-row-click="true"
           onClick={(e) => e.stopPropagation()}
         >
-          <GraduationCap className="h-3.5 w-3.5 text-macos-blue flex-shrink-0" />
           {!isTeacher && groups.length > 0 ? (
             <select
               aria-label={`Класс ученика ${row.lastName}`}
@@ -316,7 +296,7 @@ export default function ChildrenPage() {
                 await refresh();
                 refreshGroups();
               }}
-              className="bg-transparent font-medium text-text-primary focus:outline-none cursor-pointer"
+              className="mezon-class-chip__select"
             >
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -332,7 +312,7 @@ export default function ChildrenPage() {
     },
     {
       key: 'parents',
-      header: 'Родители / Контакты',
+      header: 'Родитель',
       render: (row) => {
         if (row.parents?.length) {
           const mainParent = row.parents[0];
@@ -348,7 +328,7 @@ export default function ChildrenPage() {
                 <a
                   href={`tel:${mainParent.phone}`}
                   data-prevent-row-click="true"
-                  className="inline-flex items-center gap-1 text-[11.5px] text-macos-blue hover:underline mt-0.5"
+                  className="inline-flex items-center gap-1 text-[11.5px] text-text-secondary tabular-nums hover:text-accent mt-0.5"
                   title="Позвонить родителю"
                 >
                   <Phone className="h-3 w-3" />
@@ -363,7 +343,7 @@ export default function ChildrenPage() {
             <a
               href={`tel:${row.parentPhone}`}
               data-prevent-row-click="true"
-              className="inline-flex items-center gap-1 text-[12px] text-macos-blue hover:underline"
+              className="inline-flex items-center gap-1 text-[12px] text-text-secondary tabular-nums hover:text-accent"
             >
               <Phone className="h-3 w-3" />
               <span>{row.parentPhone}</span>
@@ -388,16 +368,11 @@ export default function ChildrenPage() {
               e.stopPropagation();
               handleOpenDrawer(row, 'documents');
             }}
-            className={clsx(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[12px] font-medium transition-all cursor-pointer border",
-              hasDocs
-                ? "bg-surface-secondary/70 text-text-secondary hover:text-macos-blue hover:bg-tint-blue hover:border-macos-blue/30 border-separator/40"
-                : "bg-surface-secondary/30 text-text-tertiary hover:text-text-primary border-separator/20"
-            )}
+            className={clsx('mezon-link-chip', !hasDocs && 'mezon-link-chip--muted')}
             title="Открыть документы ученика"
           >
             <Paperclip className="h-3.5 w-3.5" />
-            <span>{hasDocs ? `${count} док.` : '0 док.'}</span>
+            <span>{hasDocs ? `${count} док.` : 'Нет'}</span>
           </button>
         );
       },
@@ -413,138 +388,103 @@ export default function ChildrenPage() {
       header: '',
       width: '130px',
       render: (row) => (
-        <div className="flex items-center justify-end gap-1" data-prevent-row-click="true">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-text-tertiary hover:text-macos-blue rounded-lg"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenDrawer(row);
-            }}
-            title="Быстрое досье (Slide-Over)"
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-
+        <RowActions>
+          <RowAction
+            label="Открыть досье"
+            icon={<Eye className="h-4 w-4" />}
+            onClick={(e) => { e.stopPropagation(); handleOpenDrawer(row); }}
+          />
           {!isTeacher && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-text-tertiary hover:text-text-primary rounded-lg"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleEdit(row);
-              }}
-              title="Редактировать анкету"
-            >
-              <Edit className="h-4 w-4" />
-            </Button>
+            <RowAction
+              label="Редактировать"
+              icon={<Edit className="h-4 w-4" />}
+              onClick={(e) => { e.stopPropagation(); handleEdit(row); }}
+            />
           )}
-
           {!isTeacher && row.status === 'ACTIVE' && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-text-tertiary hover:text-amber-600 rounded-lg"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleArchive(row);
-              }}
+            <RowAction
+              label="В архив"
+              icon={<Archive className="h-4 w-4" />}
               disabled={saving}
-              title="Переместить в архив"
-            >
-              <Archive className="h-4 w-4" />
-            </Button>
+              onClick={(e) => { e.stopPropagation(); handleArchive(row); }}
+            />
           )}
-
           {!isTeacher && row.status === 'ARCHIVED' && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-text-tertiary hover:text-macos-green rounded-lg"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleUnarchive(row);
-              }}
+            <RowAction
+              label="Восстановить"
+              tone="success"
+              icon={<RotateCcw className="h-4 w-4" />}
               disabled={saving}
-              title="Восстановить из архива"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </Button>
+              onClick={(e) => { e.stopPropagation(); handleUnarchive(row); }}
+            />
           )}
-
           {!isTeacher && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-text-tertiary hover:text-macos-red rounded-lg"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeleteConfirm(row);
-              }}
-              title="Удалить профиль"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <RowAction
+              label="Удалить"
+              tone="danger"
+              icon={<Trash2 className="h-4 w-4" />}
+              onClick={(e) => { e.stopPropagation(); setDeleteConfirm(row); }}
+            />
           )}
-        </div>
+        </RowActions>
       ),
     },
   ];
 
-  const pageTitle = isTeacher && isClassTeacher
-    ? `Мой класс (${primaryClass?.name})`
-    : isDeputyWithClass && deputyTab === 'MY_CLASS'
-    ? `Мой класс (${primaryClass?.name})`
-    : 'Контингент учащихся';
+  const isMyClassView = (isTeacher && isClassTeacher) || (isDeputyWithClass && deputyTab === 'MY_CLASS');
 
-  const pageEyebrow = (isTeacher && isClassTeacher) || (isDeputyWithClass && deputyTab === 'MY_CLASS')
-    ? `Классный руководитель: ${primaryClass?.name}`
-    : 'Школьный контингент';
+  const pageTitle = isMyClassView ? `Мой класс · ${primaryClass?.name ?? ''}` : 'Ученики';
 
-  const pageDescription = (isTeacher && isClassTeacher) || (isDeputyWithClass && deputyTab === 'MY_CLASS')
-    ? `Список учащихся вашего класса (${primaryClass?.name}). Просмотр документов, данных родителей и карточек учеников.`
-    : 'Единый реестр личных дел, документов, медицинских сведений и семейных контактов с быстрым интерактивным досье.';
+  const pageDescription = isMyClassView
+    ? 'Ученики вашего класса: документы, родители и отсутствия.'
+    : 'Личные дела, документы и контакты семей.';
+
+  const totalInGroups = groups.reduce((acc, g) => acc + (g._count?.children ?? 0), 0);
+
+  const STATUS_TABS: { id: ChildFilters['status'] | undefined; label: string }[] = [
+    { id: undefined, label: 'Все' },
+    { id: 'ACTIVE', label: 'Учатся' },
+    { id: 'LEFT', label: 'Выбыли' },
+    { id: 'ARCHIVED', label: 'Архив' },
+  ];
+
+  const setGroupFilter = (groupId?: number) => {
+    setFilters((prev: ChildFilters) => ({ ...prev, groupId }));
+    setPage(1);
+  };
 
   return (
     <PageStack>
       <PageHeader
-        eyebrow={pageEyebrow}
         title={pageTitle}
-        icon={<Users className="h-5 w-5" />}
-        meta={<span className="mezon-badge macos-badge-neutral font-semibold">{total} учащихся</span>}
+        meta={<span className="mezon-badge macos-badge-neutral">{total} учащихся</span>}
         description={pageDescription}
         actions={
-          <div className="flex items-center gap-2">
-            {!isTeacher && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExport}
-                disabled={isExporting}
-                className="gap-1.5"
-              >
+          !isTeacher ? (
+            <>
+              <Button variant="ghost" onClick={() => navigate('/integration#children')}>
+                <UploadCloud className="h-4 w-4" />
+                Импорт
+              </Button>
+              <Button variant="outline" onClick={handleExport} disabled={isExporting}>
                 <Download className="h-4 w-4" />
-                <span>{isExporting ? 'Экспорт...' : 'Экспорт Excel'}</span>
+                {isExporting ? 'Готовим…' : 'Excel'}
               </Button>
-            )}
-
-            {!isTeacher && (
-              <Button onClick={handleCreate} size="sm" className="gap-1.5 font-medium shadow-sm">
+              <Button onClick={handleCreate}>
                 <PlusCircle className="h-4 w-4" />
-                <span>Добавить ученика</span>
+                Добавить ученика
               </Button>
-            )}
-          </div>
+            </>
+          ) : undefined
         }
       />
 
-      {/* Вкладки для завуча, назначенного классным руководителем */}
+      {/* Завуч-классный руководитель: переключение «вся школа / мой класс» */}
       {isDeputyWithClass && (
-        <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/70 backdrop-blur-md rounded-2xl border border-separator/40 max-w-fit shadow-subtle mb-1">
+        <nav className="mezon-tabs" aria-label="Область просмотра">
           <button
             type="button"
+            className={clsx('mezon-tab', deputyTab === 'ALL' && 'mezon-tab--active')}
             onClick={() => {
               setDeputyTab('ALL');
               setFilters((prev) => {
@@ -554,57 +494,36 @@ export default function ChildrenPage() {
               });
               setPage(1);
             }}
-            className={clsx(
-              "px-3.5 py-1.5 rounded-xl text-[13px] font-medium transition-all flex items-center gap-2 cursor-pointer",
-              deputyTab === 'ALL'
-                ? "bg-white dark:bg-surface text-text-primary shadow-sm font-semibold border border-separator/30"
-                : "text-text-secondary hover:text-text-primary hover:bg-white/40"
-            )}
           >
-            <Users className="h-3.5 w-3.5 text-text-tertiary" />
-            <span>Все ученики</span>
+            <Users />
+            Вся школа
           </button>
-
           <button
             type="button"
+            className={clsx('mezon-tab', deputyTab === 'MY_CLASS' && 'mezon-tab--active')}
             onClick={() => {
               setDeputyTab('MY_CLASS');
               setFilters((prev) => ({ ...prev, groupId: primaryClass?.id }));
               setPage(1);
             }}
-            className={clsx(
-              "px-3.5 py-1.5 rounded-xl text-[13px] font-medium transition-all flex items-center gap-2 cursor-pointer",
-              deputyTab === 'MY_CLASS'
-                ? "bg-white dark:bg-surface text-macos-blue shadow-sm font-semibold border border-macos-blue/20"
-                : "text-text-secondary hover:text-macos-blue hover:bg-white/40"
-            )}
           >
-            <GraduationCap className="h-3.5 w-3.5 text-macos-blue" />
-            <span>Мой класс ({primaryClass?.name})</span>
+            <GraduationCap />
+            Мой класс · {primaryClass?.name}
           </button>
-        </div>
+        </nav>
       )}
 
-      {/* Quick Class Pills Strip (for Deputy / Admin) */}
+      {/* Классы — главный фильтр, поэтому вынесен отдельной лентой */}
       {!isTeacher && deputyTab !== 'MY_CLASS' && groups.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 mezon-scrollbar">
+        <div className="mezon-filter-chips" role="group" aria-label="Класс">
           <button
             type="button"
-            onClick={() => {
-              setFilters((prev: ChildFilters) => ({ ...prev, groupId: undefined }));
-              setPage(1);
-            }}
-            className={clsx(
-              "px-3 py-1.5 rounded-xl text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
-              !filters.groupId
-                ? "bg-macos-blue text-white border-macos-blue shadow-sm"
-                : "bg-surface-primary/80 text-text-secondary border-separator/40 hover:text-text-primary hover:border-macos-blue/40"
-            )}
+            className={clsx('mezon-filter-chip', !filters.groupId && 'mezon-filter-chip--active')}
+            aria-pressed={!filters.groupId}
+            onClick={() => setGroupFilter(undefined)}
           >
-            <span>Все классы</span>
-            <span className={clsx("text-[10px] px-1.5 py-0.2 rounded-full", !filters.groupId ? "bg-white/20 text-white" : "bg-surface-secondary text-text-tertiary")}>
-              {groups.reduce((acc, g) => acc + (g._count?.children ?? 0), 0)}
-            </span>
+            Все классы
+            <span className="mezon-filter-chip__count">{totalInGroups}</span>
           </button>
           {groups.map((g) => {
             const active = filters.groupId === g.id;
@@ -613,108 +532,40 @@ export default function ChildrenPage() {
               <button
                 key={g.id}
                 type="button"
-                onClick={() => {
-                  setFilters((prev: ChildFilters) => ({
-                    ...prev,
-                    groupId: active ? undefined : g.id,
-                  }));
-                  setPage(1);
-                }}
-                className={clsx(
-                  "px-3 py-1.5 rounded-xl text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
-                  active
-                    ? "bg-tint-blue text-macos-blue border-macos-blue/40 shadow-sm font-semibold"
-                    : "bg-surface-primary/80 text-text-secondary border-separator/40 hover:text-text-primary hover:border-separator"
-                )}
+                className={clsx('mezon-filter-chip', active && 'mezon-filter-chip--active')}
+                aria-pressed={active}
+                onClick={() => setGroupFilter(active ? undefined : g.id)}
               >
-                <span>{g.name}</span>
-                <span className={clsx("text-[10px] px-1.5 py-0.2 rounded-full", active ? "bg-macos-blue/15 text-macos-blue" : "bg-surface-secondary text-text-tertiary")}>
-                  {count}
-                </span>
+                {g.name}
+                <span className="mezon-filter-chip__count">{count}</span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Segmented Status Tabs + Primary Filter Toolbar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-surface-primary/80 backdrop-blur-md p-2 rounded-2xl border border-separator/40 shadow-subtle">
-        {/* Segmented Status Bar */}
-        <div className="flex items-center gap-1 p-1 bg-surface-secondary/80 rounded-xl border border-separator/30 text-xs font-medium overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setFilters((prev: ChildFilters) => ({ ...prev, status: undefined }));
-              setPage(1);
-            }}
-            className={clsx(
-              "px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer",
-              !filters.status
-                ? "bg-white dark:bg-surface text-text-primary shadow-sm font-semibold"
-                : "text-text-secondary hover:text-text-primary"
-            )}
-          >
-            Все
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="mezon-tabs" aria-label="Статус">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.label}
+              type="button"
+              className={clsx('mezon-tab', filters.status === tab.id && 'mezon-tab--active')}
+              onClick={() => {
+                setFilters((prev: ChildFilters) => ({ ...prev, status: tab.id }));
+                setPage(1);
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
 
-          <button
-            type="button"
-            onClick={() => {
-              setFilters((prev: ChildFilters) => ({ ...prev, status: 'ACTIVE' }));
-              setPage(1);
-            }}
-            className={clsx(
-              "px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
-              filters.status === 'ACTIVE'
-                ? "bg-white dark:bg-surface text-emerald-600 shadow-sm font-semibold"
-                : "text-text-secondary hover:text-emerald-600"
-            )}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>Активные</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setFilters((prev: ChildFilters) => ({ ...prev, status: 'LEFT' }));
-              setPage(1);
-            }}
-            className={clsx(
-              "px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
-              filters.status === 'LEFT'
-                ? "bg-white dark:bg-surface text-amber-600 shadow-sm font-semibold"
-                : "text-text-secondary hover:text-amber-600"
-            )}
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            <span>Выбывшие</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setFilters((prev: ChildFilters) => ({ ...prev, status: 'ARCHIVED' }));
-              setPage(1);
-            }}
-            className={clsx(
-              "px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5",
-              filters.status === 'ARCHIVED'
-                ? "bg-white dark:bg-surface text-text-primary shadow-sm font-semibold"
-                : "text-text-secondary hover:text-text-primary"
-            )}
-          >
-            <Archive className="h-3 w-3 text-text-tertiary" />
-            <span>Архив</span>
-          </button>
-        </div>
-
-        {/* Search Input and Quick Class Select */}
-        <div className="flex items-center gap-2 flex-1 max-w-xl">
-          <div className="mezon-input-shell flex-1">
-            <Search className="mezon-input-shell__icon h-4 w-4 text-text-tertiary" />
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div className="mezon-input-shell min-w-[220px] max-w-[340px] flex-1">
+            <Search className="mezon-input-shell__icon h-4 w-4" />
             <Input
-              placeholder="Поиск по фамилии, имени, родителю..."
+              placeholder="Ученик или родитель"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="pr-8"
@@ -723,115 +574,56 @@ export default function ChildrenPage() {
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                className="absolute right-2.5 p-1 rounded-full text-text-tertiary hover:text-text-primary"
+                className="absolute right-2.5 rounded-full p-1 text-text-tertiary hover:text-text-primary"
+                aria-label="Очистить поиск"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {/* Quick Group Selector directly in toolbar */}
-          {(!isTeacher || teacherClassGroups.length > 1) && deputyTab !== 'MY_CLASS' && (
-            <div className="w-44 flex-shrink-0">
-              <select
-                className={clsx(selectClassName, "text-xs py-2")}
-                value={filters.groupId ?? ''}
-                onChange={(e) => {
-                  setFilters((prev: ChildFilters) => ({
-                    ...prev,
-                    groupId: e.target.value ? Number(e.target.value) : undefined,
-                  }));
-                  setPage(1);
-                }}
-              >
-                <option value="">Все классы</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
-            </div>
+          {/* Учителю с несколькими классами — компактный выбор класса */}
+          {isTeacher && teacherClassGroups.length > 1 && (
+            <select
+              className={clsx(selectClassName, 'w-40')}
+              value={filters.groupId ?? ''}
+              onChange={(e) => setGroupFilter(e.target.value ? Number(e.target.value) : undefined)}
+              aria-label="Класс"
+            >
+              <option value="">Все классы</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
           )}
 
-          <Button
-            variant={showFilters ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setShowFilters(!showFilters)}
-            className="flex-shrink-0 text-xs gap-1"
+          <select
+            className={clsx(selectClassName, 'w-36')}
+            value={filters.gender ?? ''}
+            onChange={(e) => {
+              setFilters((prev: ChildFilters) => ({
+                ...prev,
+                gender: (e.target.value as Gender) || undefined,
+              }));
+              setPage(1);
+            }}
+            aria-label="Пол"
           >
-            <Filter className="h-3.5 w-3.5" />
-            <span>Фильтр</span>
-            {hasActiveFilters && (
-              <span className="ml-1 w-2 h-2 rounded-full bg-macos-blue inline-block" />
-            )}
-          </Button>
+            <option value="">Любой пол</option>
+            <option value="MALE">Мальчики</option>
+            <option value="FEMALE">Девочки</option>
+          </select>
 
-          {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-              className="flex-shrink-0 text-xs px-2 text-text-secondary hover:text-macos-red"
-              title="Сбросить все фильтры"
-            >
-              <X className="h-3.5 w-3.5" />
+          {(hasActiveFilters || searchInput) && (
+            <Button variant="ghost" onClick={clearFilters}>
+              <X className="h-4 w-4" />
+              Сбросить
             </Button>
           )}
         </div>
       </div>
 
-      {/* Expanded filters panel */}
-      {showFilters && (
-        <PageSection className="p-4 rounded-2xl bg-surface-secondary/40 border border-separator/30">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-text-tertiary">
-                Пол учащегося
-              </label>
-              <select
-                className={selectClassName}
-                value={filters.gender ?? ''}
-                onChange={(e) => {
-                  setFilters((prev: ChildFilters) => ({
-                    ...prev,
-                    gender: (e.target.value as Gender) || undefined,
-                  }));
-                  setPage(1);
-                }}
-              >
-                <option value="">Любой пол</option>
-                <option value="MALE">Мужской</option>
-                <option value="FEMALE">Женский</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-text-tertiary">
-                Быстрые ссылки
-              </label>
-              <div className="flex items-center gap-2 pt-0.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full text-xs"
-                  onClick={() => navigate('/integration#children')}
-                >
-                  <UploadCloud className="h-3.5 w-3.5 mr-1.5 text-macos-blue" />
-                  Импорт из Excel
-                </Button>
-              </div>
-            </div>
-          </div>
-        </PageSection>
-      )}
-
-      {/* Main Interactive Table */}
       <DataTable
-        title={
-          (isTeacher && isClassTeacher) || (isDeputyWithClass && deputyTab === 'MY_CLASS')
-            ? `Ученики (${primaryClass?.name})`
-            : "Реестр учащихся"
-        }
-        description="Кликните на строку ученика для мгновенного открытия досье и работы с документами."
         columns={columns}
         data={data}
         page={page}
@@ -843,7 +635,7 @@ export default function ChildrenPage() {
         density="compact"
       />
 
-      {/* Apple Slide-Over Student Profile Drawer */}
+      {/* Досье ученика */}
       <StudentProfileDrawer
         child={drawerChild}
         isOpen={isDrawerOpen}
@@ -865,7 +657,7 @@ export default function ChildrenPage() {
         onClose={() => setIsModalOpen(false)}
         title={editingChild ? 'Редактировать анкету ученика' : 'Добавить нового ученика'}
         eyebrow="Контингент"
-        description="Форма собрана по смысловым блокам: персональные данные, родители, договор и медицинские сведения."
+        description="Поля со звёздочкой обязательны. Остальное можно заполнить позже."
         icon={<Users className="h-5 w-5" />}
         size="xl"
         meta={

@@ -9,27 +9,14 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const variants: Record<CardVariant, string> = {
-  default: [
-    "bg-surface-primary border border-black/[0.06]",
-    "shadow-[0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)]",
-  ].join(" "),
-  flat: [
-    "bg-fill-quaternary/60 border border-separator/40",
-  ].join(" "),
-  elevated: [
-    "bg-surface-primary border border-black/[0.08]",
-    "shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_8px_rgba(0,0,0,0.03),inset_0_1px_0_rgba(255,255,255,0.9)]",
-  ].join(" "),
-  glass: [
-    "bg-white/70 backdrop-blur-xl border border-white/80",
-    "shadow-[0_4px_20px_rgba(0,0,0,0.03),inset_0_1px_0_rgba(255,255,255,0.9)]",
-  ].join(" "),
+  default: "bg-surface-primary border border-border-card shadow-card",
+  flat: "bg-bg-inset border border-border-card",
+  elevated: "bg-surface-primary border border-border-card shadow-[0_8px_24px_rgba(29,27,34,0.07),0_1px_2px_rgba(29,27,34,0.04)]",
+  glass: "bg-surface-primary border border-border-card shadow-card",
   interactive: [
-    "bg-surface-primary border border-black/[0.06] cursor-pointer",
-    "shadow-[0_1px_3px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)]",
-    "transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]",
-    "hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] hover:border-text-tertiary/30",
-    "active:translate-y-0 active:scale-[0.995]",
+    "bg-surface-primary border border-border-card shadow-card cursor-pointer",
+    "transition-[border-color,box-shadow] duration-150 ease-out",
+    "hover:border-accent/30 hover:shadow-[0_4px_14px_rgba(29,27,34,0.07)]",
   ].join(" "),
 };
 
@@ -38,7 +25,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
     <div
       ref={ref}
       className={clsx(
-        "rounded-2xl relative overflow-hidden",
+        "mezon-surface rounded-[14px] relative overflow-hidden",
         variants[variant],
         className
       )}
@@ -62,7 +49,7 @@ export const CardTitle = forwardRef<HTMLParagraphElement, HTMLAttributes<HTMLHea
     <h3
       ref={ref}
       className={clsx(
-        "text-[15px] lg:text-[16px] font-semibold tracking-[-0.015em] text-text-primary",
+        "text-[15px] font-semibold tracking-[-0.015em] text-text-primary",
         className
       )}
       {...props}
@@ -90,7 +77,7 @@ export const CardFooter = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={clsx("flex items-center p-5 lg:p-6 pt-0 lg:pt-0 border-t border-separator/40 mt-4", className)}
+      className={clsx("flex items-center p-5 lg:p-6 pt-0 lg:pt-0 border-t border-separator mt-4 pt-4 lg:pt-4", className)}
       {...props}
     />
   )

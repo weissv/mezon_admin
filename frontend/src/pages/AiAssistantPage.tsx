@@ -369,25 +369,17 @@ export default function AiAssistantPage() {
  meta={<span className="mezon-badge macos-badge-neutral">{activeTab === "chat" ? "Чат" : "База знаний"}</span>}
  />
  <PageToolbar>
- <div className="flex gap-2">
+ <div className="mezon-tabs">
  <button
  onClick={() => setActiveTab("chat")}
- className={`flex items-center gap-2 rounded-lg px-4 py-2 macos-transition ${
- activeTab ==="chat"
- ?"bg-indigo-600 text-white"
- :"bg-fill-tertiary text-primary hover:bg-fill-secondary"
-}`}
+ className={`mezon-tab${activeTab === "chat" ? ' mezon-tab--active' : ''}`}
  >
  <Bot className="h-4 w-4"/>
  ИИ-Методист
  </button>
  <button
  onClick={() => setActiveTab("knowledge")}
- className={`flex items-center gap-2 rounded-lg px-4 py-2 macos-transition ${
- activeTab ==="knowledge"
- ?"bg-indigo-600 text-white"
- :"bg-fill-tertiary text-primary hover:bg-fill-secondary"
-}`}
+ className={`mezon-tab${activeTab === "knowledge" ? ' mezon-tab--active' : ''}`}
  >
  <FileText className="h-4 w-4"/>
  База знаний
@@ -707,12 +699,12 @@ export default function AiAssistantPage() {
  </h3>
  <div className="mt-1 flex gap-2 text-xs text-secondary">
  {doc.metadata?.subject && (
- <span className="rounded bg-[rgba(0,122,255,0.12)] px-2 py-0.5 text-macos-blue">
+ <span className="rounded bg-[rgba(154,63,124,0.12)] px-2 py-0.5 text-macos-blue">
  {doc.metadata.subject}
  </span>
  )}
  {doc.metadata?.grade && (
- <span className="rounded bg-[rgba(52,199,89,0.12)] px-2 py-0.5 text-macos-green">
+ <span className="rounded bg-[rgba(30,138,90,0.12)] px-2 py-0.5 text-macos-green">
  {doc.metadata.grade}
  </span>
  )}
@@ -866,7 +858,7 @@ export default function AiAssistantPage() {
  <Modal isOpen={!!deleteConfirm} onClose={() => setDeleteConfirm(null)} title="Удаление документа">
  <div className="p-4">
  <div className="flex items-start gap-4">
- <div className="flex-shrink-0 w-10 h-10 bg-[rgba(255,59,48,0.12)] rounded-full flex items-center justify-center">
+ <div className="flex-shrink-0 w-10 h-10 bg-[rgba(204,58,47,0.12)] rounded-full flex items-center justify-center">
  <AlertTriangle className="h-5 w-5 text-macos-red"/>
  </div>
  <div className="flex-1">
@@ -897,7 +889,7 @@ export default function AiAssistantPage() {
  <Modal isOpen={syncConfirmOpen} onClose={() => setSyncConfirmOpen(false)} title="Синхронизация с Google Drive">
  <div className="p-4">
  <div className="flex items-start gap-4">
- <div className="flex-shrink-0 w-10 h-10 bg-[rgba(0,122,255,0.12)] rounded-full flex items-center justify-center">
+ <div className="flex-shrink-0 w-10 h-10 bg-[rgba(154,63,124,0.12)] rounded-full flex items-center justify-center">
  <RefreshCw className="h-5 w-5 text-macos-blue"/>
  </div>
  <div className="flex-1">
@@ -960,7 +952,7 @@ export default function AiAssistantPage() {
  
  {/* Statistics */}
  <div className="grid grid-cols-4 gap-2 text-center text-xs mt-2">
- <div className="bg-[rgba(52,199,89,0.06)] rounded p-2">
+ <div className="bg-[rgba(30,138,90,0.06)] rounded p-2">
  <div className="font-semibold text-macos-green">{syncStatus.synced}</div>
  <div className="text-macos-green">Добавлено</div>
  </div>
@@ -972,7 +964,7 @@ export default function AiAssistantPage() {
  <div className="font-semibold text-primary">{syncStatus.skipped}</div>
  <div className="text-secondary">Пропущено</div>
  </div>
- <div className="bg-[rgba(255,59,48,0.06)] rounded p-2">
+ <div className="bg-[rgba(204,58,47,0.06)] rounded p-2">
  <div className="font-semibold text-macos-red">{syncStatus.errors}</div>
  <div className="text-macos-red">Ошибок</div>
  </div>
@@ -987,7 +979,7 @@ export default function AiAssistantPage() {
  <Modal isOpen={resetPromptConfirmOpen} onClose={() => setResetPromptConfirmOpen(false)} title="Сброс системного промта">
  <div className="p-4">
  <div className="flex items-start gap-4">
- <div className="flex-shrink-0 w-10 h-10 bg-[rgba(255,204,0,0.12)] rounded-full flex items-center justify-center">
+ <div className="flex-shrink-0 w-10 h-10 bg-[rgba(196,111,0,0.12)] rounded-full flex items-center justify-center">
  <AlertTriangle className="h-5 w-5 text-macos-orange"/>
  </div>
  <div className="flex-1">

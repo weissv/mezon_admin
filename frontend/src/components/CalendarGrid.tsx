@@ -26,10 +26,10 @@ const DAY_NAMES_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
  *  `dot` : slightly darkened shade for the dot, ensuring visible contrast
  *          even when the dot sits on the tinted `bg`. */
 const EVENT_COLORS = [
-  { bg: 'rgba(0, 122, 255, 0.10)',  text: '#007AFF', dot: '#005EC4' },
-  { bg: 'rgba(52, 199, 89, 0.12)',  text: '#1E8430', dot: '#166424' },
-  { bg: 'rgba(175, 82, 222, 0.10)', text: '#8944AB', dot: '#6B2F8B' },
-  { bg: 'rgba(255, 149, 0, 0.12)',  text: '#BE6100', dot: '#9E4F00' },
+  { bg: 'rgba(154,63,124,0.10)',  text: '#9A3F7C', dot: '#005EC4' },
+  { bg: 'rgba(30,138,90,0.12)',  text: '#1E8430', dot: '#166424' },
+  { bg: 'rgba(140,123,194,0.10)', text: '#8944AB', dot: '#6B2F8B' },
+  { bg: 'rgba(196,111,0,0.12)',  text: '#BE6100', dot: '#9E4F00' },
   { bg: 'rgba(90, 200, 250, 0.14)', text: '#0071A4', dot: '#00567C' },
   { bg: 'rgba(255, 45, 85, 0.10)',  text: '#C0143C', dot: '#960F2F' },
 ];
@@ -142,7 +142,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({ events, onEdit, onDe
           className="px-3 py-1.5 text-[13px] font-medium rounded-lg border macos-transition hover:bg-fill-quaternary active:bg-fill-tertiary"
           style={{
             color: 'var(--color-blue)',
-            borderColor: 'rgba(0, 122, 255, 0.35)',
+            borderColor: 'rgba(154,63,124,0.35)',
           }}
         >
           Сегодня
@@ -238,7 +238,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({ events, onEdit, onDe
                             type="button"
                             aria-label="Удалить событие"
                             onClick={(e) => { e.stopPropagation(); onDelete(evt); }}
-                            className="opacity-0 group-hover/pill:opacity-100 p-0.5 rounded macos-transition hover:bg-[rgba(255,59,48,0.15)]"
+                            className="opacity-0 group-hover/pill:opacity-100 p-0.5 rounded macos-transition hover:bg-[rgba(204,58,47,0.15)]"
                           >
                             <Trash2
                               className="w-2.5 h-2.5"
@@ -254,7 +254,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({ events, onEdit, onDe
                       <button
                         type="button"
                         onClick={() => setOverflowDay({ day, evts: dayEvts })}
-                        className="text-left text-[10px] font-semibold px-1.5 mt-0.5 macos-transition rounded hover:underline"
+                        className="text-left text-[11px] font-semibold px-1.5 mt-0.5 macos-transition rounded hover:underline"
                         style={{ color: 'var(--color-blue)' }}
                         title={hiddenEvts.map((e) => e.title).join(', ')}
                       >
@@ -333,7 +333,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({ events, onEdit, onDe
                       type="button"
                       aria-label="Удалить событие"
                       onClick={(e) => { e.stopPropagation(); setOverflowDay(null); onDelete(evt); }}
-                      className="opacity-0 group-hover/popitem:opacity-100 p-0.5 rounded macos-transition hover:bg-[rgba(255,59,48,0.15)]"
+                      className="opacity-0 group-hover/popitem:opacity-100 p-0.5 rounded macos-transition hover:bg-[rgba(204,58,47,0.15)]"
                     >
                       <Trash2 className="w-3 h-3" style={{ color: 'var(--color-red)' }} />
                     </button>

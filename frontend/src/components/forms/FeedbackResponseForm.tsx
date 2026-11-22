@@ -41,7 +41,7 @@ export function FeedbackResponseForm({ feedback, onSuccess, onCancel}: FeedbackR
 
  return (
  <form onSubmit={handleSubmit(onSubmit)} className="mezon-modal-form">
- <ModalSection title="Исходное обращение" description="Перед ответом сверьте автора, контакты и текст сообщения, чтобы не потерять контекст переписки.">
+ <ModalSection title="Исходное обращение">
  <div className="mezon-modal-facts">
  <div className="mezon-modal-fact">
  <span className="mezon-modal-fact__label">Автор</span>

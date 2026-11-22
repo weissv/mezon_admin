@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-import { Check, ShieldCheck, Sparkles, Lock } from 'lucide-react';
+import { Check, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -35,81 +35,75 @@ export default function LoginPage() {
   };
 
   const sellingPoints = [
-    'Оперативные дашборды и реал-тайм аналитика',
-    'Автоматизированные контуры питания и закупок',
-    'Смарт-расписание, контрольные и LMS дневники',
+    'Цифровые дашборды и аналитика в реальном времени',
+    'Контуры питания, склада и закупок',
+    'Расписание, контрольные и документооборот',
   ];
 
   return (
-    <div className="relative mx-auto flex min-h-[88vh] max-w-5xl flex-col justify-center px-4 py-8">
-      {/* Background ambient lighting */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[700px] h-[500px] bg-[radial-gradient(circle,rgba(0,122,255,0.08),transparent_70%)] blur-3xl" />
-        <div className="absolute bottom-0 right-10 w-[450px] h-[450px] bg-[radial-gradient(circle,rgba(175,82,222,0.06),transparent_70%)] blur-3xl" />
-      </div>
-
-      <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] items-center">
-
-        {/* Left — Brand Hero Panel */}
-        <div className="relative flex flex-col justify-between p-8 lg:p-12 rounded-3xl bg-surface-primary/60 backdrop-blur-2xl border border-white/80 shadow-[0_8px_32px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.9)]">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold tracking-[0.04em] uppercase bg-tint-blue text-macos-blue border border-macos-blue/20 shadow-subtle">
-              <Sparkles className="w-3.5 h-3.5" />
-              Mezon ERP // Enterprise
-            </div>
-
-            <h1 className="mt-6 text-[30px] lg:text-[40px] font-bold tracking-[-0.035em] text-text-primary leading-[1.15]">
-              Управляйте школой{' '}
-              <span className="bg-gradient-to-r from-macos-blue via-[#5856D6] to-macos-purple bg-clip-text text-transparent">
-                в стиле Mezon
-              </span>
-            </h1>
-
-            <p className="mt-4 text-[15px] text-text-tertiary max-w-md leading-relaxed">
-              Операционная экосистема с эстетикой macOS Sequoia: чистые слои, высокая плотность информации и безупречный UX.
-            </p>
-          </div>
-
-          <div className="mt-10 space-y-3.5 border-t border-separator/40 pt-8">
-            {sellingPoints.map((point) => (
-              <div key={point} className="flex items-center gap-3.5 text-text-primary">
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-tint-blue text-macos-blue border border-macos-blue/20 shadow-subtle">
-                  <Check className="h-4 w-4" strokeWidth={2.5} />
-                </span>
-                <span className="text-[14px] font-medium tracking-[-0.01em]">{point}</span>
-              </div>
-            ))}
-          </div>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      {/* Brand panel */}
+      <aside
+        className="relative hidden lg:flex flex-col justify-between overflow-hidden p-12 text-white"
+        style={{
+          background:
+            'radial-gradient(120% 120% at 0% 0%, var(--brand-plum) 0%, rgba(154, 63, 124, 0) 60%), var(--brand-plum-deep)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -bottom-28 select-none font-[family-name:var(--font-brand)] text-[460px] font-semibold leading-none tracking-[-0.12em] text-white/[0.07]"
+        >
+          //
         </div>
 
-        {/* Right — Login Form Card */}
-        <div className="relative p-8 lg:p-10 rounded-3xl bg-surface-primary/90 backdrop-blur-2xl border border-black/[0.08] shadow-[0_16px_40px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]">
-          <div className="mb-8 text-center">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-tint-blue text-macos-blue flex items-center justify-center mb-3 shadow-[0_4px_16px_rgba(0,122,255,0.15)] border border-macos-blue/20">
-              <Lock className="w-5 h-5" />
-            </div>
-            <p className="text-[11px] uppercase tracking-[0.06em] font-bold text-text-tertiary">Школьный контур</p>
-            <p className="text-[22px] font-bold text-text-primary tracking-[-0.025em] mt-1">Авторизация</p>
-          </div>
+        <p className="relative text-[13px] font-medium text-white/70">inspiring.School</p>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" autoComplete="off">
+        <div className="relative max-w-md">
+          <h1 className="font-[family-name:var(--font-brand)] text-[40px] font-medium leading-[1.12] tracking-[-0.045em] [text-wrap:balance]">
+            Управляйте школой из одного окна
+          </h1>
+          <ul className="mt-8 space-y-3">
+            {sellingPoints.map((point) => (
+              <li key={point} className="flex items-start gap-3 text-[15px] text-white/90">
+                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15">
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                </span>
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative text-[12px] text-white/60">© {new Date().getFullYear()} Mezon</p>
+      </aside>
+
+      {/* Form */}
+      <main className="flex items-center justify-center px-6 py-12">
+        <div className="w-full max-w-[380px]">
+          <img src="/logo.png" alt="Mezon — inspiring.School" className="h-12 w-auto" />
+
+          <h2 className="mt-10 font-[family-name:var(--font-brand)] text-[26px] font-medium tracking-[-0.04em] text-text-primary">Вход в систему</h2>
+          <p className="mt-1.5 text-[14px] text-text-secondary">Используйте логин, выданный администратором школы.</p>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4" autoComplete="off">
             <div>
-              <label className="text-[12px] font-semibold text-text-secondary mb-1.5 block tracking-[-0.01em]" htmlFor="login">
-                Логин или E-mail
+              <label className="mezon-form-label" htmlFor="login">
+                Логин или e-mail
               </label>
               <Input
                 id="login"
                 type="text"
                 autoComplete="off"
-                placeholder="Введите ваш логин"
-                className="h-11 px-4 text-[14px]"
+                placeholder="Введите логин"
+                className="h-11 px-3.5 text-[14px]"
                 {...register('login')}
               />
               <FormError message={errors.login?.message} />
             </div>
 
             <div>
-              <label className="text-[12px] font-semibold text-text-secondary mb-1.5 block tracking-[-0.01em]" htmlFor="password">
+              <label className="mezon-form-label" htmlFor="password">
                 Пароль
               </label>
               <Input
@@ -117,32 +111,23 @@ export default function LoginPage() {
                 type="password"
                 autoComplete="new-password"
                 placeholder="••••••••"
-                className="h-11 px-4 text-[14px]"
+                className="h-11 px-3.5 text-[14px]"
                 {...register('password')}
               />
               <FormError message={errors.password?.message} />
             </div>
 
-            <Button
-              type="submit"
-              className="w-full h-11 text-[14px] font-semibold shadow-[0_4px_16px_rgba(0,122,255,0.3)] mt-2"
-              size="lg"
-              isLoading={isSubmitting}
-            >
-              {isSubmitting ? 'Выполняется вход...' : 'Войти в рабочее пространство'}
+            <Button type="submit" className="w-full !mt-6" size="lg" isLoading={isSubmitting}>
+              {isSubmitting ? 'Входим…' : 'Войти'}
             </Button>
           </form>
 
-          <div className="mt-6 text-center pt-4 border-t border-separator/40">
-            <span className="inline-flex items-center gap-1.5 text-[12px] text-text-tertiary">
-              <ShieldCheck className="w-4 h-4 text-macos-green inline" />
-              Защищенное соединение · Mezon Guard
-            </span>
-          </div>
+          <p className="mt-8 inline-flex items-center gap-1.5 text-[12px] text-text-tertiary">
+            <ShieldCheck className="h-4 w-4 text-macos-green" />
+            Соединение защищено
+          </p>
         </div>
-
-      </div>
+      </main>
     </div>
   );
 }
-

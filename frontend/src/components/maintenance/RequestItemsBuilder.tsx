@@ -329,7 +329,7 @@ export function RequestItemsBuilder({
 
       {/* ----------------- REFACTOR: LOGICAL IN-STOCK BLOCK BANNER ----------------- */}
       {matchedInStockWarning && (
-        <div className="p-3 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl shadow-subtle flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in-50 duration-200">
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in-50 duration-200">
           <div className="flex items-start gap-2.5">
             <div className="p-1.5 bg-amber-100 text-amber-800 rounded-xl shrink-0 mt-0.5 sm:mt-0">
               <AlertTriangle className="h-4 w-4" />
@@ -408,7 +408,7 @@ export function RequestItemsBuilder({
 
           {/* TAB 1: FORM FOR NEW CUSTOM ITEM */}
           {purchaseTab === 'CUSTOM' && (
-            <div className="p-3.5 bg-gradient-to-br from-emerald-50/60 via-white to-emerald-50/30 rounded-2xl border border-emerald-200/90 shadow-subtle space-y-3 animate-in fade-in-50 duration-150">
+            <div className="p-3.5 bg-emerald-50/50 rounded-xl border border-emerald-200 space-y-3 animate-in fade-in-50 duration-150">
               <div className="flex items-center justify-between">
                 <span className="text-[11.5px] font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
                   <PlusCircle className="h-3.5 w-3.5 text-emerald-600" />
@@ -654,7 +654,7 @@ export function RequestItemsBuilder({
                                 {item.name}
                               </span>
                               {isAdded && (
-                                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded shrink-0">
+                                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded shrink-0">
                                   В заявке
                                 </span>
                               )}
@@ -668,7 +668,7 @@ export function RequestItemsBuilder({
                             {isInStock ? (
                               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 flex items-center gap-1">
                                 <span>В наличии: {item.quantity} {item.unit}</span>
-                                <span className="text-[10px] text-amber-700">(покупка не нужна)</span>
+                                <span className="text-[11px] text-amber-700">(покупка не нужна)</span>
                               </span>
                             ) : (
                               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
@@ -770,7 +770,7 @@ export function RequestItemsBuilder({
                                 {item.name}
                               </span>
                               {isAdded && (
-                                <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.2 rounded shrink-0">
+                                <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.2 rounded shrink-0">
                                   В заявке
                                 </span>
                               )}
@@ -995,7 +995,7 @@ export function RequestItemsBuilder({
                         </span>
 
                         <span
-                          className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${
+                          className={`text-[11px] uppercase font-bold px-1.5 py-0.5 rounded ${
                             itemCategoryColors[row.category] || 'bg-gray-100 text-gray-700'
                           }`}
                         >
@@ -1004,11 +1004,11 @@ export function RequestItemsBuilder({
 
                         {mode === 'PURCHASE' && (
                           isCustom ? (
-                            <span className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded">
+                            <span className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.2 rounded">
                               Новый заказной товар
                             </span>
                           ) : (
-                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded">
+                            <span className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded">
                               Пополнение склада (0 на складе)
                             </span>
                           )

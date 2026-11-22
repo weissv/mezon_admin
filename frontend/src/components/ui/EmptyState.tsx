@@ -15,26 +15,27 @@ interface EmptyStateProps {
   };
   className?: string;
   size?: 'sm' | 'md' | 'lg';
+  tone?: 'default' | 'danger';
 }
 
 const sizeClasses = {
   sm: {
     container: 'py-8 px-4',
-    icon: 'w-8 h-8',
+    icon: 'w-6 h-6',
     iconWrapper: 'w-14 h-14',
-    title: 'text-[14px]',
-    description: 'text-[12px]',
+    title: 'text-[14.5px]',
+    description: 'text-[13px]',
   },
   md: {
     container: 'py-12 px-6',
-    icon: 'w-10 h-10',
+    icon: 'w-7 h-7',
     iconWrapper: 'w-16 h-16',
     title: 'text-[15px]',
     description: 'text-[13px]',
   },
   lg: {
     container: 'py-16 px-8',
-    icon: 'w-12 h-12',
+    icon: 'w-8 h-8',
     iconWrapper: 'w-20 h-20',
     title: 'text-[17px]',
     description: 'text-[14px]',
@@ -48,32 +49,27 @@ export function EmptyState({
   action,
   className,
   size = 'md',
+  tone = 'default',
 }: EmptyStateProps) {
   const sizes = sizeClasses[size];
   const ActionIcon = action?.icon || Plus;
 
   return (
     <div className={cn('text-center', sizes.container, className)}>
-      <div
-        className={cn(
-          'mx-auto rounded-[var(--radius-xl)] flex items-center justify-center mb-4',
-          'bg-fill-quaternary',
-          sizes.iconWrapper
-        )}
-      >
-        <Icon className={cn('text-tertiary', sizes.icon)} />
+      <div className={cn('mezon-empty__mark', tone === 'danger' && 'mezon-empty__mark--danger', sizes.iconWrapper)}>
+        <Icon className={cn('mezon-empty__icon', sizes.icon)} strokeWidth={1.6} />
       </div>
       <h3 className={cn('font-semibold text-primary mb-1 tracking-[-0.01em]', sizes.title)}>
         {title}
       </h3>
       {description && (
-        <p className={cn('text-tertiary mb-4 max-w-sm mx-auto', sizes.description)}>
+        <p className={cn('text-secondary mb-5 max-w-sm mx-auto leading-relaxed', sizes.description)}>
           {description}
         </p>
       )}
       {action && (
         <Button onClick={action.onClick} size="sm">
-          <ActionIcon className="w-4 h-4 mr-1.5" />
+          <ActionIcon className="w-4 h-4" />
           {action.label}
         </Button>
       )}
@@ -104,7 +100,7 @@ export function NoSearchResultsState({ className }: { className?: string }) {
     <EmptyState
       icon={Search}
       title="Ничего не найдено"
-      description="Попробуйте изменить параметры поиска или фильтры"
+      description="Измените запрос или сбросьте фильтры."
       className={className}
     />
   );
@@ -134,8 +130,9 @@ export function ErrorState({
   return (
     <EmptyState
       icon={AlertCircle}
-      title="Произошла ошибка"
-      description={message || 'Не удалось загрузить данные'}
+      tone="danger"
+      title="Не удалось загрузить"
+      description={message || 'Проверьте подключение и попробуйте ещё раз.'}
       action={onRetry ? { label: 'Повторить', onClick: onRetry } : undefined}
       className={className}
     />

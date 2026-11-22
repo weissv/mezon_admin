@@ -477,7 +477,7 @@ function EditClassModal({
  type="button"
  onClick={handleDelete}
  disabled={deleting}
- className="px-4 py-2 border border-red-200 text-macos-red rounded-lg hover:bg-[rgba(255,59,48,0.06)] macos-transition disabled:opacity-50"
+ className="px-4 py-2 border border-red-200 text-macos-red rounded-lg hover:bg-[rgba(204,58,47,0.06)] macos-transition disabled:opacity-50"
  >
  {deleting ?"...":"Удалить"}
  </button>

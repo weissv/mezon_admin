@@ -1,22 +1,52 @@
 // src/layouts/MainLayout.tsx
-import { useState } from "react";
-import { Link, Outlet } from "react-router-dom";
-import { ArrowRight, LayoutGrid, Menu, GraduationCap, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
+import clsx from "clsx";
+import { Menu, GraduationCap, PanelLeft, Search } from "lucide-react";
 import SideNav from "../components/SideNav";
+import CommandPalette, { openCommandPalette } from "../components/CommandPalette";
 import DoomGame from "../components/DoomGame";
 import { Toaster } from "sonner";
 import { useKonamiCode } from "../hooks/useKonamiCode";
 import { useAuth } from "../hooks/useAuth";
-import { ROLE_LABELS } from "../types/auth";
+import { MODULE_LINKS, MODULE_SECTION_LABELS } from "../lib/modules";
 import { Spinner } from "../components/ui/LoadingState";
+import { ErrorBoundary } from "../components/ui/ErrorBoundary";
+
+const todayRaw = new Intl.DateTimeFormat("ru-RU", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+}).format(new Date());
+const todayLabel = todayRaw.charAt(0).toUpperCase() + todayRaw.slice(1);
+
+const SIDEBAR_STORAGE_KEY = "mezon.sidebar.collapsed";
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 export default function MainLayout() {
   const { user, isLoading } = useAuth();
+  const location = useLocation();
   const [showDoom, setShowDoom] = useState(false);
-  const userName = user?.employee
-    ? [user.employee.firstName, user.employee.lastName].filter(Boolean).join(" ")
-    : user?.email;
-  const userRoleLabel = user ? ROLE_LABELS[user.role] ?? user.role : "";
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readCollapsed);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? "1" : "0");
+    } catch {
+      /* storage недоступен — состояние просто не сохранится */
+    }
+  }, [sidebarCollapsed]);
+  const currentModule = MODULE_LINKS.find(
+    (link) => location.pathname === link.path || location.pathname.startsWith(`${link.path}/`)
+  );
 
   useKonamiCode(() => {
     if (user) setShowDoom(true);
@@ -39,7 +69,7 @@ export default function MainLayout() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-bg-canvas px-6 text-center">
         <div className="max-w-md space-y-4">
-          <div className="mx-auto w-14 h-14 bg-tint-blue rounded-2xl flex items-center justify-center mb-2 shadow-[0_4px_16px_rgba(0,122,255,0.15)] border border-macos-blue/20">
+          <div className="mx-auto w-14 h-14 bg-surface-primary rounded-2xl flex items-center justify-center mb-2 shadow-subtle border border-border-card">
             <svg className="w-7 h-7 text-macos-blue" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
             </svg>
@@ -52,7 +82,7 @@ export default function MainLayout() {
           </p>
           <Link
             to="/auth/login"
-            className="inline-flex items-center justify-center rounded-xl bg-gradient-to-b from-[#0084FF] to-[#007AFF] px-6 py-2.5 text-[13px] font-semibold text-white shadow-[0_2px_8px_rgba(0,122,255,0.3)] transition-all hover:brightness-105 active:scale-[0.98]"
+            className="inline-flex items-center justify-center rounded-lg bg-accent px-5 py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-hover"
           >
             Перейти к авторизации
           </Link>
@@ -62,73 +92,67 @@ export default function MainLayout() {
   }
 
   return (
-    <div className="mezon-app">
+    <div className={clsx("mezon-app", sidebarCollapsed && "mezon-app--collapsed")}>
       {showDoom && <DoomGame onClose={() => setShowDoom(false)} />}
 
-      {/* ── Top Bar ── */}
-      <header className="mezon-top-bar backdrop-blur-2xl bg-white/75 border-b border-black/[0.06] shadow-[0_1px_4px_rgba(0,0,0,0.02)] sticky top-0 z-40">
-        <div className="mezon-top-bar__leading">
-          <button
-            className="mezon-mobile-menu-btn text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
-            onClick={() => {
-              (window as any).toggleMobileMenu?.();
-            }}
-            aria-label="Toggle menu"
-          >
-            <Menu className="h-5 w-5" />
+      <SideNav collapsed={sidebarCollapsed} />
+      <CommandPalette />
+
+      <div className="mezon-workspace">
+        <header className="mezon-top-bar">
+          <div className="mezon-top-bar__leading">
+            <button
+              className="mezon-mobile-menu-btn"
+              onClick={() => {
+                (window as any).toggleMobileMenu?.();
+              }}
+              aria-label="Открыть меню"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <button
+              className="mezon-sidebar-toggle"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={sidebarCollapsed ? "Развернуть меню" : "Свернуть меню"}
+              title={sidebarCollapsed ? "Развернуть меню" : "Свернуть меню"}
+            >
+              <PanelLeft className="h-[18px] w-[18px]" />
+            </button>
+            <nav className="mezon-breadcrumb" aria-label="Хлебные крошки">
+              {currentModule?.section ? (
+                <>
+                  <span className="hidden sm:inline">{MODULE_SECTION_LABELS[currentModule.section]}</span>
+                  <span className="mezon-breadcrumb__sep hidden sm:inline" aria-hidden="true">/</span>
+                </>
+              ) : null}
+              <span className="mezon-breadcrumb__current">{currentModule?.label ?? "Mezon ERP"}</span>
+            </nav>
+          </div>
+
+          <button type="button" className="mezon-search-trigger" onClick={openCommandPalette}>
+            <Search className="h-4 w-4 shrink-0" />
+            <span className="mezon-search-trigger__label">Поиск раздела</span>
+            <kbd className="mezon-kbd">{isMac ? "⌘" : "Ctrl"} K</kbd>
           </button>
-          <div className="mezon-window-controls" aria-hidden="true">
-            <span />
-            <span />
-            <span />
+
+          <div className="mezon-top-bar__cluster">
+            <span className="mezon-top-bar__date">{todayLabel}</span>
+            <Link to="/lms" className="mezon-top-bar__link" title="Открыть школьную LMS">
+              <GraduationCap className="h-4 w-4" />
+              <span>Школьная LMS</span>
+            </Link>
           </div>
-          <div className="mezon-top-bar__title">
-            <span className="flex items-center gap-1">
-              Mezon ERP
-              <Sparkles className="h-3 w-3 text-macos-blue inline" />
-            </span>
-            <strong>Операционный контур школы</strong>
-          </div>
-        </div>
+        </header>
 
-        <div className="mezon-top-bar__cluster mezon-top-bar__cluster--compact hidden md:flex">
-          <span className="mezon-chip bg-white/60 border border-black/[0.06] shadow-subtle font-medium text-[12px] text-text-secondary">
-            <LayoutGrid className="h-3.5 w-3.5 text-macos-blue" />
-            Рабочее место
-          </span>
-          <span className="mezon-chip bg-tint-blue/60 text-macos-blue border border-macos-blue/15 font-semibold text-[11px] uppercase tracking-[0.04em]">ERP</span>
-        </div>
-
-        <div className="mezon-top-bar__cluster">
-          {user && (
-            <span className="mezon-toolbar-pill mezon-toolbar-pill--strong bg-white/80 border border-black/[0.06] shadow-subtle hover:border-black/10 transition-all">
-              <span className="mezon-toolbar-pill__dot bg-macos-green shadow-[0_0_0_3px_rgba(52,199,89,0.2)]" />
-              <span className="truncate max-w-[180px] font-semibold text-[13px]">{userName}</span>
-              <span className="hidden text-text-tertiary sm:inline text-[12px]">· {userRoleLabel}</span>
-            </span>
-          )}
-          <Link
-            to="/lms"
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[12px] font-semibold text-macos-blue bg-tint-blue hover:bg-macos-blue hover:text-white border border-macos-blue/20 shadow-subtle transition-all duration-200 cursor-pointer active:scale-[0.98]"
-          >
-            <GraduationCap className="h-3.5 w-3.5" />
-            Школьная LMS
-            <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
-      </header>
-
-      {/* ── Body ── */}
-      <div className="mezon-shell">
-        <SideNav />
         <main className="mezon-main">
-          <Toaster position="top-right" richColors />
+          <Toaster position="top-right" closeButton />
           <div className="mezon-main-inner macos-animate-fade-in">
-            <Outlet />
+            <ErrorBoundary resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </div>
         </main>
       </div>
     </div>
   );
 }
-

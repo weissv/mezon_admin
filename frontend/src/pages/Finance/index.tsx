@@ -12,7 +12,7 @@ import InvoicesView from"./views/InvoicesView";
 import DebtorsView from"./views/DebtorsView";
 import FinanceRegistersView from"./views/FinanceRegistersView";
 import FinanceStatisticsView from"./views/FinanceStatisticsView";
-import { PageHeader, PageSection, PageStack, PageToolbar } from "../../components/ui/page";
+import { PageHeader, PageStack } from "../../components/ui/page";
 
 type TabId ="dashboard"|"transactions"|"invoices"|"debtors"|"registers"|"statistics";
 
@@ -31,42 +31,36 @@ export default function FinancePage() {
   return (
   <PageStack>
   <PageHeader
-  eyebrow="Finance · обзор"
+  eyebrow="Операции"
   title="Финансы"
-  description="Ключевые показатели, транзакции, накладные и дебиторская задолженность в едином рабочем пространстве."
+  description="Остатки, транзакции, накладные и дебиторская задолженность."
   icon={<LayoutDashboard className="h-5 w-5"/>}
   meta={<span className="mezon-badge macos-badge-neutral">{tabs.find((tab) => tab.id === activeTab)?.label}</span>}
   />
 
-  <PageToolbar>
-  <div className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-card bg-surface-primary p-1.5 shadow-[0_10px_24px_rgba(15,23,42,0.06)] backdrop-blur-[24px]">
-  <nav className="flex gap-1"aria-label="Finance tabs">
+  <nav className="mezon-tabs" aria-label="Разделы финансов">
  {tabs.map((tab) => (
  <button
  key={tab.id}
+ type="button"
  onClick={() => setActiveTab(tab.id)}
- className={`${
- activeTab === tab.id
- ?"bg-[rgba(255,255,255,0.9)] text-primary shadow-[0_8px_20px_rgba(15,23,42,0.08)]"
- :"text-secondary hover:bg-[rgba(255,255,255,0.58)] hover:text-primary"
-} whitespace-nowrap rounded-xl px-4 py-2 text-[11px] font-medium uppercase tracking-widest flex items-center gap-2 macos-transition`}
+ className={`mezon-tab${activeTab === tab.id ? " mezon-tab--active" : ""}`}
+ aria-current={activeTab === tab.id ? "page" : undefined}
  >
  {tab.icon}
  {tab.label}
   </button>
   ))}
   </nav>
-  </div>
-  </PageToolbar>
 
-  <PageSection>
+  <div>
   {activeTab ==="dashboard"&& <DashboardView />}
   {activeTab ==="transactions"&& <TransactionsView />}
   {activeTab ==="invoices"&& <InvoicesView />}
   {activeTab ==="debtors"&& <DebtorsView />}
   {activeTab ==="registers"&& <FinanceRegistersView />}
   {activeTab ==="statistics"&& <FinanceStatisticsView />}
-  </PageSection>
+  </div>
   </PageStack>
   );
 }

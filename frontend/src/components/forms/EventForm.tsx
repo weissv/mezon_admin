@@ -142,7 +142,7 @@ export function EventForm({ initialData, onSuccess, onCancel}: EventFormProps) {
  {performers.length > 0 && (
  <div className="mt-2 flex flex-wrap gap-2">
  {performers.map((p, idx) => (
- <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(0,122,255,0.12)] text-blue-800 rounded-full text-sm">
+ <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(154,63,124,0.12)] text-blue-800 rounded-full text-sm">
  {p}
  <button type="button"onClick={() => removePerformer(idx)} className="hover:text-macos-red">
  <X className="h-3 w-3"/>

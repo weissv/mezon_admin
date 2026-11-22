@@ -78,8 +78,8 @@ export function StudentQuickClassSwitcher({
 
   if (!canManage) {
     return (
-      <span className="inline-flex items-center gap-1 font-semibold px-2.5 py-0.5 rounded-md bg-tint-blue text-macos-blue border border-macos-blue/20 text-xs">
-        <GraduationCap className="h-3.5 w-3.5" />
+      <span className="mezon-class-chip gap-1.5">
+        <GraduationCap className="h-3.5 w-3.5 text-text-tertiary" />
         {currentGroupName || 'Без класса'}
       </span>
     );
@@ -100,11 +100,11 @@ export function StudentQuickClassSwitcher({
   };
 
   return (
-    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-tint-blue text-macos-blue border border-macos-blue/25 text-xs font-semibold">
+    <div className="mezon-class-chip gap-1.5">
       {updating ? (
         <Loader2 className="h-3.5 w-3.5 animate-spin flex-shrink-0" />
       ) : (
-        <GraduationCap className="h-3.5 w-3.5 flex-shrink-0" />
+        <GraduationCap className="h-3.5 w-3.5 flex-shrink-0 text-text-tertiary" />
       )}
       <select
         aria-label="Класс ученика"
@@ -112,14 +112,14 @@ export function StudentQuickClassSwitcher({
         value={currentGroupId || ''}
         disabled={groupsLoading || updating}
         onChange={handleGroupChange}
-        className="bg-transparent text-macos-blue font-semibold focus:outline-none cursor-pointer pr-1"
+        className="mezon-class-chip__select"
       >
         {!groups.some((g) => g.id === currentGroupId) && currentGroupName && (
           <option value={currentGroupId}>{currentGroupName}</option>
         )}
         {groups.map((g) => (
           <option key={g.id} value={g.id} className="text-text-primary bg-surface">
-            Класс: {g.name}
+            {g.name} класс
           </option>
         ))}
       </select>
@@ -161,13 +161,13 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
   return (
     <div className={gridClass}>
       {/* Секция 1: Родители и контакты */}
-      <div className="bg-surface-primary rounded-2xl border border-separator/40 p-4 shadow-subtle">
+      <div className="mezon-dossier-section">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-tint-blue text-macos-blue flex items-center justify-center">
+            <div className="mezon-dossier-section__icon">
               <Phone className="h-4 w-4" />
             </div>
-            <h3 className="text-sm font-semibold text-text-primary">
+            <h3 className="mezon-dossier-section__title">
               Контакты родителей и опекунов
             </h3>
           </div>
@@ -181,14 +181,14 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
             {child.parents.map((parent: Parent, idx: number) => (
               <div
                 key={parent.id || idx}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-surface-secondary/50 border border-separator/30 hover:border-macos-blue/30 transition-colors"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mezon-dossier-item"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-semibold text-text-primary">
                       {parent.fullName}
                     </span>
-                    <span className="text-[10px] font-medium uppercase px-2 py-0.5 rounded-full bg-surface text-text-tertiary border border-separator/30">
+                    <span className="text-[11.5px] text-text-tertiary">
                       {parent.relation || 'Родитель'}
                     </span>
                   </div>
@@ -210,7 +210,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     <a
                       href={`tel:${parent.phone}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-tint-blue text-macos-blue text-xs font-medium hover:bg-macos-blue hover:text-white transition-all shadow-sm"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-accent-tint text-accent text-xs font-medium tabular-nums hover:bg-accent hover:text-white transition-colors"
                       title="Позвонить родителю"
                     >
                       <Phone className="h-3.5 w-3.5" />
@@ -236,7 +236,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
             ))}
           </div>
         ) : (
-          <div className="p-3.5 rounded-xl bg-surface-secondary/40 border border-separator/30 text-xs text-text-tertiary space-y-1">
+          <div className="mezon-dossier-item text-xs text-text-tertiary space-y-1">
             {child.fatherName && (
               <p><span className="font-semibold text-text-primary">Отец:</span> {child.fatherName}</p>
             )}
@@ -249,7 +249,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
                 <div className="flex items-center gap-1.5">
                   <a
                     href={`tel:${child.parentPhone}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-tint-blue text-macos-blue text-xs font-medium"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent-tint text-accent text-xs font-medium tabular-nums"
                   >
                     <Phone className="h-3.5 w-3.5" />
                     <span>{child.parentPhone}</span>
@@ -274,13 +274,13 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
       </div>
 
       {/* Секция 2: Договоры обучения */}
-      <div className="bg-surface-primary rounded-2xl border border-separator/40 p-4 shadow-subtle">
+      <div className="mezon-dossier-section">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-600 flex items-center justify-center">
+            <div className="mezon-dossier-section__icon">
               <FileText className="h-4 w-4" />
             </div>
-            <h3 className="text-sm font-semibold text-text-primary">
+            <h3 className="mezon-dossier-section__title">
               Договоры на обучение
             </h3>
           </div>
@@ -294,7 +294,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
             {contracts.map((c) => (
               <div
                 key={c.id}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-secondary/45 border border-separator/25 text-xs"
+                className="flex items-center justify-between gap-2 mezon-dossier-item text-xs"
               >
                 <div className="min-w-0">
                   <div className="font-semibold text-text-primary">
@@ -309,7 +309,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
                     <button
                       type="button"
                       onClick={() => openDocumentInNewTab(c.documentUrl!)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-tint-blue text-macos-blue hover:bg-macos-blue hover:text-white transition-colors font-medium text-[11px] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent-tint text-accent hover:bg-accent hover:text-white transition-colors font-medium text-[11.5px] cursor-pointer"
                     >
                       <Paperclip className="h-3 w-3" />
                       Открыть скан
@@ -323,46 +323,46 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
             ))}
           </div>
         ) : child.contractNumber ? (
-          <div className="p-2.5 rounded-xl bg-surface-secondary/40 border border-separator/20 text-xs flex justify-between items-center">
+          <div className="mezon-dossier-item text-xs flex justify-between items-center">
             <span className="font-medium text-text-primary">Договор №{child.contractNumber}</span>
             <span className="text-text-tertiary">
               {child.contractDate ? new Date(child.contractDate).toLocaleDateString('ru-RU') : '—'}
             </span>
           </div>
         ) : (
-          <p className="text-xs text-text-tertiary bg-surface-secondary/30 p-3 rounded-xl border border-separator/20">
+          <p className="mezon-dossier-empty">
             Договоры ещё не добавлены в профиль ученика.
           </p>
         )}
       </div>
 
       {/* Секция 3: Реквизиты и адрес */}
-      <div className="bg-surface-primary rounded-2xl border border-separator/40 p-4 shadow-subtle">
+      <div className="mezon-dossier-section">
         <div className="flex items-center gap-2 mb-3">
-          <div className="w-7 h-7 rounded-lg bg-tint-blue text-macos-blue flex items-center justify-center">
+          <div className="mezon-dossier-section__icon">
             <Shield className="h-4 w-4" />
           </div>
-          <h3 className="text-sm font-semibold text-text-primary">
+          <h3 className="mezon-dossier-section__title">
             Реквизиты и адрес
           </h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="p-2.5 rounded-xl bg-surface-secondary/40 border border-separator/20">
+          <div className="mezon-dossier-item">
             <span className="text-[11px] text-text-tertiary block">Свидетельство о рождении</span>
             <span className="font-semibold text-text-primary mt-0.5 block">
               {child.birthCertificateNumber || 'Не указан'}
             </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-surface-secondary/40 border border-separator/20">
+          <div className="mezon-dossier-item">
             <span className="text-[11px] text-text-tertiary block">Национальность</span>
             <span className="font-semibold text-text-primary mt-0.5 block">
               {child.nationality || 'Не указана'}
             </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-surface-secondary/40 border border-separator/20 sm:col-span-2">
+          <div className="mezon-dossier-item sm:col-span-2">
             <span className="text-[11px] text-text-tertiary block">Адрес проживания</span>
             <span className="font-medium text-text-primary mt-0.5 flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-text-tertiary flex-shrink-0" />
@@ -373,12 +373,12 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
       </div>
 
       {/* Секция 4: Здоровье и медицинские особенности */}
-      <div className="bg-surface-primary rounded-2xl border border-separator/40 p-4 shadow-subtle">
+      <div className="mezon-dossier-section">
         <div className="flex items-center gap-2 mb-3">
-          <div className="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-600 flex items-center justify-center">
+          <div className="mezon-dossier-section__icon">
             <HeartPulse className="h-4 w-4" />
           </div>
-          <h3 className="text-sm font-semibold text-text-primary">
+          <h3 className="mezon-dossier-section__title">
             Здоровье и медицинские особенности
           </h3>
         </div>
@@ -386,35 +386,35 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
         {hasHealthData ? (
           <div className="space-y-2.5 text-xs">
             {health?.allergies && health.allergies.length > 0 && (
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400">
+              <div className="mezon-dossier-item mezon-dossier-item--danger">
                 <span className="font-semibold block mb-1">Аллергии:</span>
                 <span>{health.allergies.join(', ')}</span>
               </div>
             )}
 
             {health?.specialConditions && health.specialConditions.length > 0 && (
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
+              <div className="mezon-dossier-item mezon-dossier-item--warning">
                 <span className="font-semibold block mb-1">Особые условия:</span>
                 <span>{health.specialConditions.join(', ')}</span>
               </div>
             )}
 
             {health?.medications && health.medications.length > 0 && (
-              <div className="p-2.5 rounded-xl bg-surface-secondary/70 border border-separator/30 text-text-secondary">
+              <div className="mezon-dossier-item text-text-secondary">
                 <span className="font-semibold block mb-1 text-text-primary">Медикаменты:</span>
                 <span>{health.medications.join(', ')}</span>
               </div>
             )}
 
             {health?.notes && (
-              <div className="p-2.5 rounded-xl bg-surface-secondary/50 border border-separator/30 text-text-secondary">
+              <div className="mezon-dossier-item text-text-secondary">
                 <span className="font-semibold block mb-1 text-text-primary">Примечания медпункта:</span>
                 <span>{health.notes}</span>
               </div>
             )}
           </div>
         ) : (
-          <p className="text-xs text-text-tertiary bg-surface-secondary/30 p-3 rounded-xl border border-separator/20">
+          <p className="mezon-dossier-empty">
             Особых противопоказаний, ограничений по физкультуре и аллергий не зафиксировано.
           </p>
         )}
@@ -427,19 +427,19 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
         child.dismissalOrderNumber ||
         child.nextSchool ||
         (child as any).dismissalOrderFileUrl) && (
-        <div className="bg-surface-primary rounded-2xl border border-separator/40 p-4 shadow-subtle">
+        <div className="mezon-dossier-section">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-600 flex items-center justify-center">
+            <div className="mezon-dossier-section__icon">
               <FileText className="h-4 w-4" />
             </div>
-            <h3 className="text-sm font-semibold text-text-primary">
+            <h3 className="mezon-dossier-section__title">
               Приказы движения контингента
             </h3>
           </div>
 
           <div className="space-y-2 text-xs">
             {(child.admissionOrderNumber || (child as any).admissionOrderFileUrl) && (
-              <div className="flex justify-between items-center py-1 border-b border-separator/20 gap-2">
+              <div className="flex justify-between items-center py-1 border-b border-separator last:border-b-0 gap-2">
                 <span className="text-text-tertiary">Приказ о зачислении:</span>
                 <span className="font-medium text-text-primary flex items-center gap-2">
                   {child.admissionOrderNumber ? `№${child.admissionOrderNumber}` : 'Скан прикреплён'}{' '}
@@ -448,7 +448,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
                     <button
                       type="button"
                       onClick={() => openDocumentInNewTab((child as any).admissionOrderFileUrl)}
-                      className="text-macos-blue hover:underline font-medium cursor-pointer"
+                      className="text-accent hover:underline font-medium cursor-pointer"
                     >
                       Открыть скан
                     </button>
@@ -457,13 +457,13 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
               </div>
             )}
             {child.previousSchool && (
-              <div className="flex justify-between items-center py-1 border-b border-separator/20">
+              <div className="flex justify-between items-center py-1 border-b border-separator last:border-b-0">
                 <span className="text-text-tertiary">Предыдущая школа:</span>
                 <span className="font-medium text-text-primary">{child.previousSchool}</span>
               </div>
             )}
             {(child.dismissalOrderNumber || (child as any).dismissalOrderFileUrl) && (
-              <div className="flex justify-between items-center py-1 border-b border-separator/20 text-rose-600 gap-2">
+              <div className="flex justify-between items-center py-1 border-b border-separator last:border-b-0 text-rose-600 gap-2">
                 <span>Приказ об отчислении:</span>
                 <span className="font-medium flex items-center gap-2">
                   {child.dismissalOrderNumber ? `№${child.dismissalOrderNumber}` : 'Скан прикреплён'}{' '}
@@ -472,7 +472,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
                     <button
                       type="button"
                       onClick={() => openDocumentInNewTab((child as any).dismissalOrderFileUrl)}
-                      className="text-macos-blue hover:underline font-medium cursor-pointer"
+                      className="text-accent hover:underline font-medium cursor-pointer"
                     >
                       Открыть скан
                     </button>
@@ -481,7 +481,7 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
               </div>
             )}
             {child.nextSchool && (
-              <div className="flex justify-between items-center py-1 border-b border-separator/20">
+              <div className="flex justify-between items-center py-1 border-b border-separator last:border-b-0">
                 <span className="text-text-tertiary">Куда выбыл:</span>
                 <span className="font-medium text-text-primary">{child.nextSchool}</span>
               </div>
@@ -492,12 +492,12 @@ export function StudentOverviewCards({ child, columns = 1 }: StudentOverviewCard
 
       {/* Секция 6: Посещаемые кружки и секции */}
       {enrollments && enrollments.length > 0 && (
-        <div className={`bg-surface-primary rounded-2xl border border-separator/40 p-4 shadow-subtle ${columns === 2 ? 'lg:col-span-2' : ''}`}>
+        <div className={`mezon-dossier-section ${columns === 2 ? 'lg:col-span-2' : ''}`}>
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-7 h-7 rounded-lg bg-tint-blue text-macos-blue flex items-center justify-center">
+            <div className="mezon-dossier-section__icon">
               <BookOpen className="h-4 w-4" />
             </div>
-            <h3 className="text-sm font-semibold text-text-primary">
+            <h3 className="mezon-dossier-section__title">
               Посещаемые кружки и секции
             </h3>
           </div>

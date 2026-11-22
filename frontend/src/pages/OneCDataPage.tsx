@@ -21,7 +21,7 @@ import {
 } from"../features/onec";
 import { Button } from "../components/ui/button";
 import { LoadingCard } from "../components/ui/LoadingState";
-import { PageHeader, PageSection, PageStack, PageToolbar } from "../components/ui/page";
+import { PageHeader, PageSection, PageStack } from "../components/ui/page";
 
 type TabId ="catalogs"|"documents"|"hr"|"payroll"|"extra-catalogs";
 
@@ -41,12 +41,12 @@ export default function OneCDataPage() {
  const totalRecords = useMemo(() => {
  if (!summary) return 0;
 
- return Object.values(summary.catalogs).reduce((sum, value) => sum + value, 0) +
- summary.universalCatalogs.total +
- summary.documents.total +
- summary.hrDocuments.total +
- summary.payrollDocuments.total +
- summary.registers.total;
+ return Object.values(summary.catalogs ?? {}).reduce((sum, value) => sum + value, 0) +
+ (summary.universalCatalogs?.total ?? 0) +
+ (summary.documents?.total ?? 0) +
+ (summary.hrDocuments?.total ?? 0) +
+ (summary.payrollDocuments?.total ?? 0) +
+ (summary.registers?.total ?? 0);
 }, [summary]);
 
  const handleSync = async () => {
@@ -104,18 +104,14 @@ export default function OneCDataPage() {
   ) : null}
   </PageSection>
 
-  <PageToolbar>
-  <div className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-card bg-surface-primary p-1.5 shadow-[0_10px_24px_rgba(15,23,42,0.06)] backdrop-blur-[24px]">
+  <div>
+  <div className="mezon-tabs">
   <nav className="flex gap-1"aria-label="1C Data tabs">
   {tabs.map((tab) => (
   <button
   key={tab.id}
   onClick={() => setActiveTab(tab.id)}
-  className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[11px] font-medium uppercase tracking-widest macos-transition ${
-  activeTab === tab.id
-  ? 'bg-[rgba(255,255,255,0.9)] text-primary shadow-[0_8px_20px_rgba(15,23,42,0.08)]'
-  : 'text-secondary hover:bg-[rgba(255,255,255,0.58)] hover:text-primary'
-}`}
+  className={`mezon-tab${activeTab === tab.id ? ' mezon-tab--active' : ''}`}
   >
   {tab.icon}
   {tab.label}
@@ -123,7 +119,7 @@ export default function OneCDataPage() {
   ))}
   </nav>
   </div>
-  </PageToolbar>
+  </div>
 
   <PageSection>
   {activeTab ==="catalogs"&& <CatalogsTab summary={summary} />}
