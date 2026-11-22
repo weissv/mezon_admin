@@ -9,6 +9,7 @@ import { Input} from '../ui/input';
 import { FormError} from '../ui/FormError';
 import { PurchaseOrder, purchaseOrderTypeLabels} from '../../types/procurement';
 import { PlusCircle, Trash2, Package, Search, ChevronDown, Link2, AlertCircle} from 'lucide-react';
+import { sumFormatter } from "../../lib/utils";
 
 // =====================================================
 // ZOD SCHEMA
@@ -135,7 +136,7 @@ function InventoryItemCombobox({
  </div>
  <div className="flex items-center gap-2 flex-shrink-0 text-xs text-secondary">
  <span className="bg-fill-tertiary px-1.5 py-0.5 rounded">{item.unit}</span>
- <span className={`px-1.5 py-0.5 rounded ${item.quantity > 0 ? 'bg-[rgba(52,199,89,0.06)] text-green-700' : 'bg-red-50 text-macos-red'}`}>
+ <span className={`px-1.5 py-0.5 rounded ${item.quantity > 0 ? 'bg-[rgba(30,138,90,0.06)] text-green-700' : 'bg-red-50 text-macos-red'}`}>
  {item.quantity} {item.unit}
  </span>
  </div>
@@ -153,7 +154,7 @@ function InventoryItemCombobox({
 // =====================================================
 
 export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseOrderFormProps) {
- const currency = new Intl.NumberFormat('uz-UZ', { style: 'currency', currency: 'UZS', maximumFractionDigits: 0});
+ const currency = sumFormatter;
  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
  const [inventoryItems, setInventoryItems] = useState<InventoryItemOption[]>([]);
  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
@@ -458,7 +459,7 @@ export function PurchaseOrderForm({ initialData, onSuccess, onCancel}: PurchaseO
  const linkedItem = isLinked ? inventoryItems.find(i => i.id === itemData.inventoryItemId) : null;
 
  return (
- <div key={field.id} className={`rounded-lg border p-3 macos-transition ${isLinked ? 'border-green-200 bg-[rgba(52,199,89,0.06)]/30' : 'border-[rgba(0,0,0,0.08)] bg-white'}`}>
+ <div key={field.id} className={`rounded-lg border p-3 macos-transition ${isLinked ? 'border-green-200 bg-[rgba(30,138,90,0.06)]/30' : 'border-[rgba(0,0,0,0.08)] bg-white'}`}>
  {/* Row 1: Наименование (combobox) + кнопка удаления */}
  <div className="flex gap-2 items-start mb-2">
  <div className="flex-1 min-w-0">

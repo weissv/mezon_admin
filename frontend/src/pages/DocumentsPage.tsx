@@ -1,18 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  AlertTriangle,
-  Download,
-  Edit2,
-  Eye,
-  FileText,
-  FolderOpen,
-  GraduationCap,
-  PlusCircle,
-  Search,
-  Trash2,
-  UserRound,
-} from 'lucide-react';
+import { AlertTriangle, Download, Edit2, Eye, FileText, FolderOpen, GraduationCap, PlusCircle, Search, Trash2, UserRound, Pencil } from "lucide-react";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 import clsx from 'clsx';
 import { toast } from 'sonner';
 import { Modal, ModalActions, ModalNotice, ModalSection } from '../components/Modal';
@@ -31,7 +20,7 @@ import {
 import { EmptyListState, ErrorState } from '../components/ui/EmptyState';
 import { Input } from '../components/ui/input';
 import { LoadingCard } from '../components/ui/LoadingState';
-import { PageHeader, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageStack } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { useApi } from '../hooks/useApi';
 import { api } from '../lib/api';
@@ -72,35 +61,28 @@ export default function DocumentsPage() {
   return (
     <PageStack>
       <PageHeader
-        eyebrow="Единый документооборот"
         title="Документы"
-        icon={<FileText className="h-5 w-5" />}
-        meta={
-          <span className="mezon-badge macos-badge-neutral">
-            {viewMode === 'documents' ? 'Единый реестр (Дети · Сотрудники · ERP)' : 'Библиотека шаблонов'}
-          </span>
-        }
-        description="Централизованный реестр всех документов школы, полностью синхронизированный с личными делами учеников и кадровыми карточками сотрудников."
+        description="Все документы школы. Они же видны в личных делах учеников и карточках сотрудников."
       />
 
-      <PageToolbar>
-        <div className="mezon-toolbar-group">
-          <Button
-            variant={viewMode === 'documents' ? 'default' : 'outline'}
-            onClick={() => setViewMode('documents')}
-          >
-            <FolderOpen className="h-4 w-4" />
-            Реестр документов
-          </Button>
-          <Button
-            variant={viewMode === 'templates' ? 'default' : 'outline'}
-            onClick={() => setViewMode('templates')}
-          >
-            <FileText className="h-4 w-4" />
-            Шаблоны
-          </Button>
-        </div>
-      </PageToolbar>
+      <nav className="mezon-tabs" aria-label="Раздел документов">
+        <button
+          type="button"
+          className={`mezon-tab${viewMode === 'documents' ? ' mezon-tab--active' : ''}`}
+          onClick={() => setViewMode('documents')}
+        >
+          <FolderOpen />
+          Реестр
+        </button>
+        <button
+          type="button"
+          className={`mezon-tab${viewMode === 'templates' ? ' mezon-tab--active' : ''}`}
+          onClick={() => setViewMode('templates')}
+        >
+          <FileText />
+          Шаблоны
+        </button>
+      </nav>
 
       {viewMode === 'documents' ? <DocumentsCatalogView /> : <TemplatesView />}
     </PageStack>
@@ -206,7 +188,7 @@ function DocumentsCatalogView() {
                 {row.name}
               </button>
               <div className="flex items-center gap-1.5 text-[11px] text-text-tertiary mt-0.5">
-                <span className="uppercase font-semibold px-1.5 py-0.2 rounded bg-surface-secondary border border-separator/30 text-[10px]">
+                <span className="uppercase font-semibold px-1.5 py-0.2 rounded bg-surface-secondary border border-separator/30 text-[11px]">
                   {isPdf ? 'PDF' : isImg ? 'IMG' : 'FILE'}
                 </span>
                 {fileSizeLabel && <span>{fileSizeLabel}</span>}
@@ -276,82 +258,41 @@ function DocumentsCatalogView() {
     },
     {
       key: 'actions',
-      header: 'Действия',
+      header: '',
       render: (row) => (
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-text-secondary hover:text-macos-blue"
-            onClick={() => setPreviewDocument(row)}
-            title="Предпросмотр"
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-text-secondary hover:text-macos-blue"
-            onClick={() => triggerDocumentDownload(row)}
-            title="Скачать"
-          >
-            <Download className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-text-secondary hover:text-text-primary"
-            onClick={() => handleEditDocument(row)}
-            title="Редактировать"
-          >
-            <Edit2 className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-text-secondary hover:text-macos-red"
-            onClick={() => openDeleteModal(row)}
-            title="Удалить"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
+        <RowActions>
+          <RowAction label="Открыть" icon={<Eye className="h-4 w-4" />} onClick={() => setPreviewDocument(row)} />
+          <RowAction label="Скачать" icon={<Download className="h-4 w-4" />} onClick={() => triggerDocumentDownload(row)} />
+          <RowAction label="Редактировать" icon={<Edit2 className="h-4 w-4" />} onClick={() => handleEditDocument(row)} />
+          <RowAction label="Удалить" tone="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => openDeleteModal(row)} />
+        </RowActions>
       ),
     },
   ];
 
   return (
     <div className="space-y-4">
-      {/* Scope Segmented Switcher */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-surface-primary/80 backdrop-blur-md p-2 rounded-2xl border border-separator/40 shadow-subtle">
-        <div className="flex items-center gap-1 p-1 bg-surface-secondary/80 rounded-xl border border-separator/30 text-xs font-medium overflow-x-auto">
-          {SCOPE_TABS.map((tab) => {
-            const active = scope === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setScope(tab.key)}
-                className={clsx(
-                  'px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer',
-                  active
-                    ? 'bg-white dark:bg-surface text-macos-blue shadow-sm font-semibold'
-                    : 'text-text-secondary hover:text-text-primary'
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="mezon-tabs" aria-label="Чьи документы">
+          {SCOPE_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setScope(tab.key)}
+              className={clsx('mezon-tab', scope === tab.key && 'mezon-tab--active')}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
 
-        <div className="flex items-center gap-2 flex-1 max-w-xl">
-          <div className="mezon-input-shell flex-1">
+        <div className="flex flex-1 items-center justify-end gap-2">
+          <div className="mezon-input-shell max-w-[340px] flex-1">
             <Search className="mezon-input-shell__icon h-4 w-4" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по названию, описанию, ученику или сотруднику..."
+              placeholder="Название, ученик или сотрудник"
             />
           </div>
           <Button onClick={handleCreateDocument} className="shrink-0">
@@ -362,21 +303,17 @@ function DocumentsCatalogView() {
       </div>
 
       {/* Category Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 mezon-scrollbar">
+      <div className="mezon-filter-chips" role="group" aria-label="Категория">
         {CATEGORY_FILTER_OPTIONS.map((cat) => {
           const active = categoryFilter === cat;
-          const label = cat === 'ALL' ? 'Все категории' : STUDENT_DOCUMENT_CATEGORY_LABELS[cat];
+          const label = cat === 'ALL' ? 'Все' : STUDENT_DOCUMENT_CATEGORY_LABELS[cat];
           return (
             <button
               key={cat}
               type="button"
+              aria-pressed={active}
               onClick={() => setCategoryFilter(cat)}
-              className={clsx(
-                'px-3 py-1 rounded-xl text-[12px] font-medium border transition-all whitespace-nowrap cursor-pointer',
-                active
-                  ? 'bg-macos-blue text-white border-macos-blue shadow-sm'
-                  : 'bg-surface-primary/80 text-text-secondary border-separator/40 hover:text-text-primary hover:border-macos-blue/40'
-              )}
+              className={clsx('mezon-filter-chip pr-3', active && 'mezon-filter-chip--active')}
             >
               {label}
             </button>
@@ -385,9 +322,6 @@ function DocumentsCatalogView() {
       </div>
 
       <DataTable
-        title="Каталог документов"
-        description="Любое добавление, изменение или удаление здесь мгновенно отражается в личном деле ученика и карточке сотрудника (и наоборот)."
-        toolbar={<span className="mezon-data-table__toolbar-pill">Найдено документов: {total}</span>}
         columns={documentsColumns}
         data={data}
         page={page}
@@ -423,7 +357,7 @@ function DocumentsCatalogView() {
         onClose={() => setIsModalOpen(false)}
         title={editingDocument ? 'Редактировать документ' : 'Новый документ'}
         eyebrow="Единый документооборот"
-        description="Выберите категорию и привяжите документ к ученику или сотруднику — он сразу появится в соответствующем профиле."
+        description="Документ появится в профиле выбранного ученика или сотрудника."
         icon={<FileText className="h-5 w-5" />}
         size="xl"
         meta={
@@ -567,44 +501,32 @@ function TemplatesView() {
       key: 'actions',
       header: 'Действия',
       render: (row) => (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => handleEdit(row)}>
-            Редактировать
-          </Button>
-          <Button variant="destructive" size="sm" onClick={() => openDeleteModal(row)}>
-            Удалить
-          </Button>
-        </div>
-      ),
+ <RowActions>
+ <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
+ <RowAction label="Удалить" tone="danger" icon={<Trash2 />} onClick={() => openDeleteModal(row)} />
+ </RowActions>
+ ),
     },
   ];
 
   return (
     <div className="space-y-4">
-      <PageToolbar>
-        <div className="mezon-toolbar-group">
-          <div className="mezon-input-shell">
-            <Search className="mezon-input-shell__icon h-4 w-4" />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по названию шаблона"
-              className="min-w-[280px]"
-            />
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="mezon-input-shell max-w-[340px]">
+          <Search className="mezon-input-shell__icon h-4 w-4" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Название шаблона"
+          />
         </div>
-        <div className="mezon-toolbar-group">
-          <Button onClick={handleCreate}>
-            <PlusCircle className="h-4 w-4" />
-            Создать шаблон
-          </Button>
-        </div>
-      </PageToolbar>
+        <Button onClick={handleCreate}>
+          <PlusCircle className="h-4 w-4" />
+          Создать шаблон
+        </Button>
+      </div>
 
       <DataTable
-        title="Шаблоны документов"
-        description="Типовые формы вынесены в отдельную вкладку, чтобы не смешиваться с рабочими файлами и при этом оставаться под рукой."
-        toolbar={<span className="mezon-data-table__toolbar-pill">Всего шаблонов: {total}</span>}
         columns={columns}
         data={data}
         page={page}
@@ -634,7 +556,7 @@ function TemplatesView() {
         onClose={() => setIsModalOpen(false)}
         title={editingTemplate ? 'Редактировать шаблон' : 'Новый шаблон'}
         eyebrow="Библиотека шаблонов"
-        description="Поддерживайте аккуратный текст шаблона, чтобы сотрудники могли быстро выпускать однотипные документы."
+        description="Текст шаблона для приказов, договоров и справок."
         icon={<FileText className="h-5 w-5" />}
         size="xl"
         meta={

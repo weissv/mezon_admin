@@ -208,7 +208,7 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
 
  return (
  <form onSubmit={handleSubmit(onSubmit)} className="mezon-modal-form">
- <ModalSection title="Карточка документа" description="Заполните название и файл, чтобы документ было легко найти в каталоге и открыть без лишних уточнений.">
+ <ModalSection title="Карточка документа">
  <div>
  <label className="mezon-form-label">Название документа</label>
  <Input {...register('name')} placeholder="Договор №123"/>
@@ -225,8 +225,8 @@ export function DocumentForm({ initialData, onSuccess, onCancel}: DocumentFormPr
  className={clsx(
  'cursor-pointer rounded-[20px] border-2 border-dashed p-5 text-center macos-transition',
  dragActive
- ? 'border-[var(--color-blue)] bg-[rgba(0,122,255,0.06)]'
- : 'border-[rgba(15,23,42,0.12)] bg-[rgba(255,255,255,0.68)] hover:border-[rgba(0,122,255,0.42)]',
+ ? 'border-[var(--color-blue)] bg-[rgba(154,63,124,0.06)]'
+ : 'border-[rgba(15,23,42,0.12)] bg-[rgba(255,255,255,0.68)] hover:border-[rgba(154,63,124,0.42)]',
  uploading && 'pointer-events-none opacity-60'
  )}
  onClick={handleManualUpload}

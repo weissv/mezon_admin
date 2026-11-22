@@ -321,8 +321,8 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
    </div>
  )}
  {/* ===== Секция 1: Основные данные ===== */}
- <fieldset className="space-y-4 rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.72)] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.05)]">
- <legend className="px-1 text-[15px] font-semibold tracking-[-0.015em] text-primary">Основные данные</legend>
+ <fieldset className="space-y-4 mezon-fieldset">
+ <legend className="mezon-fieldset__legend">Основные данные</legend>
  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
  <div>
  <label className="mezon-form-label mezon-form-label--regular">Фамилия *</label>
@@ -400,10 +400,10 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
  </fieldset>
 
  {/* ===== Секция 2: Родители ===== */}
- <fieldset className="space-y-4 rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.72)] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.05)]">
- <legend className="px-1 text-[15px] font-semibold tracking-[-0.015em] text-primary">Родители / Опекуны</legend>
+ <fieldset className="space-y-4 mezon-fieldset">
+ <legend className="mezon-fieldset__legend">Родители / Опекуны</legend>
  {parentFields.map((field, index) => (
- <div key={field.id} className="relative rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.82)] p-4 shadow-[0_8px_20px_rgba(15,23,42,0.04)]">
+ <div key={field.id} className="relative rounded-xl border border-border-card bg-bg-inset p-4">
  <Button
  type="button"
  variant="ghost"
@@ -460,8 +460,8 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
  </fieldset>
 
   {/* ===== Секция 3: Приказы и договоры ===== */}
-  <fieldset className="space-y-4 rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.72)] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.05)]">
-  <legend className="px-1 text-[15px] font-semibold tracking-[-0.015em] text-primary">Приказы</legend>
+  <fieldset className="space-y-4 mezon-fieldset">
+  <legend className="mezon-fieldset__legend">Приказы</legend>
   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
   <div>
   <label className="mezon-form-label mezon-form-label--regular">№ Приказа о прибытии</label>
@@ -512,10 +512,10 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
    </div>
    </fieldset>
 
-  <fieldset className="space-y-4 rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.72)] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.05)] mt-4">
-  <legend className="px-1 text-[15px] font-semibold tracking-[-0.015em] text-primary">Договоры</legend>
+  <fieldset className="space-y-4 mezon-fieldset mt-4">
+  <legend className="mezon-fieldset__legend">Договоры</legend>
   {contractFields.map((field, index) => (
-  <div key={field.id} className="relative rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.82)] p-4 mb-2 shadow-[0_8px_20px_rgba(15,23,42,0.04)]">
+  <div key={field.id} className="relative rounded-xl border border-border-card bg-bg-inset p-4 mb-2 shadow-[0_8px_20px_rgba(15,23,42,0.04)]">
   <Button
   type="button"
   variant="ghost"
@@ -564,8 +564,8 @@ export function ChildForm({ initialData, onSuccess, onCancel}: ChildFormProps) {
   </fieldset>
 
  {/* ===== Секция 4: Мед. сведения ===== */}
- <fieldset className="space-y-4 rounded-[20px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.72)] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.05)]">
- <legend className="px-1 text-[15px] font-semibold tracking-[-0.015em] text-primary">Медицинские сведения</legend>
+ <fieldset className="space-y-4 mezon-fieldset">
+ <legend className="mezon-fieldset__legend">Медицинские сведения</legend>
  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
  <div>
  <label className="mezon-form-label mezon-form-label--regular">Аллергии (через запятую)</label>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Bug, Eye, MessageCircleWarning, Search, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Bug, Eye, MessageCircleWarning, Search, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type Column } from "../components/DataTable/DataTable";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 import { Modal, ModalActions, ModalNotice, ModalSection } from "../components/Modal";
 import { BugReportForm } from "../components/forms/BugReportForm";
 import { FeedbackResponseForm } from "../components/forms/FeedbackResponseForm";
@@ -99,9 +100,9 @@ export default function FeedbackPage() {
 
   const getStatusBadge = (status: FeedbackStatus) => {
     const styles = {
-      NEW: "bg-[rgba(0,122,255,0.12)] text-blue-800",
-      IN_PROGRESS: "bg-[rgba(255,204,0,0.12)] text-yellow-800",
-      RESOLVED: "bg-[rgba(52,199,89,0.12)] text-green-800",
+      NEW: "bg-[rgba(154,63,124,0.12)] text-blue-800",
+      IN_PROGRESS: "bg-[rgba(196,111,0,0.12)] text-yellow-800",
+      RESOLVED: "bg-[rgba(30,138,90,0.12)] text-green-800",
     };
     return <span className={`px-2 py-1 rounded-full text-xs font-medium ${styles[status]}`}>{statusLabels[status]}</span>;
   };
@@ -130,21 +131,18 @@ export default function FeedbackPage() {
       key: "actions",
       header: "Действия",
       render: (row) => (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2">
           {row.status !== "RESOLVED" ? (
             <Button variant="outline" size="sm" onClick={() => handleRespond(row)}>
               Ответить
             </Button>
           ) : null}
-          {row.response ? (
-            <Button variant="ghost" size="sm" onClick={() => setPreviewFeedback(row)}>
-              <Eye className="h-4 w-4" />
-              Просмотр
-            </Button>
-          ) : null}
-          <Button variant="destructive" size="sm" onClick={() => openDeleteModal(row)}>
-            Удалить
-          </Button>
+          <RowActions>
+            {row.response ? (
+              <RowAction label="Посмотреть ответ" icon={<Eye />} onClick={() => setPreviewFeedback(row)} />
+            ) : null}
+            <RowAction label="Удалить обращение" tone="danger" icon={<Trash2 />} onClick={() => openDeleteModal(row)} />
+          </RowActions>
         </div>
       ),
     },
@@ -162,7 +160,7 @@ export default function FeedbackPage() {
         title="Баг-репорты"
         icon={<Bug className="h-5 w-5" />}
         meta={<span className="mezon-badge macos-badge-neutral">{canManageFeedback ? total : "Новый репорт"}</span>}
-        description="Форма отправки и административный журнал баг-репортов приведены к одному рабочему ритму: отправка, разбор, ответ и удаление теперь живут в одной системе экранов."
+        description="Сообщите о проблеме или предложите улучшение — ответ придёт сюда же."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -233,9 +231,6 @@ export default function FeedbackPage() {
           </PageToolbar>
 
           <DataTable
-            title="Журнал баг-репортов"
-            description="Административный обзор отправленных сообщений для разбора, ответа и безопасного удаления по единому паттерну."
-            toolbar={<span className="mezon-data-table__toolbar-pill">После фильтров: {filteredData.length}</span>}
             columns={columns}
             data={filteredData}
             page={page}
@@ -265,7 +260,7 @@ export default function FeedbackPage() {
         onClose={() => setIsResponseModalOpen(false)}
         title="Ответ на баг-репорт"
         eyebrow="Разбор обращения"
-        description="Перед ответом проверьте исходный баг-репорт, затем зафиксируйте понятный ответ и актуальный статус."
+        description="Ответ увидит автор обращения."
         icon={<MessageCircleWarning className="h-5 w-5" />}
         size="xl"
         meta={selectedFeedback ? getStatusBadge(selectedFeedback.status) : null}
@@ -284,12 +279,12 @@ export default function FeedbackPage() {
         onClose={() => setPreviewFeedback(null)}
         title="Ответ на обращение"
         eyebrow="История коммуникации"
-        description="Просмотр текущего ответа без перехода к редактированию."
+       
         icon={<Eye className="h-5 w-5" />}
       >
         {previewFeedback ? (
           <div className="mezon-modal-form">
-            <ModalSection title="Карточка обращения" description="Краткий контекст перед просмотром ответа.">
+            <ModalSection title="Карточка обращения">
               <div className="mezon-modal-facts">
                 <div className="mezon-modal-fact">
                   <span className="mezon-modal-fact__label">Автор</span>
@@ -339,7 +334,7 @@ export default function FeedbackPage() {
         </ModalNotice>
 
         {deletingFeedback ? (
-          <ModalSection title="Карточка обращения" description="Сверьте данные, чтобы не удалить чужой или уже разобранный репорт.">
+          <ModalSection title="Карточка обращения">
             <div className="mezon-modal-facts">
               <div className="mezon-modal-fact">
                 <span className="mezon-modal-fact__label">Автор</span>

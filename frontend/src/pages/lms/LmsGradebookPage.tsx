@@ -71,9 +71,9 @@ export default function LmsGradebookPage() {
 };
 
  const getGradeColor = (grade: number) => {
- if (grade >= 4) return"bg-[rgba(52,199,89,0.12)] text-macos-green";
- if (grade >= 3) return"bg-[rgba(255,204,0,0.12)] text-macos-orange";
- return"bg-[rgba(255,59,48,0.12)] text-macos-red";
+ if (grade >= 4) return"bg-[rgba(30,138,90,0.12)] text-macos-green";
+ if (grade >= 3) return"bg-[rgba(196,111,0,0.12)] text-macos-orange";
+ return"bg-[rgba(204,58,47,0.12)] text-macos-red";
 };
 
   if (loading) {

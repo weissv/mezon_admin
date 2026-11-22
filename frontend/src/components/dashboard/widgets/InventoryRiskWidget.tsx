@@ -30,7 +30,7 @@ export default function InventoryRiskWidget({ data }: { data: InventoryRiskData 
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
-            <span className="text-[20px] font-black text-amber-700 dark:text-amber-300 leading-none tabular-nums">
+            <span className="text-[20px] font-semibold text-amber-700 dark:text-amber-300 leading-none tabular-nums">
               {data.totalLow}
             </span>
             <p className="text-[11px] font-medium text-amber-800/80 dark:text-amber-200">
@@ -53,7 +53,7 @@ export default function InventoryRiskWidget({ data }: { data: InventoryRiskData 
             return (
               <div
                 key={item.id}
-                className="flex items-center gap-2.5 p-2 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/30 text-[12px]"
+                className="flex items-center gap-3 py-2.5 border-b border-separator last:border-b-0 text-[12px]"
               >
                 <Package className={`h-3.5 w-3.5 shrink-0 ${isCritical ? 'text-rose-500' : 'text-amber-500'}`} />
                 <span className="flex-1 truncate font-medium text-text-primary text-[11px]">
@@ -75,7 +75,7 @@ export default function InventoryRiskWidget({ data }: { data: InventoryRiskData 
       </div>
 
       {data.totalLow > 7 && (
-        <p className="text-[10px] text-text-tertiary text-center pt-0.5">
+        <p className="text-[11px] text-text-tertiary text-center pt-0.5">
           ещё {data.totalLow - 7} позиций на складе…
         </p>
       )}

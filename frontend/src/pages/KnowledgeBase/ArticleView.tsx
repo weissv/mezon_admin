@@ -271,7 +271,7 @@ export default function ArticleView() {
  <Link
  key={tag}
  to={`/knowledge-base?tags=${tag}`}
- className="px-3 py-1 bg-tint-blue text-macos-blue text-sm rounded-full hover:bg-[rgba(0,122,255,0.12)] macos-transition flex items-center gap-1"
+ className="px-3 py-1 bg-tint-blue text-macos-blue text-sm rounded-full hover:bg-[rgba(154,63,124,0.12)] macos-transition flex items-center gap-1"
  >
  <Tag className="h-3 w-3"/>
  {tag}

@@ -6,9 +6,11 @@ import { Button} from '../components/ui/button';
 import { Modal, ModalActions, ModalNotice, ModalSection} from '../components/Modal';
 import { Input} from '../components/ui/input';
 import { Card} from '../components/Card';
-import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
-import { PlusCircle, AlertTriangle, Star, BarChart3, Users, FileText, Loader2} from 'lucide-react';
+import { PageHeader, PageSection, PageStack } from '../components/ui/page';
+import { PlusCircle, AlertTriangle, Star, BarChart3, Users, FileText, Loader2, Pencil, Trash2 } from "lucide-react";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 import { api} from '../lib/api';
+import { sumFormatter } from "../lib/utils";
 
 interface Club {
  id: number;
@@ -78,7 +80,7 @@ const textareaClassName = 'mezon-field mezon-textarea';
 
 export default function ClubsPage() {
  const [activeTab, setActiveTab] = useState<TabType>('clubs');
- const currency = new Intl.NumberFormat('uz-UZ', { style: 'currency', currency: 'UZS', maximumFractionDigits: 0});
+ const currency = sumFormatter;
  const { data: clubs, total, page, setPage, fetchData} = useApi<Club>({
  url: '/api/clubs',
 });
@@ -294,14 +296,10 @@ export default function ClubsPage() {
  key: 'actions',
  header: 'Действия',
  render: (row) => (
- <div className="flex gap-2">
- <Button variant="outline"size="sm"onClick={() => handleEdit(row)}>
- Редактировать
- </Button>
- <Button variant="destructive"size="sm"onClick={() => openDeleteModal(row)}>
- Удалить
- </Button>
- </div>
+ <RowActions>
+ <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
+ <RowAction label="Удалить" tone="danger" icon={<Trash2 />} onClick={() => openDeleteModal(row)} />
+ </RowActions>
  ),
 },
  ];
@@ -330,24 +328,20 @@ export default function ClubsPage() {
   <PageHeader
   eyebrow="Clubs · развитие"
   title="Кружки и секции"
-  description="Каталог кружков, рейтинги детей и отчёты по загрузке и финансам собраны в едином рабочем пространстве."
+  description="Кружки, запись детей, оценки и отчёты по загрузке и финансам."
   icon={<Star className="h-5 w-5"/>}
   meta={<span className="mezon-badge macos-badge-neutral">{tabs.find((tab) => tab.id === activeTab)?.label}</span>}
   actions={activeTab === 'clubs' ? <Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4"/> Добавить кружок</Button> : undefined}
   />
 
-  <PageToolbar>
-  <div className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-[16px] border border-card bg-surface-primary p-1.5 shadow-[0_10px_24px_rgba(15,23,42,0.06)] backdrop-blur-[24px]">
+  <div>
+  <div className="mezon-tabs">
   <nav className="flex gap-1">
  {tabs.map((tab) => (
  <button
  key={tab.id}
  onClick={() => setActiveTab(tab.id)}
- className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[11px] font-medium uppercase tracking-widest macos-transition ${
- activeTab === tab.id
- ? 'bg-[rgba(255,255,255,0.9)] text-primary shadow-[0_8px_20px_rgba(15,23,42,0.08)]'
- : 'text-secondary hover:bg-[rgba(255,255,255,0.58)] hover:text-primary'
-}`}
+ className={`mezon-tab${activeTab === tab.id ? ' mezon-tab--active' : ''}`}
  >
  <tab.icon className="h-4 w-4"/>
  {tab.label}
@@ -355,14 +349,12 @@ export default function ClubsPage() {
   ))}
   </nav>
   </div>
-  </PageToolbar>
+  </div>
 
   {/* Clubs Tab */}
   {activeTab === 'clubs' && (
   <PageSection>
   <DataTable
-  title="Каталог кружков"
-  description="Быстрый реестр кружков с редактированием карточки и удалением по общей модальной схеме."
   columns={columns}
   data={clubs}
   page={page}
@@ -385,7 +377,7 @@ export default function ClubsPage() {
  key={club.id}
  onClick={() => loadRatings(club)}
  className={`w-full p-4 text-left macos-transition ${
- selectedClubForRatings?.id === club.id ? 'bg-[rgba(10,132,255,0.08)]' : 'hover:bg-[rgba(255,255,255,0.5)]'
+ selectedClubForRatings?.id === club.id ? 'bg-[rgba(154,63,124,0.08)]' : 'hover:bg-[rgba(255,255,255,0.5)]'
 }`}
  >
  <div className="font-medium text-primary">{club.name}</div>
@@ -464,7 +456,7 @@ export default function ClubsPage() {
  key={club.id}
  onClick={() => loadReport(club)}
  className={`w-full p-4 text-left macos-transition ${
- selectedClubForReport?.id === club.id ? 'bg-[rgba(10,132,255,0.08)]' : 'hover:bg-[rgba(255,255,255,0.5)]'
+ selectedClubForReport?.id === club.id ? 'bg-[rgba(154,63,124,0.08)]' : 'hover:bg-[rgba(255,255,255,0.5)]'
 }`}
  >
  <div className="font-medium text-primary">{club.name}</div>
@@ -479,7 +471,7 @@ export default function ClubsPage() {
  <Card className="lg:col-span-2">
  {!selectedClubForReport ? (
  <div className="p-8 text-center text-secondary">
- <FileText className="mx-auto mb-4 h-12 w-12 text-[rgba(10,132,255,0.22)]"/>
+ <FileText className="mx-auto mb-4 h-12 w-12 text-[rgba(154,63,124,0.22)]"/>
  <p>Выберите кружок для просмотра отчёта</p>
  </div>
  ) : reportLoading ? (
@@ -493,11 +485,11 @@ export default function ClubsPage() {
  <p className="text-secondary">Педагог: {report.club.teacher}</p>
  
  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
- <div className="rounded-lg bg-[rgba(10,132,255,0.12)] p-4">
+ <div className="rounded-lg bg-[rgba(154,63,124,0.12)] p-4">
  <p className="text-sm text-macos-blue">Активных записей</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-primary">{report.enrollments.active}</p>
  </div>
- <div className="rounded-lg bg-[rgba(255,204,0,0.12)] p-4">
+ <div className="rounded-lg bg-[rgba(196,111,0,0.12)] p-4">
  <p className="text-sm text-[var(--macos-orange)]">В листе ожидания</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-primary">{report.enrollments.waiting}</p>
  </div>
@@ -510,15 +502,15 @@ export default function ClubsPage() {
  <div className="border-t border-[rgba(60,60,67,0.12)] pt-4">
  <h4 className="mb-3 font-semibold text-primary">Финансы</h4>
  <div className="grid grid-cols-3 gap-4">
- <div className="rounded-lg bg-[rgba(52,199,89,0.14)] p-4">
+ <div className="rounded-lg bg-[rgba(30,138,90,0.14)] p-4">
  <p className="text-sm text-[var(--macos-green)]">Доходы</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-primary">{currency.format(report.finances.income)}</p>
  </div>
- <div className="rounded-lg bg-[rgba(255,59,48,0.12)] p-4">
+ <div className="rounded-lg bg-[rgba(204,58,47,0.12)] p-4">
  <p className="text-sm text-[var(--macos-red)]">Расходы</p>
  <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-primary">{currency.format(report.finances.expense)}</p>
  </div>
- <div className={`rounded-lg p-4 ${report.finances.balance >= 0 ? 'bg-[rgba(52,199,89,0.14)]' : 'bg-[rgba(255,59,48,0.12)]'}`}>
+ <div className={`rounded-lg p-4 ${report.finances.balance >= 0 ? 'bg-[rgba(30,138,90,0.14)]' : 'bg-[rgba(204,58,47,0.12)]'}`}>
  <p className="text-sm text-secondary">Баланс</p>
  <p className={`text-[24px] font-bold tracking-[-0.025em] leading-tight ${report.finances.balance >= 0 ? 'text-[var(--macos-green)]' : 'text-[var(--macos-red)]'}`}>
  {currency.format(report.finances.balance)}
@@ -537,7 +529,7 @@ export default function ClubsPage() {
  onClose={() => setIsModalOpen(false)}
  title={editingClub ? 'Редактировать кружок' : 'Новый кружок'}
  eyebrow="Каталог кружков"
- description="Соберите карточку кружка так, чтобы администратору было удобно проверить педагога, описание, стоимость и лимит мест перед сохранением."
+ description="Стоимость и лимит мест влияют на запись детей."
  icon={<Users className="h-5 w-5"/>}
  size="lg"
  meta={editingClub ? <span className="mezon-badge macos-badge-neutral">{editingClub.name}</span> : <span className="mezon-badge">Создание</span>}
@@ -585,7 +577,7 @@ export default function ClubsPage() {
  </ModalNotice>
  </ModalSection>
 
- <ModalSection title="Параметры записи" description="Эти поля влияют на доступность кружка и коммерческие расчёты.">
+ <ModalSection title="Параметры записи">
  <div>
  <label className="mezon-form-label">Педагог *</label>
  <select
@@ -606,7 +598,7 @@ export default function ClubsPage() {
 
  <div className="grid gap-4 md:grid-cols-2">
  <div>
- <label className="mezon-form-label">Стоимость (UZS/мес) *</label>
+ <label className="mezon-form-label">Стоимость (сум/мес) *</label>
  <Input
  type="number"
  value={formData.cost}
@@ -654,7 +646,7 @@ export default function ClubsPage() {
  }
  >
  <form id={ratingFormId} onSubmit={handleRatingSubmit} className="mezon-modal-form">
- <ModalSection title="Новая оценка" description="Заполните участника, балл и комментарий. Это упростит последующий разбор отзывов.">
+ <ModalSection title="Новая оценка">
  <div>
  <label className="mezon-form-label">Ребёнок *</label>
  <select

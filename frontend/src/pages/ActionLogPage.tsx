@@ -97,7 +97,7 @@ export default function ActionLogPage() {
         title="Журнал действий"
         icon={<FileText className="h-5 w-5" />}
         meta={<span className="mezon-badge macos-badge-neutral">{filteredLogs.length} записей</span>}
-        description="Плотный аудит-реестр для просмотра действий пользователей и системных событий с быстрым поиском по действию, пользователю и деталям."
+        description="Действия пользователей и системные события. Поиск по действию, пользователю и деталям."
       />
 
       <PageToolbar>
@@ -115,9 +115,6 @@ export default function ActionLogPage() {
       </PageToolbar>
 
       <DataTable
-        title="Лента аудита"
-        description="Последние изменения, административные действия и системные события в едином реестре для разбора инцидентов."
-        toolbar={<span className="mezon-data-table__toolbar-pill">Всего: {logs.length}</span>}
         columns={columns}
         data={filteredLogs}
         page={1}

@@ -13,63 +13,55 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const base = [
-  "relative inline-flex items-center justify-center gap-2 font-medium select-none",
-  "transition-all duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] rounded-lg outline-none",
-  "disabled:opacity-40 disabled:pointer-events-none",
-  "active:scale-[0.97] touch-manipulation",
-  "tracking-[-0.01em] leading-none cursor-pointer",
+  "relative inline-flex items-center justify-center gap-2 font-medium select-none whitespace-nowrap",
+  "transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out outline-none",
+  "disabled:opacity-45 disabled:pointer-events-none",
+  "active:scale-[0.98] touch-manipulation cursor-pointer",
+  "focus-visible:ring-[3px] focus-visible:ring-accent/25",
 ].join(" ");
 
 const variants: Record<ButtonVariant, string> = {
   default: [
-    "bg-gradient-to-b from-[#0084FF] to-[#007AFF] text-white",
-    "shadow-[0_1px_2px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.25)]",
-    "hover:from-[#007AEE] hover:to-[#006DE0] hover:shadow-[0_2px_8px_rgba(0,122,255,0.35)]",
-    "active:from-[#0064D1] active:to-[#0058B8]",
-    "focus-visible:ring-2 focus-visible:ring-macos-blue/50 focus-visible:ring-offset-1",
+    "bg-accent text-white",
+    "shadow-[0_1px_2px_rgba(29,27,34,0.12)]",
+    "hover:bg-accent-hover active:bg-accent-active",
   ].join(" "),
   outline: [
-    "bg-surface-primary/80 backdrop-blur-md text-text-primary",
-    "border border-separator/80",
-    "shadow-[0_1px_2px_rgba(0,0,0,0.04),inset_0_1px_0_rgba(255,255,255,0.8)]",
-    "hover:bg-surface-primary hover:border-text-tertiary/40 hover:shadow-subtle",
-    "active:bg-fill-quaternary",
-    "focus-visible:ring-2 focus-visible:ring-macos-blue/50",
+    "bg-surface-primary text-text-primary",
+    "border border-border-field",
+    "shadow-[0_1px_1px_rgba(29,27,34,0.04)]",
+    "hover:bg-bg-inset hover:border-text-quaternary",
+    "active:bg-fill-tertiary",
   ].join(" "),
   glass: [
-    "bg-white/40 backdrop-blur-xl text-text-primary",
-    "border border-white/60",
-    "shadow-[0_4px_12px_rgba(0,0,0,0.03),inset_0_1px_0_rgba(255,255,255,0.9)]",
-    "hover:bg-white/60 hover:border-white/80",
-    "active:bg-white/30",
-    "focus-visible:ring-2 focus-visible:ring-macos-blue/50",
+    "bg-surface-primary text-text-primary",
+    "border border-border-card",
+    "hover:bg-bg-inset",
+    "active:bg-fill-tertiary",
   ].join(" "),
   ghost: [
-    "text-macos-blue bg-transparent",
-    "hover:bg-macos-blue/10 hover:text-macos-blue-hover",
-    "active:bg-macos-blue/15",
-    "focus-visible:ring-2 focus-visible:ring-macos-blue/50",
+    "text-text-secondary bg-transparent",
+    "hover:bg-fill-tertiary hover:text-text-primary",
+    "active:bg-fill-secondary",
   ].join(" "),
   secondary: [
     "bg-fill-tertiary text-text-primary",
-    "hover:bg-fill-secondary hover:text-text-primary",
+    "hover:bg-fill-secondary",
     "active:bg-fill-primary",
-    "focus-visible:ring-2 focus-visible:ring-macos-blue/50",
   ].join(" "),
   destructive: [
-    "bg-gradient-to-b from-[#FF453A] to-[#FF3B30] text-white",
-    "shadow-[0_1px_2px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.25)]",
-    "hover:from-[#E8342A] hover:to-[#D92C23] hover:shadow-[0_2px_8px_rgba(255,59,48,0.35)]",
-    "active:from-[#C5221F] active:to-[#B41B18]",
-    "focus-visible:ring-2 focus-visible:ring-macos-red/50",
+    "bg-macos-red text-white",
+    "shadow-[0_1px_2px_rgba(29,27,34,0.12)]",
+    "hover:bg-macos-red-hover active:bg-macos-red-active",
+    "focus-visible:ring-macos-red/25",
   ].join(" "),
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: "text-[12px] px-2.5 py-1 min-h-[28px] rounded-md",
-  md: "text-[13px] px-3.5 py-1.5 min-h-[32px] rounded-lg",
-  lg: "text-[14px] px-5 py-2.5 min-h-[40px] rounded-xl font-semibold",
-  icon: "h-8 w-8 px-0 rounded-lg flex items-center justify-center",
+  sm: "text-[12.5px] px-2.5 h-8 rounded-md [&_svg]:h-3.5 [&_svg]:w-3.5",
+  md: "text-[13.5px] px-3.5 h-9 rounded-lg",
+  lg: "text-[14px] px-5 h-11 rounded-lg font-semibold",
+  icon: "h-9 w-9 px-0 rounded-lg",
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(

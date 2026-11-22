@@ -1,13 +1,21 @@
 import { useState, useCallback} from 'react';
-import { Settings, Pencil, X, RefreshCw, RotateCcw, LayoutDashboard } from 'lucide-react';
+import { Settings, Pencil, X, RefreshCw, RotateCcw } from 'lucide-react';
 import { Button} from '../components/ui/button';
 import { useDashboardPreferences} from '../hooks/useDashboardPreferences';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
-import DashboardOverview from '../components/dashboard/DashboardOverview';
+import DashboardCover from '../components/dashboard/DashboardCover';
 import PersonalizationPanel from '../components/dashboard/PersonalizationPanel';
 import { ErrorState } from '../components/ui/EmptyState';
-import { PageHeader, PageSection, PageStack } from '../components/ui/page';
+import { PageSection, PageStack } from '../components/ui/page';
 import type { LayoutItem, SavedView} from '../types/dashboard';
+import { useAuth } from '../hooks/useAuth';
+
+const getGreeting = (hour: number) => {
+  if (hour < 5) return 'Доброй ночи';
+  if (hour < 12) return 'Доброе утро';
+  if (hour < 18) return 'Добрый день';
+  return 'Добрый вечер';
+};
 
 export default function DashboardPage() {
  const {
@@ -21,6 +29,8 @@ export default function DashboardPage() {
  refetch,
 } = useDashboardPreferences();
 
+ const { user } = useAuth();
+ const greeting = [getGreeting(new Date().getHours()), user?.employee?.firstName].filter(Boolean).join(', ');
  const [isEditMode, setIsEditMode] = useState(false);
  const [isPanelOpen, setIsPanelOpen] = useState(false);
  const activeView = preferences?.savedViews.find(view => view.id === preferences.activeView) ?? null;
@@ -119,57 +129,36 @@ export default function DashboardPage() {
 
   return (
     <PageStack className="dashboard-root">
-      <PageHeader
-        eyebrow="Рабочее место"
-        title="Операционный дашборд"
-        icon={<LayoutDashboard className="h-5 w-5" />}
-        meta={
-          activeView ? (
-            <span className="mezon-badge macos-badge-neutral">Вид: {activeView.name}</span>
-          ) : (
-            <span className="mezon-badge">Живые показатели</span>
-          )
-        }
-        description="Главные сигналы по школе, быстрые действия и рабочие виджеты в одном ритме. Панель стала плотнее, чище и лучше приспособлена для ежедневных операторских сценариев."
-        actions={
-          <>
-          <Button variant="outline" size="sm" onClick={refetch} title="Обновить данные">
+      <DashboardCover greeting={greeting} overview={bootstrap.overview} />
+
+      <div className="mezon-section-head">
+        <h2 className="mezon-section-head__title">
+          Рабочие виджеты
+          {activeView ? <span className="mezon-section-head__hint">Вид: {activeView.name}</span> : null}
+          {isEditMode ? <span className="mezon-section-head__hint">Перетаскивайте карточки за заголовок</span> : null}
+        </h2>
+        <div className="mezon-section-head__actions">
+          <Button variant="ghost" size="icon" onClick={refetch} title="Обновить данные" aria-label="Обновить данные">
             <RefreshCw className="h-4 w-4" />
           </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={resetPreferences}
-            title="Сбросить расположение виджетов к рекомендованному"
-            className="text-text-secondary hover:text-text-primary"
-          >
-            <RotateCcw className="h-4 w-4 mr-1.5" />
-            Сбросить вид
+          <Button variant="ghost" size="sm" onClick={resetPreferences} title="Вернуть рекомендованное расположение">
+            <RotateCcw className="h-4 w-4" />
+            <span className="hidden sm:inline">Сбросить</span>
           </Button>
-
           <Button
             variant={isEditMode ? 'default' : 'outline'}
             size="sm"
             onClick={() => setIsEditMode(prev => !prev)}
           >
-            {isEditMode ? <X className="h-4 w-4 mr-1" /> : <Pencil className="h-4 w-4 mr-1" />}
-            {isEditMode ? 'Готово' : 'Редактировать'}
+            {isEditMode ? <X className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+            <span className="hidden sm:inline">{isEditMode ? 'Готово' : 'Редактировать'}</span>
           </Button>
-
-          <Button variant="outline" size="sm" onClick={() => setIsPanelOpen(true)}>
-            <Settings className="h-4 w-4 mr-1" />
-            Настроить
+          <Button variant="outline" size="sm" onClick={() => setIsPanelOpen(true)} aria-label="Настроить виджеты">
+            <Settings className="h-4 w-4" />
+            <span className="hidden sm:inline">Настроить</span>
           </Button>
-          </>
-        }
-      />
-
-      {bootstrap.overview && (
-        <PageSection inset>
-          <DashboardOverview overview={bootstrap.overview} />
-        </PageSection>
-      )}
+        </div>
+      </div>
 
       <DashboardLayout
         preferences={preferences}

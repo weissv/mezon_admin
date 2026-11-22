@@ -46,7 +46,7 @@ export function DocumentTemplateForm({ initialData, onSuccess, onCancel}: Docume
 
  return (
  <form onSubmit={handleSubmit(onSubmit)} className="mezon-modal-form">
- <ModalSection title="Параметры шаблона" description="Название и содержание должны быть понятными, чтобы сотрудники быстро выбирали нужный шаблон из списка.">
+ <ModalSection title="Параметры шаблона">
  <div>
  <label className="mezon-form-label">Название шаблона</label>
  <Input {...register('name')} placeholder="Договор стандартный"/>

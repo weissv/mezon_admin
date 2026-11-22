@@ -156,7 +156,6 @@ export function UserForm({ initialData, onSuccess, onCancel }: UserFormProps) {
 
       <ModalSection
         title="Роль и доступ"
-        description="Роль определяет набор доступных модулей и операций. Назначайте её осознанно, чтобы не расширять права без необходимости."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -170,7 +169,7 @@ export function UserForm({ initialData, onSuccess, onCancel }: UserFormProps) {
             </select>
             <FormError message={errors.role?.message} />
           </div>
-          <div className="rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.78)] p-4">
+          <div className="rounded-xl border border-border-card bg-bg-inset p-4">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-tint-blue text-macos-blue">
                 {isEditing ? <Shield className="h-5 w-5" /> : <LockKeyhole className="h-5 w-5" />}
@@ -202,11 +201,11 @@ export function UserForm({ initialData, onSuccess, onCancel }: UserFormProps) {
           <div>
             <label className="mezon-form-label">Сотрудник</label>
             {isLoadingEmployees ? (
-              <div className="rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.78)] p-4 text-sm text-secondary">
+              <div className="rounded-xl border border-border-card bg-bg-inset p-4 text-sm text-secondary">
                 Загружаем список сотрудников...
               </div>
             ) : availableEmployees.length === 0 ? (
-              <div className="rounded-[18px] border border-[rgba(255,149,0,0.24)] bg-[rgba(255,149,0,0.08)] p-4 text-sm text-secondary">
+              <div className="rounded-[18px] border border-[rgba(196,111,0,0.24)] bg-[rgba(196,111,0,0.08)] p-4 text-sm text-secondary">
                 Нет доступных сотрудников без учётной записи. Сначала добавьте сотрудника в разделе «Сотрудники».
               </div>
             ) : (
@@ -223,7 +222,7 @@ export function UserForm({ initialData, onSuccess, onCancel }: UserFormProps) {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-            <div className="rounded-[18px] border border-[rgba(15,23,42,0.08)] bg-[rgba(255,255,255,0.78)] p-4">
+            <div className="rounded-xl border border-border-card bg-bg-inset p-4">
               <div className="mb-3 flex items-center gap-2">
                 <UserRound className="h-4 w-4 text-macos-blue" />
                 <p className="text-[13px] font-semibold tracking-[-0.01em] text-primary">Привязанный сотрудник</p>
@@ -235,7 +234,7 @@ export function UserForm({ initialData, onSuccess, onCancel }: UserFormProps) {
               </p>
             </div>
 
-            <div className="rounded-[18px] border border-[rgba(10,132,255,0.18)] bg-[rgba(10,132,255,0.06)] p-4">
+            <div className="rounded-[18px] border border-[rgba(154,63,124,0.18)] bg-[rgba(154,63,124,0.06)] p-4">
               <div className="mb-3 flex items-center gap-2">
                 <MessageCircle className="h-4 w-4 text-macos-blue" />
                 <p className="text-[13px] font-semibold tracking-[-0.01em] text-primary">Telegram уведомления</p>

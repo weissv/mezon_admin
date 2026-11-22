@@ -11,10 +11,10 @@ interface PageHeaderProps extends HTMLAttributes<HTMLElement> {
 }
 
 export function PageHeader({
-  eyebrow,
+  eyebrow: _eyebrow,
   title,
   description,
-  icon,
+  icon: _icon,
   meta,
   actions,
   className,
@@ -23,9 +23,9 @@ export function PageHeader({
   return (
     <header className={clsx("mezon-page-header", className)} {...props}>
       <div className="mezon-page-header__content">
-        {icon ? <div className="mezon-page-header__icon">{icon}</div> : null}
         <div className="min-w-0">
-          {eyebrow ? <p className="mezon-page-header__eyebrow">{eyebrow}</p> : null}
+          {/* `eyebrow` и `icon` принимаются для совместимости, но не выводятся:
+              раздел уже назван в хлебных крошках, а его иконка — в боковом меню. */}
           <div className="mezon-page-header__title-row">
             <h1 className="mezon-page-header__title">{title}</h1>
             {meta ? <div className="mezon-page-header__meta">{meta}</div> : null}

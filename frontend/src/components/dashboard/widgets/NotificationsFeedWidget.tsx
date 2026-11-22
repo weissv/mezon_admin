@@ -16,11 +16,11 @@ interface NotificationsFeedData {
 }
 
 const TYPE_CFG: Record<string, { icon: typeof Bell; bg: string; color: string }> = {
-  info:    { icon: Info,          bg: '#EFF6FF', color: '#3B82F6' },
-  warning: { icon: AlertTriangle, bg: '#FFFBEB', color: '#D97706' },
-  success: { icon: CheckCircle,   bg: '#ECFDF5', color: '#10B981' },
-  error:   { icon: XCircle,       bg: '#FEF2F2', color: '#EF4444' },
-  default: { icon: Bell,          bg: '#F8FAFC', color: '#64748B' },
+  info:    { icon: Info,          bg: 'var(--tint-blue)', color: 'var(--color-blue)' },
+  warning: { icon: AlertTriangle, bg: 'var(--tint-orange)', color: 'var(--color-orange)' },
+  success: { icon: CheckCircle,   bg: 'var(--tint-green)', color: 'var(--color-green)' },
+  error:   { icon: XCircle,       bg: 'var(--tint-red)', color: 'var(--color-red)' },
+  default: { icon: Bell,          bg: 'var(--fill-quaternary)', color: 'var(--text-tertiary)' },
 };
 
 export default function NotificationsFeedWidget({ data }: { data: NotificationsFeedData | undefined }) {
@@ -29,9 +29,9 @@ export default function NotificationsFeedWidget({ data }: { data: NotificationsF
   const notifications = data.notifications ?? [];
 
   return (
-    <div className="flex flex-col gap-2 h-full">
+    <div className="flex flex-col gap-1 h-full">
       {(data.unreadCount ?? 0) > 0 && (
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-tint-blue/80 dark:bg-blue-950/40 text-macos-blue text-[11px] font-semibold self-start border border-macos-blue/15">
+        <div className="inline-flex items-center gap-1.5 px-2 h-6 rounded-md bg-accent-tint text-accent text-[12px] font-medium self-start">
           <Bell className="h-3 w-3" />
           <span>{data.unreadCount} непрочитанных</span>
         </div>
@@ -48,32 +48,28 @@ export default function NotificationsFeedWidget({ data }: { data: NotificationsF
           return (
             <div
               key={n.id}
-              className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-[12px] ${
-                !n.read
-                  ? 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-200/60 dark:border-blue-900/40'
-                  : 'bg-surface-primary/70 dark:bg-slate-800/40 border-separator/30 hover:bg-surface-primary'
-              }`}
+              className="flex items-center gap-3 py-2.5 border-b border-separator last:border-b-0 text-[13px]"
             >
               <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border border-black/[0.04] dark:border-white/[0.06]"
+                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                 style={{ background: cfg.bg }}
               >
                 <Icon className="h-3.5 w-3.5" style={{ color: cfg.color }} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-macos-blue shrink-0" />}
-                  <p className={`truncate leading-tight text-text-primary ${!n.read ? 'font-bold' : 'font-medium'}`}>
+                  {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" />}
+                  <p className={`truncate leading-tight text-text-primary ${!n.read ? 'font-semibold' : 'font-medium text-text-secondary'}`}>
                     {n.title}
                   </p>
                 </div>
                 {n.body && (
-                  <p className="text-[10px] text-text-tertiary truncate mt-0.5 leading-tight">
+                  <p className="text-[11px] text-text-tertiary truncate mt-0.5 leading-tight">
                     {n.body}
                   </p>
                 )}
               </div>
-              <span className="text-[10px] text-text-tertiary tabular-nums whitespace-nowrap shrink-0">
+              <span className="text-[11px] text-text-tertiary tabular-nums whitespace-nowrap shrink-0">
                 {new Date(n.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>

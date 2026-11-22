@@ -38,7 +38,7 @@ export default function MenuTodayWidget({ data }: { data: MenuTodayData | undefi
   return (
     <div className="flex flex-col gap-3 h-full">
       {/* Meals header card */}
-      <div className="p-3 rounded-xl bg-surface-primary dark:bg-slate-800/60 border border-separator/40 shadow-subtle flex items-center justify-between text-[12px]">
+      <div className="p-3 rounded-xl border border-separator flex items-center justify-between text-[12px]">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
             <UtensilsCrossed className="h-3.5 w-3.5" />
@@ -59,7 +59,7 @@ export default function MenuTodayWidget({ data }: { data: MenuTodayData | undefi
       <div className="flex flex-col gap-2.5 flex-1">
         {grouped.map(group => (
           <div key={group.type} className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary">
               {group.label}
             </span>
             <div className="flex flex-wrap gap-1.5">

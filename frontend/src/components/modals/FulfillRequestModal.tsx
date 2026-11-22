@@ -249,7 +249,7 @@ export function FulfillRequestModal({
                             {item.name}
                           </span>
                           <span
-                            className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                            className={`text-[11px] font-bold uppercase px-1.5 py-0.5 rounded ${
                               itemCategoryColors[item.category as keyof typeof itemCategoryColors] ||
                               'bg-gray-100 text-gray-700'
                             }`}
@@ -284,7 +284,7 @@ export function FulfillRequestModal({
                       {/* Поле ввода фактически к выдаче */}
                       <div className="flex items-center gap-2 shrink-0">
                         <div className="w-28">
-                          <label className="block text-[10px] uppercase font-bold text-text-tertiary mb-0.5">
+                          <label className="block text-[11px] uppercase font-bold text-text-tertiary mb-0.5">
                             К выдаче ({item.unit})
                           </label>
                           <Input
@@ -313,7 +313,7 @@ export function FulfillRequestModal({
                             type="button"
                             onClick={() => handleSetMax(item.itemId)}
                             disabled={item.inStock <= 0}
-                            className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-fill-tertiary hover:bg-fill-secondary text-text-secondary disabled:opacity-30"
+                            className="px-1.5 py-0.5 text-[11px] font-semibold rounded bg-fill-tertiary hover:bg-fill-secondary text-text-secondary disabled:opacity-30"
                             title="Выдать максимум возможного"
                           >
                             Макс
@@ -321,7 +321,7 @@ export function FulfillRequestModal({
                           <button
                             type="button"
                             onClick={() => handleSetZero(item.itemId)}
-                            className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-fill-tertiary hover:bg-fill-secondary text-text-secondary"
+                            className="px-1.5 py-0.5 text-[11px] font-semibold rounded bg-fill-tertiary hover:bg-fill-secondary text-text-secondary"
                             title="Не выдавать (0)"
                           >
                             0

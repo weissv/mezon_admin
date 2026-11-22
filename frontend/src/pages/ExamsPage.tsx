@@ -133,7 +133,7 @@ export default function ExamsPage() {
        <PageHeader
          eyebrow="Exams · контроль"
          title="Контрольные работы"
-         description="Создавайте, публикуйте и закрывайте контрольные в едином плотном реестре с быстрым переходом к редактированию и результатам."
+         description="Создание, публикация и результаты контрольных работ."
          icon={<FileText className="h-5 w-5" />}
          meta={<span className="mezon-badge macos-badge-neutral">{filteredExams.length} записей</span>}
          actions={

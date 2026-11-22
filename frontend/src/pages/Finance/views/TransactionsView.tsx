@@ -18,12 +18,9 @@ import {
  Building2,
  ChevronDown,
 } from"lucide-react";
+import { sumFormatter } from "../../../lib/utils";
 
-const currency = new Intl.NumberFormat("uz-UZ", {
- style:"currency",
- currency:"UZS",
- maximumFractionDigits: 0,
-});
+const currency = sumFormatter;
 
 type Filters = {
  channel: string;
@@ -124,7 +121,7 @@ export default function TransactionsView() {
  <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full ${
  row.type ==="INCOME"
  ?"bg-emerald-50 text-emerald-700"
- :"bg-[rgba(255,59,48,0.06)] text-macos-red"
+ :"bg-[rgba(204,58,47,0.06)] text-macos-red"
 }`}>
  {row.type ==="INCOME"? <ArrowUpRight className="h-3 w-3"/> : <ArrowDownRight className="h-3 w-3"/>}
  {FINANCE_TYPES[row.type]}
@@ -234,7 +231,7 @@ export default function TransactionsView() {
  <Filter className="h-4 w-4 mr-1"/>
  Фильтры
  {activeFilterCount > 0 && (
- <span className="absolute -top-1.5 -right-1.5 bg-tint-blue0 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
+ <span className="absolute -top-1.5 -right-1.5 bg-tint-blue0 text-white text-[11px] w-4 h-4 rounded-full flex items-center justify-center">
  {activeFilterCount}
  </span>
  )}

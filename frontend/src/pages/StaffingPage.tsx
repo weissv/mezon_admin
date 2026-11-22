@@ -261,7 +261,7 @@ export default function StaffingPage() {
   <PageHeader
   eyebrow="HR · штат"
   title="Штатное расписание"
-  description="Контроль укомплектованности, штатной таблицы и фактической нагрузки сотрудников в одном плотном HR-экране."
+  description="Штатная таблица, укомплектованность и фактическая нагрузка сотрудников."
   icon={<Users className="h-5 w-5"/>}
   meta={<span className="mezon-badge macos-badge-neutral">{tabLabels[activeTab]}</span>}
   actions={<div className="flex gap-2">
@@ -277,77 +277,49 @@ export default function StaffingPage() {
   </div>}
   />
 
-  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-  <Card>
- <div className="p-4 flex items-center gap-4">
- <div className="p-3 bg-[rgba(0,122,255,0.12)] rounded-full">
- <Users className="h-6 w-6 text-macos-blue"/>
- </div>
- <div>
- <p className="text-sm text-secondary">По штату</p>
- <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight">{summary.totalRequired.toFixed(1)} ставок</p>
- </div>
- </div>
- </Card>
- <Card>
- <div className="p-4 flex items-center gap-4">
- <div className="p-3 bg-[rgba(52,199,89,0.12)] rounded-full">
- <CheckCircle2 className="h-6 w-6 text-macos-green"/>
- </div>
- <div>
- <p className="text-sm text-secondary">Фактически</p>
- <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight">{summary.totalCurrent.toFixed(1)} ставок</p>
- </div>
- </div>
- </Card>
- <Card>
- <div className="p-4 flex items-center gap-4">
- <div className={`p-3 rounded-full ${summary.totalDeficit > 0 ? 'bg-[rgba(255,59,48,0.12)]' : 'bg-[rgba(52,199,89,0.12)]'}`}>
- {summary.totalDeficit > 0 ? (
- <TrendingDown className="h-6 w-6 text-macos-red"/>
- ) : (
- <TrendingUp className="h-6 w-6 text-macos-green"/>
- )}
- </div>
- <div>
- <p className="text-sm text-secondary">Дефицит</p>
- <p className={`text-[24px] font-bold tracking-[-0.025em] leading-tight ${summary.totalDeficit > 0 ? 'text-macos-red' : 'text-macos-green'}`}>
- {summary.totalDeficit > 0 ? `-${summary.totalDeficit.toFixed(1)}`: '0'} ставок
- </p>
- </div>
- </div>
-  </Card>
+  <dl className="mezon-stats">
+  <div className="mezon-stat">
+  <dt className="mezon-stat__label">По штату</dt>
+  <dd className="mezon-stat__value">{summary.totalRequired.toFixed(1)} <span className="text-[14px] text-tertiary">ставок</span></dd>
   </div>
+  <div className="mezon-stat">
+  <dt className="mezon-stat__label">Занято</dt>
+  <dd className="mezon-stat__value">{summary.totalCurrent.toFixed(1)} <span className="text-[14px] text-tertiary">ставок</span></dd>
+  </div>
+  <div className="mezon-stat">
+  <dt className="mezon-stat__label">
+  <span className={`mezon-filter-chip__dot ${summary.totalDeficit > 0 ? 'mezon-filter-chip__dot--danger' : 'mezon-filter-chip__dot--success'}`} />
+  {summary.totalDeficit > 0 ? 'Не хватает' : 'Дефицита нет'}
+  </dt>
+  <dd className={`mezon-stat__value ${summary.totalDeficit > 0 ? 'text-text-danger' : ''}`}>{summary.totalDeficit > 0 ? summary.totalDeficit.toFixed(1) : '0'} <span className="text-[14px] text-tertiary">ставок</span></dd>
+  </div>
+  </dl>
 
   <PageToolbar className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-  <div className="flex gap-2">
- <Button
- variant={activeTab === 'table' ? 'default' : 'outline'}
+  <div className="mezon-tabs">
+  <button type="button" className={`mezon-tab${activeTab === 'table' ? ' mezon-tab--active' : ''}`}
  onClick={() => setActiveTab('table')}
  >
  Штатная таблица
- </Button>
- <Button
- variant={activeTab === 'report' ? 'default' : 'outline'}
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'report' ? ' mezon-tab--active' : ''}`}
  onClick={() => setActiveTab('report')}
  >
- <BarChart3 className="mr-2 h-4 w-4"/>
+ <BarChart3 className="h-4 w-4"/>
  Отчёт
- </Button>
- <Button
- variant={activeTab === 'employees' ? 'default' : 'outline'}
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'employees' ? ' mezon-tab--active' : ''}`}
  onClick={() => setActiveTab('employees')}
  >
- <UserCheck className="mr-2 h-4 w-4"/>
+ <UserCheck className="h-4 w-4"/>
  По сотрудникам
- </Button>
- <Button
-  variant={activeTab === 'insights' ? 'default' : 'outline'}
+ </button>
+ <button type="button" className={`mezon-tab${activeTab === 'insights' ? ' mezon-tab--active' : ''}`}
   onClick={() => setActiveTab('insights')}
   >
-  <Database className="mr-2 h-4 w-4"/>
+  <Database className="h-4 w-4"/>
   Графики и учёт 1С
-  </Button>
+  </button>
  </div>
  <div className="relative w-full sm:w-64">
  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-tertiary"/>
@@ -392,17 +364,17 @@ export default function StaffingPage() {
  <div className="flex items-center gap-3">
  <p className="font-medium">{item.position}</p>
  {deficit > 0 && (
- <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(255,59,48,0.12)] text-macos-red rounded text-xs">
+ <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(204,58,47,0.12)] text-macos-red rounded text-xs">
  -{deficit}
  </span>
  )}
  {deficit < 0 && (
- <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(0,122,255,0.12)] text-macos-blue rounded text-xs">
+ <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(154,63,124,0.12)] text-macos-blue rounded text-xs">
  +{Math.abs(deficit)}
  </span>
  )}
  {deficit === 0 && currentRate > 0 && (
- <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(52,199,89,0.12)] text-macos-green rounded text-xs">
+ <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(30,138,90,0.12)] text-macos-green rounded text-xs">
  <CheckCircle2 className="h-3 w-3 mr-1"/>
  Укомплектовано
  </span>
@@ -420,8 +392,8 @@ export default function StaffingPage() {
  <div className="mt-2 h-2 bg-fill-secondary rounded-full overflow-hidden w-48">
  <div 
  className={`h-full macos-transition ${
- currentRate >= item.requiredRate ? 'bg-[rgba(52,199,89,0.06)]0' : 
- currentRate >= item.requiredRate * 0.7 ? 'bg-[rgba(255,204,0,0.06)]0' : 'bg-[rgba(255,59,48,0.06)]0'
+ currentRate >= item.requiredRate ? 'bg-[rgba(30,138,90,0.06)]0' : 
+ currentRate >= item.requiredRate * 0.7 ? 'bg-[rgba(196,111,0,0.06)]0' : 'bg-[rgba(204,58,47,0.06)]0'
 }`}
  style={{ width: `${Math.min(100, (currentRate / item.requiredRate) * 100)}%`}}
  />
@@ -442,7 +414,7 @@ export default function StaffingPage() {
  <Button
  variant="ghost"
  size="sm"
- className="text-macos-red hover:text-macos-red hover:bg-[rgba(255,59,48,0.06)]"
+ className="text-macos-red hover:text-macos-red hover:bg-[rgba(204,58,47,0.06)]"
  onClick={() => openDeleteConfirm(item)}
  >
  <Trash2 className="h-4 w-4"/>
@@ -506,8 +478,8 @@ export default function StaffingPage() {
  <div className="flex-1 h-2 bg-fill-secondary rounded-full overflow-hidden">
  <div 
  className={`h-full macos-transition ${
- percentage >= 100 ? 'bg-[rgba(52,199,89,0.06)]0' : 
- percentage >= 70 ? 'bg-[rgba(255,204,0,0.06)]0' : 'bg-[rgba(255,59,48,0.06)]0'
+ percentage >= 100 ? 'bg-[rgba(30,138,90,0.06)]0' : 
+ percentage >= 70 ? 'bg-[rgba(196,111,0,0.06)]0' : 'bg-[rgba(204,58,47,0.06)]0'
 }`}
  style={{ width: `${Math.min(100, percentage)}%`}}
  />
@@ -517,17 +489,17 @@ export default function StaffingPage() {
  </td>
  <td className="px-4 py-3 text-center">
  {item.deficit > 0 ? (
- <span className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(255,59,48,0.12)] text-macos-red rounded-full text-xs">
+ <span className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(204,58,47,0.12)] text-macos-red rounded-full text-xs">
  <AlertTriangle className="h-3 w-3"/>
  Недостаток
  </span>
  ) : item.deficit < 0 ? (
- <span className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(0,122,255,0.12)] text-macos-blue rounded-full text-xs">
+ <span className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(154,63,124,0.12)] text-macos-blue rounded-full text-xs">
  <TrendingUp className="h-3 w-3"/>
  Избыток
  </span>
  ) : (
- <span className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(52,199,89,0.12)] text-macos-green rounded-full text-xs">
+ <span className="inline-flex items-center gap-1 px-2 py-1 bg-[rgba(30,138,90,0.12)] text-macos-green rounded-full text-xs">
  <CheckCircle2 className="h-3 w-3"/>
  Укомплектовано
  </span>
@@ -568,17 +540,17 @@ export default function StaffingPage() {
  <div className="flex items-center justify-between mb-3">
  <h3 className="font-semibold">{item.position}</h3>
  {deficit > 0 && (
- <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(255,59,48,0.12)] text-macos-red rounded text-xs">
+ <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(204,58,47,0.12)] text-macos-red rounded text-xs">
  -{deficit}
  </span>
  )}
  {deficit < 0 && (
- <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(0,122,255,0.12)] text-macos-blue rounded text-xs">
+ <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(154,63,124,0.12)] text-macos-blue rounded text-xs">
  +{Math.abs(deficit)}
  </span>
  )}
  {deficit === 0 && currentRate > 0 && (
- <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(52,199,89,0.12)] text-macos-green rounded text-xs">
+ <span className="inline-flex items-center px-2 py-0.5 bg-[rgba(30,138,90,0.12)] text-macos-green rounded text-xs">
  <CheckCircle2 className="h-3 w-3"/>
  </span>
  )}
@@ -649,7 +621,7 @@ export default function StaffingPage() {
  {/* Delete Confirmation Modal */}
  <Modal isOpen={deleteConfirm.open} onClose={() => setDeleteConfirm({ open: false, item: null})} title="Подтверждение удаления">
  <div className="p-4 space-y-4">
- <div className="flex items-start gap-3 p-4 bg-[rgba(255,59,48,0.06)] border border-red-200 rounded-lg">
+ <div className="flex items-start gap-3 p-4 bg-[rgba(204,58,47,0.06)] border border-red-200 rounded-lg">
  <AlertTriangle className="h-6 w-6 text-macos-red flex-shrink-0 mt-0.5"/>
  <div>
  <h4 className="font-semibold text-red-800">Внимание!</h4>
@@ -699,19 +671,19 @@ export default function StaffingPage() {
  <p className="text-lg font-bold">{currentRate} / {requiredRate} ставок</p>
  </div>
  {deficit > 0 && (
- <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-[rgba(255,59,48,0.12)] text-macos-red rounded-full text-[11px] font-medium uppercase tracking-widest">
+ <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-[rgba(204,58,47,0.12)] text-macos-red rounded-full text-[11px] font-medium uppercase tracking-widest">
  <AlertTriangle className="h-4 w-4"/>
  Не хватает {deficit}
  </span>
  )}
  {deficit < 0 && (
- <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-[rgba(0,122,255,0.12)] text-macos-blue rounded-full text-[11px] font-medium uppercase tracking-widest">
+ <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-[rgba(154,63,124,0.12)] text-macos-blue rounded-full text-[11px] font-medium uppercase tracking-widest">
  <TrendingUp className="h-4 w-4"/>
  Избыток {Math.abs(deficit)}
  </span>
  )}
  {deficit === 0 && currentRate > 0 && (
- <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-[rgba(52,199,89,0.12)] text-macos-green rounded-full text-[11px] font-medium uppercase tracking-widest">
+ <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-[rgba(30,138,90,0.12)] text-macos-green rounded-full text-[11px] font-medium uppercase tracking-widest">
  <CheckCircle2 className="h-4 w-4"/>
  Укомплектовано
  </span>
@@ -728,7 +700,7 @@ export default function StaffingPage() {
  {positionEmployees.map((emp) => (
  <div key={emp.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-fill-quaternary">
  <div className="flex items-center gap-3">
- <div className="w-10 h-10 bg-[rgba(0,122,255,0.12)] rounded-full flex items-center justify-center">
+ <div className="w-10 h-10 bg-[rgba(154,63,124,0.12)] rounded-full flex items-center justify-center">
  <span className="text-macos-blue font-medium">
  {emp.firstName[0]}{emp.lastName[0]}
  </span>

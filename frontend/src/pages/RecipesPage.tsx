@@ -4,7 +4,8 @@ import { useApi} from '../hooks/useApi';
 import { DataTable, Column} from '../components/DataTable/DataTable';
 import { Button} from '../components/ui/button';
 import { Modal, ModalActions, ModalNotice, ModalSection, ModalStat, ModalGrid} from '../components/Modal';
-import { PlusCircle, ChefHat, Apple, AlertTriangle} from 'lucide-react';
+import { PlusCircle, ChefHat, Apple, AlertTriangle, Pencil, Trash2 } from "lucide-react";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 import { Ingredient, Dish, DishNutrition} from '../types/recipe';
 import { IngredientForm} from '../components/forms/IngredientForm';
 import { DishForm} from '../components/forms/DishForm';
@@ -19,7 +20,7 @@ export default function RecipesPage() {
   <PageHeader
   eyebrow="Kitchen · справочник"
   title="Блюда"
-  description="Единый реестр блюд и ингредиентов для кухни: переключение между сущностями, быстрый CRUD и просмотр КБЖУ."
+  description="Справочник блюд и ингредиентов с КБЖУ."
   icon={viewMode === 'dishes' ? <ChefHat className="h-5 w-5"/> : <Apple className="h-5 w-5"/>}
   meta={<span className="mezon-badge macos-badge-neutral">{viewMode === 'dishes' ? 'Блюда' : 'Ингредиенты'}</span>}
   />
@@ -111,14 +112,10 @@ function DishesView() {
  key: 'actions',
  header: 'Действия',
  render: (row) => (
- <div className="flex gap-2">
- <Button variant="outline"size="sm"onClick={() => handleEdit(row)}>
- Редактировать
- </Button>
- <Button variant="destructive"size="sm"onClick={() => openDeleteModal(row)}>
- Удалить
- </Button>
- </div>
+ <RowActions>
+ <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
+ <RowAction label="Удалить" tone="danger" icon={<Trash2 />} onClick={() => openDeleteModal(row)} />
+ </RowActions>
  ),
 },
  ];
@@ -145,7 +142,7 @@ function DishesView() {
   onClose={() => setIsModalOpen(false)}
   title={editingDish ? 'Редактировать блюдо' : 'Новое блюдо'}
   eyebrow="Каталог блюд"
-  description="Соберите карточку блюда так, чтобы кухня и администратор быстро проверили категорию и состав."
+  description="Состав блюда используется для расчёта КБЖУ и закупок."
   icon={<ChefHat className="h-5 w-5" />}
   footer={
   <ModalActions>
@@ -270,14 +267,10 @@ function IngredientsView() {
  key: 'actions',
  header: 'Действия',
  render: (row) => (
- <div className="flex gap-2">
- <Button variant="outline"size="sm"onClick={() => handleEdit(row)}>
- Редактировать
- </Button>
- <Button variant="destructive"size="sm"onClick={() => openDeleteModal(row)}>
- Удалить
- </Button>
- </div>
+ <RowActions>
+ <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
+ <RowAction label="Удалить" tone="danger" icon={<Trash2 />} onClick={() => openDeleteModal(row)} />
+ </RowActions>
  ),
 },
  ];
@@ -304,7 +297,7 @@ function IngredientsView() {
   onClose={() => setIsModalOpen(false)}
   title={editingIngredient ? 'Редактировать ингредиент' : 'Новый ингредиент'}
   eyebrow="Каталог ингредиентов"
-  description="Поддерживайте справочник ингредиентов в одном формате для кухни и отчётности."
+  description="Ингредиенты используются в блюдах и расчёте закупок."
   icon={<Apple className="h-5 w-5" />}
   footer={<ModalActions><Button variant="outline" onClick={() => setIsModalOpen(false)}>Отмена</Button></ModalActions>}
   >

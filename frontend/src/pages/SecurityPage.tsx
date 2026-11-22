@@ -14,7 +14,8 @@ import { DataTable} from '../components/DataTable/DataTable';
 import { EmptyListState } from '../components/ui/EmptyState';
 import { LoadingCard } from '../components/ui/LoadingState';
 import { PageHeader, PageStack, PageToolbar } from '../components/ui/page';
-import { Trash2, AlertCircle, Edit, Plus, Filter, Shield} from 'lucide-react';
+import { Trash2, AlertCircle, Edit, Plus, Filter, Shield, Pencil } from "lucide-react";
+import { RowAction, RowActions } from "../components/ui/RowActions";
 
 const selectClassName = 'mezon-field';
 const textareaClassName = 'mezon-field min-h-[112px] resize-y';
@@ -27,10 +28,10 @@ const eventTypeLabels: Record<string, string> = {
 };
 
 const eventTypeColors: Record<string, string> = {
- INCIDENT: 'bg-[rgba(255,59,48,0.12)] text-[var(--macos-red)]',
- FIRE_CHECK: 'bg-[rgba(255,149,0,0.14)] text-[var(--macos-orange)]',
- VISITOR_LOG: 'bg-[rgba(10,132,255,0.12)] text-macos-blue',
- DOCUMENT: 'bg-[rgba(52,199,89,0.14)] text-[var(--macos-green)]',
+ INCIDENT: 'bg-[rgba(204,58,47,0.12)] text-[var(--macos-red)]',
+ FIRE_CHECK: 'bg-[rgba(196,111,0,0.14)] text-[var(--macos-orange)]',
+ VISITOR_LOG: 'bg-[rgba(154,63,124,0.12)] text-macos-blue',
+ DOCUMENT: 'bg-[rgba(30,138,90,0.14)] text-[var(--macos-green)]',
 };
 
 // Схема на основе createSecurityLogSchema
@@ -189,14 +190,10 @@ export default function SecurityPage() {
  key: 'actions',
  header: 'Действия',
  render: (row: SecurityLog) => (
- <div className="flex gap-2">
- <Button variant="outline"size="sm"onClick={() => handleEdit(row)}>
- <Edit className="h-4 w-4"/>
- </Button>
- <Button variant="destructive"size="sm"onClick={() => setDeleteConfirm(row)}>
- <Trash2 className="h-4 w-4"/>
- </Button>
- </div>
+ <RowActions>
+ <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
+ <RowAction label="Удалить" tone="danger" icon={<Trash2 />} onClick={() => setDeleteConfirm(row)} />
+ </RowActions>
  ),
 },
  ];
@@ -204,51 +201,40 @@ export default function SecurityPage() {
   return (
   <PageStack>
   <PageHeader
-  eyebrow="Safety · журнал"
+  eyebrow="Безопасность"
   title="Журнал безопасности"
-  description="Происшествия, проверки, посетители и документы по охране сведены в единый операторский реестр."
+  description="Происшествия, проверки, посетители и документы по охране труда."
   icon={<Shield className="h-5 w-5"/>}
   meta={<span className="mezon-badge macos-badge-neutral">{filteredLogs.length} записей</span>}
-  actions={<Button onClick={handleCreate}><Plus className="mr-2 h-4 w-4"/> Добавить запись</Button>}
+  actions={<Button onClick={handleCreate}><Plus className="h-4 w-4"/> Добавить запись</Button>}
   />
 
- {/* Статистика */}
- <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
- {Object.entries(eventTypeLabels).map(([key, label]) => (
- <Card
- key={key} 
- className={`p-0 macos-transition ${filterType === key ? 'ring-2 ring-macos-blue' : 'hover:shadow-[0_18px_40px_rgba(15,23,42,0.08)]'}`}
- >
+ {/* Тип записи — фильтр со счётчиками */}
+ <div className="mezon-filter-chips" role="group" aria-label="Тип записи">
  <button
  type="button"
- className="flex w-full items-center gap-3 p-4 text-left"
+ aria-pressed={!filterType}
+ className={`mezon-filter-chip${!filterType ? ' mezon-filter-chip--active' : ''}`}
+ onClick={() => setFilterType('')}
+ >
+ Все записи
+ <span className="mezon-filter-chip__count">{logs.length}</span>
+ </button>
+ {Object.entries(eventTypeLabels).map(([key, label]) => (
+ <button
+ key={key}
+ type="button"
+ aria-pressed={filterType === key}
+ className={`mezon-filter-chip${filterType === key ? ' mezon-filter-chip--active' : ''}`}
  onClick={() => setFilterType(filterType === key ? '' : key)}
  >
- <div className={`p-2 rounded-full ${eventTypeColors[key]}`}>
- <Shield className="h-4 w-4"/>
- </div>
- <div>
- <p className="text-sm text-secondary">{label}</p>
- <p className="text-[24px] font-bold tracking-[-0.025em] leading-tight text-primary">{stats[key] || 0}</p>
- </div>
+ {label}
+ <span className="mezon-filter-chip__count">{stats[key] || 0}</span>
  </button>
- </Card>
  ))}
  </div>
 
-  {filterType && (
-  <PageToolbar className="rounded-lg bg-[rgba(10,132,255,0.08)] px-3 py-2 text-sm text-macos-blue">
-  <Filter className="h-4 w-4"/>
-  <span>Фильтр: {eventTypeLabels[filterType]}</span>
-  <button onClick={() => setFilterType('')} className="ml-2 underline hover:no-underline">
-  Сбросить
-  </button>
-  </PageToolbar>
-  )}
-
   <DataTable 
-  title="Реестр событий"
-  description="Быстрый журнал для разбора происшествий, проверок и связанной документации."
   columns={columns} 
   data={filteredLogs} 
   page={1} 
@@ -336,7 +322,7 @@ export default function SecurityPage() {
  <Modal isOpen={!!deleteConfirm} onClose={() => setDeleteConfirm(null)} title="Удаление записи">
  <div className="p-4">
  <div className="flex items-start gap-3 mb-4">
- <div className="rounded-[8px] bg-[rgba(255,59,48,0.12)] p-2">
+ <div className="rounded-[8px] bg-[rgba(204,58,47,0.12)] p-2">
  <AlertCircle className="h-6 w-6 text-[var(--macos-red)]"/>
  </div>
  <div>

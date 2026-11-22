@@ -171,7 +171,7 @@ export default function ExamResultsPage() {
   <PageSection className="grid grid-cols-2 md:grid-cols-5 gap-4">
  <div className="bg-white rounded-xl shadow-subtle border border-card p-4">
  <div className="flex items-center gap-3">
- <div className="p-2 bg-[rgba(0,122,255,0.12)] rounded-lg">
+ <div className="p-2 bg-[rgba(154,63,124,0.12)] rounded-lg">
  <Users className="h-5 w-5 text-macos-blue"/>
  </div>
  <div>
@@ -193,7 +193,7 @@ export default function ExamResultsPage() {
  </div>
  <div className="bg-white rounded-xl shadow-subtle border border-card p-4">
  <div className="flex items-center gap-3">
- <div className="p-2 bg-[rgba(52,199,89,0.12)] rounded-lg">
+ <div className="p-2 bg-[rgba(30,138,90,0.12)] rounded-lg">
  <CheckCircle className="h-5 w-5 text-macos-green"/>
  </div>
  <div>
@@ -204,7 +204,7 @@ export default function ExamResultsPage() {
  </div>
  <div className="bg-white rounded-xl shadow-subtle border border-card p-4">
  <div className="flex items-center gap-3">
- <div className="p-2 bg-[rgba(175,82,222,0.12)] rounded-lg">
+ <div className="p-2 bg-[rgba(140,123,194,0.12)] rounded-lg">
  <BarChart className="h-5 w-5 text-[var(--color-purple)]"/>
  </div>
  <div>
@@ -217,7 +217,7 @@ export default function ExamResultsPage() {
  </div>
  <div className="bg-white rounded-xl shadow-subtle border border-card p-4">
  <div className="flex items-center gap-3">
- <div className="p-2 bg-[rgba(255,204,0,0.12)] rounded-lg">
+ <div className="p-2 bg-[rgba(196,111,0,0.12)] rounded-lg">
  <BarChart className="h-5 w-5 text-macos-orange"/>
  </div>
  <div>
@@ -286,7 +286,7 @@ export default function ExamResultsPage() {
  <div className="flex items-center gap-2">
  {!submission.aiReviewCompleted && (
  <span
- className="px-2 py-1 text-xs bg-[rgba(255,204,0,0.12)] text-macos-orange rounded"
+ className="px-2 py-1 text-xs bg-[rgba(196,111,0,0.12)] text-macos-orange rounded"
  title="Ожидает AI проверки"
  >
  <AlertTriangle className="h-3 w-3 inline-block mr-1"/>
@@ -349,10 +349,10 @@ function AnswerCard({
  <span
  className={`flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full text-[11px] font-medium uppercase tracking-widest ${
  answer.isCorrect === true
- ?"bg-[rgba(52,199,89,0.12)] text-macos-green"
+ ?"bg-[rgba(30,138,90,0.12)] text-macos-green"
  : answer.isCorrect === false
- ?"bg-[rgba(255,59,48,0.12)] text-macos-red"
- :"bg-[rgba(255,204,0,0.12)] text-macos-orange"
+ ?"bg-[rgba(204,58,47,0.12)] text-macos-red"
+ :"bg-[rgba(196,111,0,0.12)] text-macos-orange"
 }`}
  >
  {index + 1}
@@ -373,12 +373,12 @@ function AnswerCard({
  </span>
  </div>
  {answer.aiChecked && (
- <span className="px-2 py-0.5 bg-[rgba(0,122,255,0.12)] text-macos-blue rounded text-xs">
+ <span className="px-2 py-0.5 bg-[rgba(154,63,124,0.12)] text-macos-blue rounded text-xs">
  AI: {answer.aiScore}
  </span>
  )}
  {answer.manualChecked && (
- <span className="px-2 py-0.5 bg-[rgba(175,82,222,0.12)] text-[var(--color-purple)] rounded text-xs">
+ <span className="px-2 py-0.5 bg-[rgba(140,123,194,0.12)] text-[var(--color-purple)] rounded text-xs">
  Ручная оценка
  </span>
  )}

@@ -10,12 +10,9 @@ import {
  CheckCircle2,
  Clock,
 } from"lucide-react";
+import { sumFormatter } from "../../../lib/utils";
 
-const currency = new Intl.NumberFormat("uz-UZ", {
- style:"currency",
- currency:"UZS",
- maximumFractionDigits: 0,
-});
+const currency = sumFormatter;
 
 export default function InvoicesView() {
  const [direction, setDirection] = useState("");
@@ -86,7 +83,7 @@ export default function InvoicesView() {
  <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full ${
  row.posted
  ?"bg-emerald-50 text-emerald-700"
- :"bg-[rgba(255,204,0,0.06)] text-macos-orange"
+ :"bg-[rgba(196,111,0,0.06)] text-macos-orange"
 }`}>
  {row.posted ? <CheckCircle2 className="h-3 w-3"/> : <Clock className="h-3 w-3"/>}
  {row.posted ?"Проведён":"Черновик"}

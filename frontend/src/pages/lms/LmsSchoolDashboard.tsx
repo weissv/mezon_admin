@@ -27,9 +27,9 @@ function KPICard({
 }) {
   const colorClasses = {
     blue: 'bg-tint-blue text-macos-blue border-macos-blue/20',
-    green: 'bg-tint-green text-[#1B7A3D] border-macos-green/20',
+    green: 'bg-tint-green text-[var(--text-success)] border-macos-green/20',
     purple: 'bg-tint-purple text-macos-purple border-macos-purple/20',
-    orange: 'bg-tint-orange text-[#B25E00] border-macos-orange/20',
+    orange: 'bg-tint-orange text-[var(--text-warning)] border-macos-orange/20',
   }[color];
 
   return (
@@ -183,7 +183,7 @@ export default function LmsSchoolDashboard() {
  <div className="mezon-card">
  <div className="space-y-4">
  <div className="flex items-start gap-3 border-b border-[rgba(60,60,67,0.08)] pb-4 last:border-0 last:pb-0">
- <div className="rounded-lg bg-[rgba(255,59,48,0.12)] p-2 text-[var(--macos-red)]">
+ <div className="rounded-lg bg-[rgba(204,58,47,0.12)] p-2 text-[var(--macos-red)]">
  <AlertCircle className="h-5 w-5"/>
  </div>
  <div>
@@ -192,7 +192,7 @@ export default function LmsSchoolDashboard() {
  </div>
  </div>
  <div className="flex items-start gap-3 border-b border-[rgba(60,60,67,0.08)] pb-4 last:border-0 last:pb-0">
- <div className="rounded-lg bg-[rgba(10,132,255,0.12)] p-2 text-macos-blue">
+ <div className="rounded-lg bg-[rgba(154,63,124,0.12)] p-2 text-macos-blue">
  <Clock className="h-5 w-5"/>
  </div>
  <div>

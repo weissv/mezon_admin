@@ -26,12 +26,12 @@ export default function FinanceOverviewWidget({ data }: { data: FinanceData | un
   return (
     <div className="flex flex-col gap-3 h-full justify-between">
       {/* Balance hero */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-surface-primary dark:bg-slate-800/60 border border-separator/40 shadow-subtle flex items-center justify-between">
+      <div className="p-3.5 sm:p-4 rounded-xl border border-separator flex items-center justify-between">
         <div>
           <span className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wider">
             Баланс за {data.period} дн.
           </span>
-          <p className={`text-[28px] font-black tracking-tight leading-tight tabular-nums ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+          <p className={`text-[28px] font-semibold tracking-tight leading-tight tabular-nums ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
             {isPositive ? '+' : ''}{formatCompact(data.balance)}
           </p>
         </div>
@@ -42,22 +42,22 @@ export default function FinanceOverviewWidget({ data }: { data: FinanceData | un
 
       {/* Income / expense row */}
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="p-3 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/40 shadow-subtle">
+        <div className="p-3 rounded-xl border border-separator shadow-subtle">
           <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 mb-1">
             <TrendingUp className="h-3.5 w-3.5" />
             <span className="text-[11px] font-semibold uppercase">Доход</span>
           </div>
           <p className="text-[17px] font-bold text-text-primary tabular-nums">{formatCompact(data.income.total)}</p>
-          <p className="text-[10px] text-text-tertiary mt-0.5">{data.income.count} операций</p>
+          <p className="text-[11px] text-text-tertiary mt-0.5">{data.income.count} операций</p>
         </div>
 
-        <div className="p-3 rounded-xl bg-surface-primary/70 dark:bg-slate-800/40 border border-separator/40 shadow-subtle">
+        <div className="p-3 rounded-xl border border-separator shadow-subtle">
           <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 mb-1">
             <TrendingDown className="h-3.5 w-3.5" />
             <span className="text-[11px] font-semibold uppercase">Расход</span>
           </div>
           <p className="text-[17px] font-bold text-text-primary tabular-nums">{formatCompact(data.expense.total)}</p>
-          <p className="text-[10px] text-text-tertiary mt-0.5">{data.expense.count} операций</p>
+          <p className="text-[11px] text-text-tertiary mt-0.5">{data.expense.count} операций</p>
         </div>
       </div>
 
@@ -70,7 +70,7 @@ export default function FinanceOverviewWidget({ data }: { data: FinanceData | un
                 <Wallet className="h-3.5 w-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-medium text-text-tertiary leading-none">Касса</p>
+                <p className="text-[11px] font-medium text-text-tertiary leading-none">Касса</p>
                 <p className="text-[13px] font-bold text-text-primary mt-1 leading-none tabular-nums truncate">
                   {formatCompact(data.balances!.cash!)}
                 </p>
@@ -83,7 +83,7 @@ export default function FinanceOverviewWidget({ data }: { data: FinanceData | un
                 <Landmark className="h-3.5 w-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-medium text-text-tertiary leading-none">Банк</p>
+                <p className="text-[11px] font-medium text-text-tertiary leading-none">Банк</p>
                 <p className="text-[13px] font-bold text-text-primary mt-1 leading-none tabular-nums truncate">
                   {formatCompact(data.balances!.bank!)}
                 </p>

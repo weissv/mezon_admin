@@ -35,12 +35,12 @@ export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
 };
 
 export const maintenanceStatusColors: Record<MaintenanceStatus, string> = {
-  PENDING: 'bg-yellow-100 text-yellow-800',
-  APPROVED: 'bg-green-100 text-green-800',
-  REJECTED: 'bg-red-100 text-red-800',
-  IN_PROGRESS: 'bg-blue-100 text-blue-800',
-  DONE: 'bg-gray-100 text-gray-800',
-  COMPLETED: 'bg-emerald-100 text-emerald-800',
+  PENDING: 'bg-tint-orange text-text-warning',
+  APPROVED: 'bg-tint-green text-text-success',
+  REJECTED: 'bg-tint-red text-text-danger',
+  IN_PROGRESS: 'bg-accent/10 text-accent',
+  DONE: 'bg-fill-tertiary text-text-secondary',
+  COMPLETED: 'bg-tint-green text-text-success',
 };
 
 // Маппинг для типов заявок

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
+  Eye,
+  Pencil,
   Download,
   Edit,
   FileText,
@@ -22,14 +25,24 @@ import { EmptyListState, ErrorState } from '../components/ui/EmptyState';
 import { EmployeeForm } from '../components/forms/EmployeeForm';
 import { Input } from '../components/ui/input';
 import { LoadingCard } from '../components/ui/LoadingState';
-import { PageHeader, PageSection, PageStack, PageToolbar } from '../components/ui/page';
+import { PageHeader, PageStack } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/Badge';
+import { RowAction, RowActions } from '../components/ui/RowActions';
 import { StudentDocumentsSection } from '../components/children/StudentDocumentsSection';
 import { openDocumentInNewTab } from '../components/children/documentUtils';
 import { useApi } from '../hooks/useApi';
 import { api } from '../lib/api';
 import { Employee, EmployeeReminders } from '../types/employee';
+
+const EMPLOYEE_CATEGORIES = [
+  { id: 'ALL', label: 'Все' },
+  { id: 'CONTRACT', label: 'Трудовой договор' },
+  { id: 'GPH', label: 'ГПХ' },
+  { id: 'ADMIN', label: 'Админ. персонал' },
+  { id: 'TEACHER', label: 'Пед. состав' },
+  { id: 'ARCHIVED', label: 'Архив' },
+] as const;
 
 export default function EmployeesPage() {
   const [category, setCategory] = useState<'ALL' | 'CONTRACT' | 'GPH' | 'ADMIN' | 'TEACHER' | 'ARCHIVED'>('ALL');
@@ -209,16 +222,27 @@ export default function EmployeesPage() {
   };
 
   const columns: Column<Employee>[] = [
-    { key: 'id', header: 'ID' },
-    { key: 'lastName', header: 'Фамилия' },
-    { key: 'firstName', header: 'Имя' },
     {
-      key: 'birthDate',
-      header: 'Дата рождения',
-      render: (row) => (row.birthDate ? new Date(row.birthDate).toLocaleDateString('ru-RU') : '—'),
+      key: 'lastName',
+      header: 'Сотрудник',
+      render: (row) => (
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[12px] font-semibold text-accent">
+            {(row.lastName?.[0] ?? '') + (row.firstName?.[0] ?? '')}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium text-text-primary">
+              {[row.lastName, row.firstName, row.middleName].filter(Boolean).join(' ')}
+            </p>
+            <p className="truncate text-[12px] text-text-tertiary">
+              {row.birthDate ? `${new Date(row.birthDate).toLocaleDateString('ru-RU')}` : 'Дата рождения не указана'}
+            </p>
+          </div>
+        </div>
+      ),
     },
     { key: 'position', header: 'Должность' },
-    { key: 'rate', header: 'Ставка' },
+    { key: 'rate', header: 'Ставка', align: 'right' },
     {
       key: 'experience',
       header: 'Стаж',
@@ -249,8 +273,8 @@ export default function EmployeesPage() {
       header: 'Аккаунт',
       render: (row) =>
         row.user ? (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-tint-green text-[#1B7A3D] border border-macos-green/20">
-            <span className="w-1.5 h-1.5 rounded-full bg-macos-green shadow-[0_0_0_2px_rgba(52,199,89,0.2)]" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-tint-green text-[var(--text-success)] border border-macos-green/20">
+            <span className="w-1.5 h-1.5 rounded-full bg-macos-green shadow-[0_0_0_2px_rgba(30,138,90,0.2)]" />
             {row.user.email}
           </span>
         ) : (
@@ -266,54 +290,36 @@ export default function EmployeesPage() {
           <button
             type="button"
             onClick={() => openEmployeeDossier(row, 'documents')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[12px] font-medium transition-all cursor-pointer border ${
-              count > 0
-                ? 'bg-surface-secondary/70 text-text-secondary hover:text-macos-blue hover:bg-tint-blue hover:border-macos-blue/30 border-separator/40'
-                : 'bg-surface-secondary/30 text-text-tertiary hover:text-text-primary border-separator/20'
-            }`}
+            data-prevent-row-click="true"
+            className={`mezon-link-chip${count > 0 ? '' : ' mezon-link-chip--muted'}`}
             title="Открыть документы сотрудника"
           >
             <Paperclip className="h-3.5 w-3.5" />
-            <span>{count} док.</span>
+            <span>{count > 0 ? `${count} док.` : 'Нет'}</span>
           </button>
         );
       },
     },
     {
       key: 'actions',
-      header: 'Действия',
+      header: '',
+      align: 'right',
       render: (row) => (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" onClick={() => openEmployeeDossier(row, 'profile')}>
-            Просмотр
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => handleEdit(row)}>
-            Редактировать
-          </Button>
+        <RowActions>
+          <RowAction label="Открыть досье" icon={<Eye />} onClick={() => openEmployeeDossier(row, 'profile')} />
+          <RowAction label="Редактировать" icon={<Pencil />} onClick={() => handleEdit(row)} />
           {row.status === 'ARCHIVED' ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleUnarchive(row)}
-              className="text-macos-green border-macos-green/40 hover:bg-macos-green hover:text-white"
-            >
-              <RotateCcw className="mr-1 h-3.5 w-3.5" />
-              Восстановить
-            </Button>
+            <RowAction label="Восстановить из архива" tone="success" icon={<RotateCcw />} onClick={() => handleUnarchive(row)} />
           ) : (
-            <Button variant="outline" size="sm" onClick={() => handleArchive(row)}>
-              В архив
-            </Button>
+            <RowAction label="Перенести в архив" icon={<Archive />} onClick={() => handleArchive(row)} />
           )}
-          <Button
-            variant="destructive"
-            size="sm"
+          <RowAction
+            label={`Удалить сотрудника ${row.lastName} ${row.firstName}`}
+            tone="danger"
+            icon={<Trash2 />}
             onClick={() => setDeleteConfirm(row)}
-            aria-label={`Удалить сотрудника ${row.lastName} ${row.firstName}`}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
+          />
+        </RowActions>
       ),
     },
   ];
@@ -325,13 +331,17 @@ export default function EmployeesPage() {
   return (
     <PageStack>
       <PageHeader
-        eyebrow="HR · каталог"
+        eyebrow="Кадры"
         title="Сотрудники"
         icon={<Users className="h-5 w-5" />}
         meta={<span className="mezon-badge macos-badge-neutral">{total} записей</span>}
-        description="Единый список сотрудников, кадровых ролей и связанных аккаунтов. Основные действия собраны в плотный операторский экран без лишних промежуточных карточек."
+        description="Сотрудники, должности, договоры и привязанные учётные записи."
         actions={
           <>
+            <Button variant="ghost" onClick={handleEmployeesExport} disabled={isExporting}>
+              <Download className="h-4 w-4" />
+              {isExporting ? 'Готовим…' : 'Шаблон Excel'}
+            </Button>
             <Button variant="outline" onClick={() => navigate('/integration#employees')}>
               <UploadCloud className="h-4 w-4" />
               Импорт
@@ -344,85 +354,52 @@ export default function EmployeesPage() {
         }
       />
 
-      <div className="flex gap-2 overflow-x-auto px-6 py-3 border-b border-mezon-border-subtle bg-mezon-base-neutral">
-        <Button size="sm" variant={category === 'ALL' ? 'default' : 'outline'} onClick={() => { setCategory('ALL'); setPage(1); }} className="rounded-full whitespace-nowrap">Все Сотрудники</Button>
-        <Button size="sm" variant={category === 'CONTRACT' ? 'default' : 'outline'} onClick={() => { setCategory('CONTRACT'); setPage(1); }} className="rounded-full whitespace-nowrap">Трудовой Договор</Button>
-        <Button size="sm" variant={category === 'GPH' ? 'default' : 'outline'} onClick={() => { setCategory('GPH'); setPage(1); }} className="rounded-full whitespace-nowrap">ГПХ</Button>
-        <Button size="sm" variant={category === 'ADMIN' ? 'default' : 'outline'} onClick={() => { setCategory('ADMIN'); setPage(1); }} className="rounded-full whitespace-nowrap">Админ. персонал</Button>
-        <Button size="sm" variant={category === 'TEACHER' ? 'default' : 'outline'} onClick={() => { setCategory('TEACHER'); setPage(1); }} className="rounded-full whitespace-nowrap">Пед. состав</Button>
-        <div className="flex-1"></div>
-        <Button size="sm" variant={category === 'ARCHIVED' ? 'destructive' : 'outline'} onClick={() => { setCategory('ARCHIVED'); setPage(1); }} className="rounded-full whitespace-nowrap">Архив</Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="mezon-tabs" aria-label="Категории сотрудников">
+          {EMPLOYEE_CATEGORIES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`mezon-tab${category === item.id ? ' mezon-tab--active' : ''}`}
+              onClick={() => { setCategory(item.id); setPage(1); }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="mezon-input-shell max-w-[360px]">
+          <Search className="mezon-input-shell__icon h-4 w-4" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Поиск: фамилия, имя, должность"
+          />
+        </div>
       </div>
 
-      <PageToolbar>
-        <div className="mezon-toolbar-group">
-          <div className="mezon-input-shell">
-            <Search className="mezon-input-shell__icon h-4 w-4" />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по фамилии, имени или должности"
-              className="min-w-[280px]"
-            />
-          </div>
-        </div>
-        <div className="mezon-toolbar-group">
-          <Button variant="outline" onClick={handleEmployeesExport} disabled={isExporting}>
-            <Download className="h-4 w-4" />
-            {isExporting ? 'Готовим...' : 'Шаблон Excel'}
-          </Button>
-        </div>
-      </PageToolbar>
-
       {hasReminders ? (
-        <PageSection inset>
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[rgba(255,149,0,0.14)] text-macos-orange">
-              <AlertCircle className="h-5 w-5" />
-            </div>
-            <div className="flex-1 space-y-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-macos-orange">Кадровые сигналы</p>
-                <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-primary">Напоминания по срокам</h2>
-              </div>
-
-              {reminders?.medicalCheckups.length ? (
-                <div>
-                  <p className="mb-2 text-[11px] font-medium uppercase tracking-widest text-primary">
-                    Медосмотры ({reminders.medicalCheckups.length})
-                  </p>
-                  <ul className="space-y-1.5 text-[14px] leading-relaxed text-secondary">
-                    {reminders.medicalCheckups.map((employee) => (
-                      <li key={employee.id}>
-                        {employee.firstName} {employee.lastName} ({employee.position}) — через {employee.daysUntil} дн.
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              {reminders?.attestations.length ? (
-                <div>
-                  <p className="mb-2 text-[11px] font-medium uppercase tracking-widest text-primary">
-                    Аттестации ({reminders.attestations.length})
-                  </p>
-                  <ul className="space-y-1.5 text-[14px] leading-relaxed text-secondary">
-                    {reminders.attestations.map((employee) => (
-                      <li key={employee.id}>
-                        {employee.firstName} {employee.lastName} ({employee.position}) — через {employee.daysUntil} дн.
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
+        <div className="mezon-notice" role="status">
+          <AlertCircle className="mezon-notice__icon h-[18px] w-[18px]" />
+          <div className="min-w-0">
+            <p className="mezon-notice__title">Сроки по кадровым документам</p>
+            <div className="mezon-notice__items">
+              {reminders?.medicalCheckups.map((employee) => (
+                <span key={`med-${employee.id}`} className="mezon-notice__item">
+                  Медосмотр · <strong>{employee.lastName} {employee.firstName}</strong> · через {employee.daysUntil} дн.
+                </span>
+              ))}
+              {reminders?.attestations.map((employee) => (
+                <span key={`att-${employee.id}`} className="mezon-notice__item">
+                  Аттестация · <strong>{employee.lastName} {employee.firstName}</strong> · через {employee.daysUntil} дн.
+                </span>
+              ))}
             </div>
           </div>
-        </PageSection>
+        </div>
       ) : null}
 
       <DataTable
-        title="Штат и аккаунты"
-        description="Плотный список помогает быстро находить сотрудника, видеть роль и переходить к редактированию без дополнительной навигации."
+        onRowClick={(row) => openEmployeeDossier(row, 'profile')}
         columns={columns}
         data={data}
         page={page}
@@ -451,8 +428,8 @@ export default function EmployeesPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingEmployee ? 'Редактировать сотрудника' : 'Новый сотрудник'}
-        eyebrow="HR · карточка сотрудника"
-        description="Соберите персональные и кадровые данные в одном окне, чтобы не возвращаться к записи несколько раз."
+        eyebrow="Карточка сотрудника"
+        description="Поля со звёздочкой обязательны."
         icon={<Users className="h-5 w-5" />}
         size="xl"
         meta={
@@ -596,7 +573,7 @@ export default function EmployeesPage() {
               >
                 <FolderOpen className="h-3.5 w-3.5" />
                 <span>Документы</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-tint-blue text-macos-blue text-[10px] font-bold">
+                <span className="px-1.5 py-0.2 rounded-full bg-tint-blue text-macos-blue text-[11px] font-bold">
                   {viewEmployee._count?.documents ?? viewEmployee.documents?.length ?? 0}
                 </span>
               </button>

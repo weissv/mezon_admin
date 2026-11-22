@@ -167,7 +167,7 @@ export function StudentDocumentsSection({
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                    className={`text-[11px] px-1.5 py-0.2 rounded-full ${
                       isSelected
                         ? 'bg-white/20 text-white'
                         : 'bg-separator/40 text-text-tertiary'
@@ -257,7 +257,7 @@ export function StudentDocumentsSection({
                         {slot.shortLabel}
                       </span>
                     </div>
-                    <p className="text-[10.5px] text-text-tertiary truncate mt-0.5" title={slot.hint}>
+                    <p className="text-[11px] text-text-tertiary truncate mt-0.5" title={slot.hint}>
                       {isPresent ? `Загружено (${matchedDocs.length})` : 'Не загружен'}
                     </p>
                   </div>
@@ -364,7 +364,7 @@ export function StudentDocumentsSection({
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2.5">
                       {renderCategoryBadge(doc.category as StudentDocumentCategory)}
-                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-surface-secondary text-text-tertiary border border-separator/30">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-surface-secondary text-text-tertiary border border-separator/30">
                         {isPdf ? 'PDF' : isImg ? 'IMG' : 'FILE'}
                       </span>
                     </div>
@@ -405,7 +405,7 @@ export function StudentDocumentsSection({
                         </span>
                       )}
                       {doc.fileSize ? (
-                        <span className="text-[10px] opacity-80">
+                        <span className="text-[11px] opacity-80">
                           {formatFileSize(doc.fileSize)}
                         </span>
                       ) : null}
