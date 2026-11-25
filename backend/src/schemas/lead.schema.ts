@@ -1,0 +1,151 @@
+// src/schemas/lead.schema.ts
+// Валидация заявок с сайта (публичный приём и работа в ERP)
+import { z } from "zod";
+import { normalizePhone } from "../utils/phone";
+
+export const LEAD_STATUSES = [
+  "NEW",
+  "CONTACTED",
+  "MEETING_SCHEDULED",
+  "MEETING_DONE",
+  "ENROLLED",
+  "LOST",
+  "SPAM",
+] as const;
+
+export type LeadStatusValue = (typeof LEAD_STATUSES)[number];
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    // undefined (поле не передано) остаётся undefined, пустая строка → null
+    .transform((value) => (value === undefined ? undefined : value ? value : null));
+
+const phoneField = z
+  .string()
+  .trim()
+  .max(32)
+  .transform((value, ctx) => {
+    const normalized = normalizePhone(value);
+    if (!normalized) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Некорректный номер телефона" });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
+const gradeField = z.coerce.number().int().min(1).max(11).optional().nullable();
+
+const personName = z.string().trim().min(2, "Укажите имя (минимум 2 символа)").max(100);
+
+/** Тело публичной заявки с лендинга (приходит от сервера лендинга) */
+export const publicLeadBodySchema = z.object({
+  externalId: z
+    .string()
+    .trim()
+    .min(8)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/, "Некорректный идентификатор заявки"),
+  parentName: personName,
+  phone: phoneField,
+  childName: optionalText(100),
+  grade: gradeField,
+  source: z.string().trim().min(1).max(120).default("Сайт"),
+  quiz: z
+    .object({
+      score: z.coerce.number().int().min(0).max(100),
+      max: z.coerce.number().int().min(1).max(100),
+      tier: z.string().trim().max(32).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
+  pageUrl: optionalText(500),
+  referrer: optionalText(500),
+  utm: z
+    .object({
+      source: optionalText(200),
+      medium: optionalText(200),
+      campaign: optionalText(200),
+      content: optionalText(200),
+      term: optionalText(200),
+    })
+    .partial()
+    .optional()
+    .nullable(),
+  userAgent: optionalText(400),
+  ip: optionalText(64),
+  consent: z.boolean().optional(),
+});
+
+export type PublicLeadInput = z.infer<typeof publicLeadBodySchema>;
+
+/** Ручное создание заявки в ERP (звонок, визит) */
+export const createLeadBodySchema = z.object({
+  parentName: personName,
+  phone: phoneField,
+  childName: optionalText(100),
+  grade: gradeField,
+  source: z.string().trim().min(1).max(120).default("Звонок"),
+  comment: optionalText(2000),
+  assigneeId: z.coerce.number().int().positive().optional().nullable(),
+});
+
+export type CreateLeadInput = z.infer<typeof createLeadBodySchema>;
+
+export const updateLeadBodySchema = z
+  .object({
+    status: z.enum(LEAD_STATUSES).optional(),
+    assigneeId: z.coerce.number().int().positive().nullable().optional(),
+    meetingAt: z.coerce.date().nullable().optional(),
+    lostReason: optionalText(500),
+    parentName: personName.optional(),
+    phone: phoneField.optional(),
+    childName: optionalText(100),
+    grade: gradeField,
+    source: z.string().trim().min(1).max(120).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: "Нет данных для обновления" });
+
+export type UpdateLeadInput = z.infer<typeof updateLeadBodySchema>;
+
+export const leadCommentBodySchema = z.object({
+  text: z.string().trim().min(1, "Комментарий пустой").max(2000),
+});
+
+export const listLeadsQuerySchema = z.object({
+  status: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value
+        ? value
+            .split(",")
+            .map((s) => s.trim().toUpperCase())
+            .filter((s): s is LeadStatusValue => (LEAD_STATUSES as readonly string[]).includes(s))
+        : undefined
+    ),
+  q: z.string().trim().max(100).optional(),
+  grade: z.coerce.number().int().min(1).max(11).optional(),
+  source: z.string().trim().max(120).optional(),
+  assignee: z.union([z.literal("me"), z.literal("none"), z.coerce.number().int().positive()]).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export type ListLeadsQuery = z.infer<typeof listLeadsQuerySchema>;
+
+export const idParamSchema = z.object({ id: z.coerce.number().int().positive() });
+
+// Обёртки для middleware validate ({ body, query, params })
+export const publicLeadRequestSchema = z.object({ body: publicLeadBodySchema });
+export const createLeadRequestSchema = z.object({ body: createLeadBodySchema });
+export const updateLeadRequestSchema = z.object({ params: idParamSchema, body: updateLeadBodySchema });
+export const leadCommentRequestSchema = z.object({ params: idParamSchema, body: leadCommentBodySchema });
+export const leadIdRequestSchema = z.object({ params: idParamSchema });
+export const listLeadsRequestSchema = z.object({ query: listLeadsQuerySchema });

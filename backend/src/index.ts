@@ -3,7 +3,7 @@ import app from "./app";
 import { config } from "./config";
 import { prisma } from "./prisma";
 import { AiService } from "./services/AiService";
-import { initTelegramBot } from "./services/TelegramService";
+import { startTelegramBot, stopTelegramBot } from "./modules/telegram/bot";
 import { ScheduleImportExportService } from "./services/ScheduleImportExportService";
 
 // Интервал синхронизации Google Drive (30 минут)
@@ -73,8 +73,8 @@ async function startGoogleDriveSync() {
 const server = app.listen(config.port, () => {
   console.log(`API running on http://0.0.0.0:${config.port}`);
   
-  // Инициализируем Telegram бота
-  void initTelegramBot();
+  // Запускаем Telegram-бота (без него ERP продолжает работать)
+  void startTelegramBot();
   
   // Запускаем синхронизацию Google Drive через 5 секунд после старта
   // чтобы дать время для инициализации базы данных
@@ -125,3 +125,11 @@ const server = app.listen(config.port, () => {
 });
 
 server.on("close", clearStartupTimers);
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    stopTelegramBot(signal);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
+}

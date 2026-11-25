@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, ExternalLink, LockKeyhole, MessageCircle, Shield, UserRound } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole, MessageCircle, Shield, UserRound } from 'lucide-react';
+import { TelegramConnectCard } from '../telegram/TelegramConnectCard';
 import { toast } from 'sonner';
 import { api } from '../../lib/api';
 import { AvailableEmployee, UpdateUserPayload, User } from '../../types/user';
@@ -11,8 +12,6 @@ import { Button } from '../ui/button';
 import { FormError } from '../ui/FormError';
 import { Input } from '../ui/input';
 
-// Имя бота для Telegram Deep Link (из Vite env переменных)
-const TELEGRAM_BOT_NAME = import.meta.env.VITE_TELEGRAM_BOT_NAME || 'mezon_erpbot';
 
 const ROLES = [
  { value: 'DEVELOPER', label: 'Разработчик'},
@@ -239,25 +238,7 @@ export function UserForm({ initialData, onSuccess, onCancel }: UserFormProps) {
                 <MessageCircle className="h-4 w-4 text-macos-blue" />
                 <p className="text-[13px] font-semibold tracking-[-0.01em] text-primary">Telegram уведомления</p>
               </div>
-              {(initialData as User).telegramChatId ? (
-                <p className="text-sm font-medium text-macos-green">Telegram уже подключён к этой учётной записи.</p>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-sm text-secondary">
-                    Подключите Telegram, чтобы пользователь получал уведомления о заявках и рабочих событиях.
-                  </p>
-                  <a
-                    href={`https://t.me/${TELEGRAM_BOT_NAME}?start=${initialData?.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-md bg-macos-blue px-4 py-2 text-[11px] font-medium uppercase tracking-widest text-white macos-transition hover:bg-macos-blue-hover"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    Подключить Telegram
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              )}
+              {initialData?.id ? <TelegramConnectCard userId={initialData.id} /> : null}
             </div>
           </div>
         )}

@@ -35,6 +35,9 @@ const USER_SELECT = {
   role: true,
   employeeId: true,
   telegramChatId: true,
+  telegramUsername: true,
+  telegramLinkedAt: true,
+  telegramBlockedAt: true,
   deletedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -202,6 +205,8 @@ class UserServiceClass extends BaseService<User, CreateUserInput, UpdateUserInpu
         data: {
           deletedAt: new Date(),
           telegramChatId: null,
+          telegramUsername: null,
+          telegramLinkedAt: null,
         },
         select: USER_SELECT,
       })

@@ -26,12 +26,14 @@ import {
   UsersRound,
   UtensilsCrossed,
   Wrench,
+  Inbox,
   GraduationCap,
   Circle,
 } from "lucide-react";
 
 export const MODULE_ICONS: Record<string, LucideIcon> = {
   "/dashboard": LayoutDashboard,
+  "/leads": Inbox,
   "/knowledge-base": BookOpen,
   "/ai-assistant": Bot,
   "/children": GraduationCap,

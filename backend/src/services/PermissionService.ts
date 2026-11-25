@@ -30,6 +30,7 @@ const ALL_MODULES = [
   'ai-assistant',
   'knowledge-base',
   'exams',
+  'leads',
 ];
 
 export interface PermissionUpdateInput {

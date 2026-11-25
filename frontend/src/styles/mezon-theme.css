@@ -3050,3 +3050,33 @@ table th {
    страницы не растягивают её шире окна, а группы кнопок в шапке переносятся. */
 .mezon-page-stack > * { min-width: 0; max-width: 100%; }
 .mezon-page-header__actions > div { flex-wrap: wrap; }
+
+
+/* Счётчик новых записей в пункте меню (например, «Заявки с сайта») */
+.mezon-nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1024px) {
+  .mezon-sidenav--collapsed .mezon-nav-badge {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    min-width: 8px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
+  }
+}

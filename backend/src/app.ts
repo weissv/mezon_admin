@@ -40,6 +40,11 @@ import lmsSchoolRoutes from "./routes/lms-school.routes";
 import permissionsRoutes from "./routes/permissions.routes";
 import examsRoutes from "./routes/exams.routes";
 import publicExamsRoutes from "./routes/public-exams.routes";
+import publicLeadsRoutes from "./routes/public-leads.routes";
+import leadsRoutes from "./routes/leads.routes";
+import telegramRoutes from "./routes/telegram.routes";
+import { telegramWebhookMiddleware } from "./modules/telegram/bot";
+import { WEBHOOK_PATH } from "./modules/telegram/config";
 import knowledgeBaseRoutes from "./routes/knowledge-base.routes";
 import uploadRoutes from "./routes/upload.routes";
 import analyticsRoutes from "./routes/analytics.routes";
@@ -83,6 +88,8 @@ app.get("/api/health", (_req, res) => {
 // Публичные роуты
 app.use("/api/auth", authRoutes);
 app.use("/api/public/exams", publicExamsRoutes); // Публичный доступ к контрольным для студентов
+app.use("/api/public/leads", publicLeadsRoutes); // Приём заявок с лендинга (сервер-сервер, по ключу)
+app.post(WEBHOOK_PATH, telegramWebhookMiddleware); // Вебхук Telegram (проверка secret_token внутри)
 
 // Статика для загруженных файлов с защитными заголовками (поддерживаем /uploads и /api/uploads)
 const UPLOADS_DIR = path.resolve(process.cwd(), "uploads");
@@ -139,6 +146,8 @@ app.use("/api/exams", examsRoutes); // Управление контрольны
 app.use("/api/knowledge-base", knowledgeBaseRoutes); // База знаний
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/ingredients", ingredientsRoutes);
+app.use("/api/leads", leadsRoutes); // Заявки с сайта
+app.use("/api/telegram", telegramRoutes); // Привязка Telegram и настройки уведомлений
 
 // Обработчик ошибок
 app.use(errorHandler);

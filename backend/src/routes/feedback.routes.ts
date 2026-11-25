@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { prisma } from "../prisma";
 import { checkRole } from "../middleware/checkRole";
-import { notifyRole } from "../services/TelegramService";
+import { notify } from "../modules/telegram/notifier";
 
 const router = Router();
 
@@ -182,9 +182,10 @@ router.post("/bug-report", async (req, res) => {
     });
 
     try {
-      await notifyRole(
-        "DEVELOPER",
-        buildTelegramBugMessage({
+      await notify({
+        category: "bugs",
+        roles: ["DEVELOPER"],
+        message: { text: buildTelegramBugMessage({
           reporterName,
           reporterEmail: reporter.email,
           reporterRole: reporter.role,
@@ -195,8 +196,8 @@ router.post("/bug-report", async (req, res) => {
           actualBehavior,
           stepsToReproduce,
           browserInfo,
-        })
-      );
+        }) },
+      });
     } catch (telegramError) {
       console.error("Ошибка отправки bug-report в Telegram:", telegramError);
     }
