@@ -59,10 +59,11 @@ COPY package*.json ./
 # Keep network-heavy apt-get after builder artifacts are copied.
 # This prevents BuildKit from contending with npm registry downloads in deps stage.
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends postgresql-client python3 python3-pip \
+	&& apt-get install -y --no-install-recommends curl postgresql-client python3 python3-pip \
 	&& pip3 install --no-cache-dir --break-system-packages numpy "ortools>=9.9.0,<9.15" \
 	&& rm -rf /var/lib/apt/lists/*
 
 EXPOSE 4000
+# curl is used by the Coolify healthcheck (GET http://localhost:4000/api/health)
 # Run database migrations deploy (safe, non-destructive), then start server
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/index.js"]
