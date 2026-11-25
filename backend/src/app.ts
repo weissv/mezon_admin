@@ -56,6 +56,20 @@ import path from "path";
 
 const app = express();
 
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+app.use((req, res, next) => {
+  res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (!req.path.startsWith("/uploads") && !req.path.startsWith("/api/uploads")) {
+    res.setHeader("X-Frame-Options", "DENY");
+  }
+  next();
+});
+
 app.use(cors({
   origin: (origin, callback) => {
     // Разрешаем запросы без Origin (мобильные клиенты, curl, server-to-server)
