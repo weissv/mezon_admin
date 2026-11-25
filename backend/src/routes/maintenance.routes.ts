@@ -11,7 +11,14 @@ import {
   returnToProgressMaintenanceSchema,
   unrepairableMaintenanceSchema,
 } from "../schemas/maintenance.schema";
-import { notifyRole, sendTelegramMessage } from "../services/TelegramService";
+import { asyncHandler } from "../middleware/errorHandler";
+import { notify, notifyUser } from "../modules/telegram/notifier";
+import { esc } from "../modules/telegram/format";
+import {
+  approveMaintenance,
+  notifyMaintenanceNeedsApproval,
+  rejectMaintenance,
+} from "../services/ApprovalService";
 import {
   checkStockAvailability,
   deductStockForRequest,
@@ -273,33 +280,11 @@ router.post("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER
     }
   });
 
-  // 📱 Telegram уведомление о новой заявке
-  try {
-    const requesterName = `${created.requester.firstName} ${created.requester.lastName}`;
-    const requestTitle = created.title || `Заявка #${created.id}`;
-    const typeLabel = created.type === "PURCHASE" ? "на покупку" : created.type === "ISSUE" ? "на выдачу ТМЦ" : "на ремонт";
-    const typeIcon = created.type === "PURCHASE" ? "🛒" : created.type === "ISSUE" ? "📦" : "🔧";
-    
-    if (user.role === 'TEACHER') {
-      // Учитель -> уведомляем Завуча (DEPUTY)
-      await notifyRole('DEPUTY', 
-        `${typeIcon} <b>Новая заявка ${typeLabel} от учителя</b>\n\n` +
-        `👤 От: ${requesterName}\n` +
-        `📝 Тема: ${requestTitle}\n` +
-        `🔢 ID заявки: #${created.id}`
-      );
-    } else {
-      // Не учитель -> уведомляем Директора
-      await notifyRole('DIRECTOR', 
-        `${typeIcon} <b>Новая заявка ${typeLabel}</b>\n\n` +
-        `👤 От: ${requesterName} (${user.role})\n` +
-        `📝 Тема: ${requestTitle}\n` +
-        `🔢 ID заявки: #${created.id}`
-      );
-    }
-  } catch (error) {
-    console.error('Ошибка отправки Telegram уведомления:', error);
-  }
+  // 📱 Telegram: карточка согласующему с кнопками «Одобрить / Отклонить»
+  // (заявки учителей — завучу, остальные — директору)
+  void notifyMaintenanceNeedsApproval(created.id).catch((error) =>
+    console.error('Ошибка отправки Telegram уведомления:', error)
+  );
 
   res.status(201).json(created);
 });
@@ -490,24 +475,24 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
         const requestTitle = updated.title || `Заявка #${updated.id}`;
         let message = `✅ <b>Заявка выполнена!</b>\n\n` +
           `🔢 ID заявки: #${updated.id}\n` +
-          `📝 Тема: ${requestTitle}\n\n`;
+          `📝 Тема: ${esc(requestTitle)}\n\n`;
         
         // Добавляем информацию о списании со склада
         if (stockResult && stockResult.transactions.length > 0) {
           message += `📦 <b>Списано со склада:</b>\n`;
           for (const tx of stockResult.transactions) {
-            message += `  • ${tx.itemName}: ${tx.deducted}, остаток: ${tx.remainingStock}\n`;
+            message += `  • ${esc(tx.itemName)}: ${tx.deducted}, остаток: ${tx.remainingStock}\n`;
           }
           if (stockResult.warnings.length > 0) {
             message += `\n⚠️ <b>Предупреждения:</b>\n`;
             for (const w of stockResult.warnings) {
-              message += `  • ${w}\n`;
+              message += `  • ${esc(w)}\n`;
             }
           }
         }
         
         message += `\nВаша заявка была успешно выполнена.`;
-        await sendTelegramMessage(requesterId, message);
+        await notifyUser(requesterId, "myRequests", { text: message });
       }
     } catch (error) {
       console.error('Ошибка отправки Telegram уведомления:', error);
@@ -667,15 +652,15 @@ router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ
         : `✅ <b>Заявка выполнена полностью!</b>\n\n`;
       
       message += `🔢 ID заявки: #${updated.id}\n` +
-        `📝 Тема: ${requestTitle}\n\n` +
+        `📝 Тема: ${esc(requestTitle)}\n\n` +
         `📦 <b>Выдано со склада:</b>\n`;
       
       for (const item of updated.items) {
         const issued = item.issuedQuantity ?? 0;
         if (issued < item.quantity) {
-          message += `  • ${item.name}: <b>${issued}</b> из ${item.quantity} ${item.unit} (недостача: ${item.quantity - issued} ${item.unit})\n`;
+          message += `  • ${esc(item.name)}: <b>${issued}</b> из ${item.quantity} ${esc(item.unit)} (недостача: ${item.quantity - issued} ${esc(item.unit)})\n`;
         } else {
-          message += `  • ${item.name}: <b>${issued}</b> ${item.unit} (выдано полностью)\n`;
+          message += `  • ${esc(item.name)}: <b>${issued}</b> ${esc(item.unit)} (выдано полностью)\n`;
         }
       }
 
@@ -683,7 +668,7 @@ router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ
         ? `\n<i>Пожалуйста, подтвердите получение выданной части товаров.</i>`
         : `\n<i>Пожалуйста, подтвердите получение товаров.</i>`;
 
-      await sendTelegramMessage(requesterId, message);
+      await notifyUser(requesterId, "myRequests", { text: message });
     }
   } catch (error) {
     console.error('Ошибка отправки Telegram уведомления:', error);
@@ -721,125 +706,27 @@ router.get("/:id/stock-check", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "AD
 });
 
 // POST /api/maintenance/:id/approve - одобрить заявку
-router.post("/:id/approve", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), async (req, res) => {
-  const id = Number(req.params.id);
+router.post("/:id/approve", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), asyncHandler(async (req, res) => {
   const user = req.user!;
-  
-  const request = await prisma.maintenanceRequest.findUnique({
-    where: { id },
-    include: {
-      requester: {
-        include: {
-          user: { select: { role: true } }
-        }
-      }
-    }
+  // Правила согласования и уведомления — в ApprovalService (общие для ERP и Telegram-бота)
+  const updated = await approveMaintenance(Number(req.params.id), {
+    userId: user.id,
+    role: user.role,
+    employeeId: user.employeeId,
   });
-  
-  if (!request) {
-    return res.status(404).json({ message: "Заявка не найдена" });
-  }
-  
-  // Проверяем права на одобрение
-  const requesterRole = request.requester.user?.role;
-  const parentRepair = await prisma.maintenanceRequest.findFirst({
-    where: { replacementRequestId: id },
-    select: { id: true },
-  });
-  
-  // Завуч может одобрять только заявки учителей (или замену по заявке учителя)
-  if (user.role === "DEPUTY" && requesterRole !== "TEACHER") {
-    return res.status(403).json({ message: "Вы можете одобрять только заявки учителей" });
-  }
-  
-  // Директор не может одобрять обычные заявки учителей, кроме переведённых из неремонтопригодного ремонта в Покупку
-  if (user.role === "DIRECTOR" && requesterRole === "TEACHER" && !parentRepair && !request.isUnrepairable) {
-    return res.status(403).json({ message: "Заявки учителей одобряет завуч" });
-  }
-  
-  const updated = await prisma.maintenanceRequest.update({
-    where: { id },
-    data: {
-      status: "APPROVED",
-      approvedById: user.employeeId,
-      approvedAt: new Date(),
-      rejectionReason: null
-    },
-    include: {
-      requester: true,
-      approvedBy: true
-    }
-  });
-
-  // 📱 Telegram уведомление Завхозу об одобренной заявке
-  try {
-    const requestTitle = updated.title || `Заявка #${updated.id}`;
-    const typeLabel = updated.type === "PURCHASE" ? "на покупку" : updated.type === "ISSUE" ? "на выдачу ТМЦ" : "на ремонт";
-    const typeAction = updated.type === "PURCHASE" ? "Готова к закупке" : updated.type === "ISSUE" ? "Готова к выдаче со склада" : "Готова к выполнению";
-    const typeIcon = updated.type === "PURCHASE" ? "🛒" : updated.type === "ISSUE" ? "📦" : "🔧";
-    
-    await notifyRole('ZAVHOZ', 
-      `${typeIcon} <b>Заявка ${typeLabel} одобрена</b>\n\n` +
-      `🔢 ID заявки: #${updated.id}\n` +
-      `📝 Тема: ${requestTitle}\n` +
-      `👤 От: ${updated.requester.firstName} ${updated.requester.lastName}\n\n` +
-      `⚡ ${typeAction}`
-    );
-  } catch (error) {
-    console.error('Ошибка отправки Telegram уведомления:', error);
-  }
-  
   res.json(updated);
-});
+}));
 
 // POST /api/maintenance/:id/reject - отклонить заявку
-router.post("/:id/reject", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), async (req, res) => {
-  const id = Number(req.params.id);
-  const { reason } = req.body;
+router.post("/:id/reject", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), asyncHandler(async (req, res) => {
   const user = req.user!;
-  
-  const request = await prisma.maintenanceRequest.findUnique({
-    where: { id },
-    include: {
-      requester: {
-        include: {
-          user: { select: { role: true } }
-        }
-      }
-    }
-  });
-  
-  if (!request) {
-    return res.status(404).json({ message: "Заявка не найдена" });
-  }
-  
-  // Проверяем права на отклонение (аналогично одобрению)
-  const requesterRole = request.requester.user?.role;
-  
-  if (user.role === "DEPUTY" && requesterRole !== "TEACHER") {
-    return res.status(403).json({ message: "Вы можете отклонять только заявки учителей" });
-  }
-  
-  if (user.role === "DIRECTOR" && requesterRole === "TEACHER") {
-    return res.status(403).json({ message: "Заявки учителей обрабатывает завуч" });
-  }
-  
-  const updated = await prisma.maintenanceRequest.update({
-    where: { id },
-    data: {
-      status: "REJECTED",
-      approvedById: user.employeeId,
-      approvedAt: new Date(),
-      rejectionReason: reason || null
-    },
-    include: {
-      requester: true,
-      approvedBy: true
-    }
-  });
-  
+  const updated = await rejectMaintenance(
+    Number(req.params.id),
+    { userId: user.id, role: user.role, employeeId: user.employeeId },
+    typeof req.body?.reason === "string" ? req.body.reason : null
+  );
   res.json(updated);
-});
+}));
 
 // POST /api/maintenance/:id/unrepairable - отметить «Невозможно починить» и перевести ЭТУ ЖЕ заявку в категорию "Покупка" (PURCHASE)
 router.post(
@@ -968,26 +855,27 @@ router.post(
       if (requesterUserId) {
         const msg =
           `🔧➡️🛒 <b>Ремонт невозможен — заявка переведена в «Покупка»</b>\n\n` +
-          `🔢 Заявка #${updated.id}: ${updated.title}\n` +
-          `📦 Позиция к покупке: ${itemTitle} (${itemQty} ${itemUnit})\n` +
-          `📝 Обоснование: ${trimmedReason}`;
-        await sendTelegramMessage(requesterUserId, msg);
+          `🔢 Заявка #${updated.id}: ${esc(updated.title)}\n` +
+          `📦 Позиция к покупке: ${esc(itemTitle)} (${itemQty} ${esc(itemUnit)})\n` +
+          `📝 Обоснование: ${esc(trimmedReason)}`;
+        await notifyUser(requesterUserId, "myRequests", { text: msg });
       }
       if (updated.status === "PENDING") {
-        await notifyRole(
-          "DIRECTOR",
-          `🛒 <b>Требуется одобрение покупки (ремонт невозможен)</b>\n\n` +
-            `🔢 Заявка #${updated.id}: ${updated.title}\n` +
-            `📦 Позиция: ${itemTitle} (${itemQty} ${itemUnit})\n` +
-            `📝 Обоснование: ${trimmedReason}`
-        );
+        await notifyMaintenanceNeedsApproval(updated.id, {
+          headline: "Требуется одобрение покупки (ремонт невозможен)",
+          roles: ["DIRECTOR"],
+        });
       } else if (updated.status === "APPROVED" && user.role !== "ZAVHOZ") {
-        await notifyRole(
-          "ZAVHOZ",
-          `🛒 <b>Заявка #${updated.id} переведена в «Покупка» и одобрена</b>\n\n` +
-            `📝 Позиция: ${itemTitle} (${itemQty} ${itemUnit})\n` +
-            `⚡ Готова к закупке`
-        );
+        await notify({
+          category: "warehouse",
+          roles: ["ZAVHOZ"],
+          message: {
+            text:
+              `🛒 <b>Заявка #${updated.id} переведена в «Покупка» и одобрена</b>\n\n` +
+              `📝 Позиция: ${esc(itemTitle)} (${itemQty} ${esc(itemUnit)})\n` +
+              `⚡ Готова к закупке`,
+          },
+        });
       }
     } catch (error) {
       console.error("Ошибка отправки Telegram уведомления (unrepairable):", error);

@@ -26,7 +26,13 @@ import {
   getProcurementStats,
   generateOrderFromLowStock,
 } from "../services/ProcurementService";
-import { notifyRole, sendTelegramMessage } from "../services/TelegramService";
+import { notify } from "../modules/telegram/notifier";
+import { esc } from "../modules/telegram/format";
+import {
+  approveProcurement,
+  notifyProcurementNeedsApproval,
+  rejectProcurement,
+} from "../services/ApprovalService";
 
 const router = Router();
 
@@ -182,22 +188,8 @@ router.post("/orders/:id/submit", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", 
 
     const order = await submitForApproval(id);
 
-    // Уведомляем директора о новой заявке на одобрение
-    try {
-      const typeLabel = order.type === "OPERATIONAL" ? "🔴 ОПЕРАТИВНАЯ" : "📋 Плановая";
-      await notifyRole(
-        "DIRECTOR",
-        `📦 <b>Новая заявка на закупку!</b>\n\n` +
-        `${typeLabel}\n` +
-        `🔢 №: ${order.orderNumber}\n` +
-        `📝 Тема: ${order.title}\n` +
-        `💰 Сумма: ${order.totalAmount}\n` +
-        `👤 Создал: ${order.createdBy.firstName} ${order.createdBy.lastName}\n\n` +
-        `Требуется ваше одобрение.`
-      );
-    } catch (e) {
-      console.error("Telegram notification error:", e);
-    }
+    // Карточка директору с кнопками «Одобрить / Отклонить»
+    void notifyProcurementNeedsApproval(order.id).catch((e) => console.error("Telegram notification error:", e));
 
     return res.json(order);
   } catch (error: any) {
@@ -206,73 +198,29 @@ router.post("/orders/:id/submit", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", 
 });
 
 // POST /api/procurement/orders/:id/approve - Одобрить (только DIRECTOR, DEPUTY)
+// Логика и уведомления автору — в ApprovalService (общие для ERP и Telegram-бота)
 router.post("/orders/:id/approve", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), async (req, res) => {
+  const id = Number(req.params.id);
+  if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
   try {
-    const id = Number(req.params.id);
-    if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
-
     const user = req.user!;
-    const order = await approveOrder(id, user.employeeId);
-
-    // Уведомляем создателя
-    try {
-      const creatorUser = await prisma.user.findUnique({
-        where: { employeeId: order.createdBy.id },
-        select: { id: true },
-      });
-      if (creatorUser) {
-        await sendTelegramMessage(
-          creatorUser.id,
-          `✅ <b>Закупка одобрена!</b>\n\n` +
-          `🔢 №: ${order.orderNumber}\n` +
-          `📝 ${order.title}\n` +
-          `👤 Одобрил: ${order.approvedBy?.firstName} ${order.approvedBy?.lastName}\n\n` +
-          `Можно оформлять заказ у поставщика.`
-        );
-      }
-    } catch (e) {
-      console.error("Telegram notification error:", e);
-    }
-
+    const order = await approveProcurement(id, { userId: user.id, role: user.role, employeeId: user.employeeId });
     return res.json(order);
   } catch (error: any) {
-    return res.status(400).json({ message: error.message });
+    return res.status(error?.statusCode ?? 400).json({ message: error.message });
   }
 });
 
 // POST /api/procurement/orders/:id/reject - Отклонить (только DIRECTOR, DEPUTY)
 router.post("/orders/:id/reject", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"]), validate(rejectOrderSchema), async (req, res) => {
+  const id = Number(req.params.id);
+  if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
   try {
-    const id = Number(req.params.id);
-    if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
-
     const user = req.user!;
-    const { reason } = req.body;
-    const order = await rejectOrder(id, user.employeeId, reason);
-
-    // Уведомляем создателя
-    try {
-      const creatorUser = await prisma.user.findUnique({
-        where: { employeeId: order.createdBy.id },
-        select: { id: true },
-      });
-      if (creatorUser) {
-        await sendTelegramMessage(
-          creatorUser.id,
-          `❌ <b>Закупка отклонена!</b>\n\n` +
-          `🔢 №: ${order.orderNumber}\n` +
-          `📝 ${order.title}\n` +
-          `❓ Причина: ${reason}\n\n` +
-          `Вы можете отредактировать и отправить повторно.`
-        );
-      }
-    } catch (e) {
-      console.error("Telegram notification error:", e);
-    }
-
+    const order = await rejectProcurement(id, { userId: user.id, role: user.role, employeeId: user.employeeId }, req.body.reason);
     return res.json(order);
   } catch (error: any) {
-    return res.status(400).json({ message: error.message });
+    return res.status(error?.statusCode ?? 400).json({ message: error.message });
   }
 });
 
@@ -320,17 +268,20 @@ router.post("/orders/:id/receive", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", 
     // Уведомляем директора о приёмке на склад
     try {
       const itemsSummary = result.receivedItems
-        .map((i) => `  • ${i.itemName}: ${i.received} шт${i.issuedToApplicant > 0 ? ` (автовыдача заявителю: ${result.applicantName})` : ""}`)
+        .map((i) => `  • ${esc(i.itemName)}: ${i.received} шт${i.issuedToApplicant > 0 ? ` (автовыдача заявителю: ${esc(result.applicantName)})` : ""}`)
         .join("\n");
-      await notifyRole(
-        "DIRECTOR",
+      await notify({
+        category: "warehouse",
+        roles: ["DIRECTOR"],
+        message: { text:
         `📦 <b>Товар принят на склад${result.autoIssuedToApplicant ? " и выдан заявителю" : ""}!</b>\n\n` +
         `🔢 Заказ: ${id}\n` +
         `📋 Позиции:\n${itemsSummary}\n` +
         (result.warnings.length > 0
-          ? `\n⚠️ <b>Предупреждения:</b>\n${result.warnings.map((w) => `  • ${w}`).join("\n")}`
+          ? `\n⚠️ <b>Предупреждения:</b>\n${result.warnings.map((w) => `  • ${esc(w)}`).join("\n")}`
           : "")
-      );
+        },
+      });
     } catch (e) {
       console.error("Telegram notification error:", e);
     }

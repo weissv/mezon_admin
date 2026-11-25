@@ -29,12 +29,12 @@ async function main() {
     },
     {
       role: Role.DEPUTY,
-      modules: ["dashboard", "children", "groups", "employees", "menu", "recipes", "maintenance", "documents", "calendar", "security", "lms", "exams", "knowledge-base"],
+      modules: ["dashboard", "leads", "children", "groups", "employees", "menu", "recipes", "maintenance", "documents", "calendar", "security", "lms", "exams", "knowledge-base"],
       canCreate: true, canEdit: true, canDelete: false, canExport: true
     },
     {
       role: Role.ADMIN,
-      modules: ["dashboard", "children", "groups", "employees", "finance", "inventory", "menu", "recipes", "maintenance", "procurement", "documents", "calendar", "security", "actionlog", "lms", "exams", "knowledge-base", "permissions"],
+      modules: ["dashboard", "leads", "children", "groups", "employees", "finance", "inventory", "menu", "recipes", "maintenance", "procurement", "documents", "calendar", "security", "actionlog", "lms", "exams", "knowledge-base", "permissions"],
       canCreate: true, canEdit: true, canDelete: true, canExport: true
     },
     {

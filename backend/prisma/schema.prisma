@@ -199,9 +199,14 @@ model User {
   role           Role
   employeeId     Int       @unique
   employee       Employee  @relation(fields: [employeeId], references: [id])
-  telegramChatId String?   @unique // Telegram Chat ID для уведомлений
+  telegramChatId    String?   @unique // Telegram Chat ID для уведомлений (в личке = Telegram user id)
+  telegramUsername  String?
+  telegramLinkedAt  DateTime?
+  telegramBlockedAt DateTime? // Бот не может писать пользователю (не запущен / заблокирован)
+  telegramPrefs     Json? // Категории уведомлений: { leads: true, maintenance: false, ... }
   deletedAt      DateTime?
 
+  telegramLinkTokens    TelegramLinkToken[]
   actionLogs            ActionLog[]
   knowledgeBaseArticles KnowledgeBaseArticle[] @relation("ArticleAuthor")
   dashboardPreference   DashboardPreference?
@@ -253,6 +258,9 @@ model Employee {
   lmsScheduleItems            LmsScheduleItem[]
   lmsGrades                   LmsGrade[]
   lmsHomework                 LmsHomework[]
+  // Заявки с сайта
+  assignedLeads               Lead[]                 @relation("LeadAssignee")
+  leadActivities              LeadActivity[]         @relation("LeadActivityAuthor")
   createdAt                   DateTime               @default(now())
   updatedAt                   DateTime               @updatedAt
 }
@@ -1866,4 +1874,146 @@ model OneCRegister {
   @@index([registerType])
   @@index([registerType, period])
   @@index([recorder])
+}
+
+// ══════════════════════════════════════════════════════════════
+// // ЗАЯВКИ С САЙТА (приём учеников)
+// ══════════════════════════════════════════════════════════════
+
+/// Воронка приёма: новая → связались → встреча назначена → встреча прошла → поступил / отказ / спам
+enum LeadStatus {
+  NEW
+  CONTACTED
+  MEETING_SCHEDULED
+  MEETING_DONE
+  ENROLLED
+  LOST
+  SPAM
+}
+
+enum LeadChannel {
+  WEBSITE // Форма на лендинге
+  MANUAL // Внесена вручную (звонок, визит)
+}
+
+enum LeadActivityType {
+  CREATED
+  STATUS_CHANGED
+  ASSIGNED
+  COMMENT
+  MEETING_SET
+  NEXT_ACTION
+  REPEAT
+  EDITED
+}
+
+enum ActivityVia {
+  WEB
+  TELEGRAM
+  SYSTEM
+}
+
+model Lead {
+  id         Int         @id @default(autoincrement())
+  externalId String      @unique // Идемпотентный ключ отправки (UUID с лендинга)
+  parentName String
+  phone      String // Нормализованный: +998XXXXXXXXX
+  childName  String?
+  grade      Int? // Класс поступления 1–11
+  source     String // "Hero Screen", "Final Conversion Hub", "Звонок", ...
+  channel    LeadChannel @default(WEBSITE)
+  contactMethod String? // Как удобнее связаться: call | telegram | whatsapp
+
+  // Квиз «Подходит ли Mezon вашей семье?»
+  quizScore Int?
+  quizMax   Int?
+  quizTier  String?
+
+  // Маркетинговые метаданные
+  pageUrl     String?
+  referrer    String?
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmContent  String?
+  utmTerm     String?
+  userAgent   String?
+  ip          String?
+  consentAt   DateTime?
+
+  // Работа с заявкой
+  status          LeadStatus @default(NEW)
+  assigneeId      Int?
+  assignee        Employee?  @relation("LeadAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  meetingAt       DateTime?
+  lostReason      String?
+  firstResponseAt DateTime? // Первое действие сотрудника — для метрики скорости реакции
+
+  // Следующий шаг (перезвонить, уточнить) — у каждой открытой заявки должен быть
+  nextActionAt   DateTime?
+  nextActionNote String?
+
+  // Повторные обращения с того же номера, слитые в эту заявку
+  repeatCount  Int       @default(0)
+  lastRepeatAt DateTime?
+
+  // Служебные отметки напоминаний бота
+  unassignedReminderAt DateTime?
+  meetingReminderAt    DateTime?
+  nextActionRemindedAt DateTime?
+
+  activities LeadActivity[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([status, createdAt])
+  @@index([phone])
+  @@index([assigneeId])
+  @@index([meetingAt])
+  @@index([nextActionAt])
+}
+
+model LeadActivity {
+  id        Int              @id @default(autoincrement())
+  leadId    Int
+  lead      Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type      LeadActivityType
+  authorId  Int?
+  author    Employee?        @relation("LeadActivityAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  via       ActivityVia      @default(WEB)
+  text      String?
+  payload   Json?
+  createdAt DateTime         @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+// ══════════════════════════════════════════════════════════════
+// TELEGRAM-БОТ
+// ══════════════════════════════════════════════════════════════
+
+/// Где лежит отправленное уведомление — чтобы обновить его у всех получателей
+model TelegramMessageRef {
+  id         Int      @id @default(autoincrement())
+  entityType String // "lead" | "maintenance" | "procurement"
+  entityId   Int
+  chatId     String
+  messageId  Int
+  createdAt  DateTime @default(now())
+
+  @@unique([chatId, messageId])
+  @@index([entityType, entityId])
+}
+
+/// Одноразовая ссылка привязки Telegram к учётной записи
+model TelegramLinkToken {
+  id        Int       @id @default(autoincrement())
+  token     String    @unique
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

@@ -30,6 +30,7 @@ export function DataTable<T extends Record<string, any>>({
   onRowClick,
   getRowDomId,
   getRowClassName,
+  onExport,
 }: {
   data: T[];
   columns: Column<T>[];
@@ -46,6 +47,8 @@ export function DataTable<T extends Record<string, any>>({
   onRowClick?: (row: T) => void;
   getRowDomId?: (row: T) => string | undefined;
   getRowClassName?: (row: T) => string | undefined;
+  /** Своя выгрузка (например, серверная со всеми фильтрами) вместо CSV текущей страницы */
+  onExport?: () => void;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -113,7 +116,7 @@ export function DataTable<T extends Record<string, any>>({
         </div>
         <button
           className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[12.5px] font-medium text-text-secondary hover:text-text-primary hover:bg-fill-tertiary transition-colors cursor-pointer"
-          onClick={downloadCsv}
+          onClick={onExport ?? downloadCsv}
           type="button"
         >
           <Download className="h-3.5 w-3.5" />

@@ -2,11 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import clsx from "clsx";
-import { ArrowUpRight, LogOut, X } from "lucide-react";
+import { ArrowUpRight, LogOut, Send, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { useNavLinks } from "../hooks/useNavLinks";
 import { getModuleIcon } from "../lib/moduleIcons";
 import { ROLE_LABELS } from "../types/auth";
+import { useLeadsBadge } from "../hooks/useLeadsBadge";
+import { TelegramSettingsModal } from "./telegram/TelegramSettingsModal";
 
 const getInitials = (name: string) =>
   name
@@ -23,7 +25,9 @@ interface SideNavProps {
 
 export default function SideNav({ collapsed = false }: SideNavProps) {
   const { user, logout } = useAuth();
-  const { groups: groupedLinks, role, permissionsLoading } = useNavLinks();
+  const { groups: groupedLinks, links, role, permissionsLoading } = useNavLinks();
+  const newLeads = useLeadsBadge(links.some((link) => link.path === "/leads"));
+  const [telegramOpen, setTelegramOpen] = useState(false);
   const loc = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [logoClicks, setLogoClicks] = useState(0);
@@ -124,6 +128,15 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
                   >
                     <Icon className="mezon-nav-link__icon" strokeWidth={isActive ? 2.1 : 1.8} />
                     <span className="mezon-nav-link__label">{l.label}</span>
+                    {l.path === "/leads" && newLeads > 0 && (
+                      <span
+                        className="mezon-nav-badge"
+                        aria-label={`${newLeads} новых`}
+                        title={`Новых заявок: ${newLeads}`}
+                      >
+                        {newLeads > 99 ? "99+" : newLeads}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -144,6 +157,15 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
             <button
               type="button"
               className="mezon-icon-btn"
+              onClick={() => setTelegramOpen(true)}
+              aria-label="Telegram-уведомления"
+              title="Telegram-уведомления"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className="mezon-icon-btn"
               onClick={logout}
               aria-label="Выйти"
               title="Выйти"
@@ -153,6 +175,7 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
           </div>
         </div>
       </aside>
+      <TelegramSettingsModal isOpen={telegramOpen} onClose={() => setTelegramOpen(false)} />
     </>
   );
 }

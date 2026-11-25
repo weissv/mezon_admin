@@ -1,0 +1,166 @@
+// src/modules/telegram/handlers/today.ts
+// «Мой день» и утренний дайджест — сводка по роли сотрудника
+import type { Context, Telegraf } from "telegraf";
+import type { Role } from "@prisma/client";
+import { prisma } from "../../../prisma";
+import { LEAD_ROLES, OPEN_LEAD_STATUSES } from "../../../services/LeadService";
+import { formatSchoolDate, formatSchoolTime, schoolDayOfWeek, startOfSchoolDay } from "../../../utils/time";
+import { formatPhone } from "../../../utils/phone";
+import { erpLink } from "../config";
+import { b, esc, lines } from "../format";
+import { hasRole, type StaffUser } from "../auth";
+import { requireStaff } from "../context";
+
+type DigestUser = Pick<StaffUser, "id" | "role" | "employeeId" | "employee">;
+
+interface Section {
+  title: string;
+  rows: string[];
+}
+
+async function lessonsToday(user: DigestUser, now: Date): Promise<Section | null> {
+  const slots = await prisma.scheduleSlot.findMany({
+    where: { teacherId: user.employeeId, dayOfWeek: schoolDayOfWeek(now), isActive: true },
+    include: { timeSlot: true, subject: { select: { name: true } }, room: { select: { name: true } } },
+    orderBy: { timeSlot: { number: "asc" } },
+  });
+  if (!slots.length) return null;
+
+  const groups = await prisma.group.findMany({
+    where: { id: { in: Array.from(new Set(slots.map((slot) => slot.groupId))) } },
+    select: { id: true, name: true },
+  });
+  const groupName = new Map(groups.map((group) => [group.id, group.name]));
+
+  return {
+    title: `📚 Уроки (${slots.length})`,
+    rows: slots.map(
+      (slot) =>
+        `${slot.timeSlot.number}. ${slot.timeSlot.startTime}–${slot.timeSlot.endTime} · ${esc(slot.subject.name)} · ${esc(groupName.get(slot.groupId) ?? "")}${slot.room ? ` · ${esc(slot.room.name)}` : ""}`
+    ),
+  };
+}
+
+async function leadsSection(user: DigestUser, now: Date, digest: boolean): Promise<Section | null> {
+  if (!hasRole(user, LEAD_ROLES)) return null;
+  const todayStart = startOfSchoolDay(now);
+  const tomorrowStart = startOfSchoolDay(now, 1);
+
+  const [meetings, unassigned, mine, yesterday, overdueMine] = await Promise.all([
+    prisma.lead.findMany({
+      where: { meetingAt: { gte: todayStart, lt: tomorrowStart }, status: { in: OPEN_LEAD_STATUSES } },
+      select: { id: true, parentName: true, phone: true, meetingAt: true, grade: true, assigneeId: true },
+      orderBy: { meetingAt: "asc" },
+      take: 10,
+    }),
+    prisma.lead.count({ where: { status: "NEW", assigneeId: null } }),
+    prisma.lead.count({ where: { assigneeId: user.employeeId, status: { in: OPEN_LEAD_STATUSES } } }),
+    digest
+      ? prisma.lead.count({ where: { createdAt: { gte: startOfSchoolDay(now, -1), lt: todayStart }, status: { not: "SPAM" } } })
+      : Promise.resolve(0),
+    prisma.lead.count({
+      where: { assigneeId: user.employeeId, status: { in: OPEN_LEAD_STATUSES }, nextActionAt: { lt: now } },
+    }),
+  ]);
+
+  const rows = [
+    digest && yesterday ? `🆕 Вчера пришло заявок: ${b(yesterday)}` : null,
+    unassigned ? `⏳ Ждут ответственного: ${b(unassigned)}` : null,
+    mine ? `✋ У вас в работе: ${b(mine)}` : null,
+    overdueMine ? `🔴 Просроченные шаги по вашим заявкам: ${b(overdueMine)} — /my` : null,
+    ...meetings.map(
+      (lead) =>
+        `📅 ${formatSchoolTime(lead.meetingAt!)} — ${esc(lead.parentName)}${lead.grade ? `, ${lead.grade} кл.` : ""} · ${esc(formatPhone(lead.phone))}${lead.assigneeId === user.employeeId ? " (ваша)" : ""}`
+    ),
+  ].filter((row): row is string => Boolean(row));
+
+  return rows.length ? { title: "🎓 Приём учеников", rows } : null;
+}
+
+async function approvalsSection(user: DigestUser): Promise<Section | null> {
+  const role = user.role as Role;
+  const rows: string[] = [];
+
+  if (role === "DIRECTOR" || role === "DEPUTY" || role === "DEVELOPER") {
+    const requesterFilter =
+      role === "DEPUTY"
+        ? { requester: { user: { role: "TEACHER" as Role } } }
+        : role === "DIRECTOR"
+          ? { requester: { user: { role: { not: "TEACHER" as Role } } } }
+          : {};
+    const [maintenance, procurement] = await Promise.all([
+      prisma.maintenanceRequest.count({ where: { status: "PENDING", ...requesterFilter } }),
+      role === "DEPUTY" ? Promise.resolve(0) : prisma.purchaseOrder.count({ where: { status: "PENDING" } }),
+    ]);
+    if (maintenance) rows.push(`🔧 Заявки ждут вашего решения: ${b(maintenance)}`);
+    if (procurement) rows.push(`📦 Закупки на одобрении: ${b(procurement)}`);
+  }
+
+  if (role === "ZAVHOZ") {
+    const [toDo, orders] = await Promise.all([
+      prisma.maintenanceRequest.count({ where: { status: { in: ["APPROVED", "IN_PROGRESS"] } } }),
+      prisma.purchaseOrder.count({ where: { status: { in: ["APPROVED", "ORDERED", "PARTIALLY_DELIVERED", "DELIVERED"] } } }),
+    ]);
+    if (toDo) rows.push(`🔧 Заявки к исполнению: ${b(toDo)}`);
+    if (orders) rows.push(`📦 Закупки в работе: ${b(orders)}`);
+  }
+
+  const mine = await prisma.maintenanceRequest.count({
+    where: { requesterId: user.employeeId, status: { in: ["PENDING", "APPROVED", "IN_PROGRESS"] } },
+  });
+  if (mine) rows.push(`🗂 Ваши заявки в процессе: ${b(mine)}`);
+
+  return rows.length ? { title: "✅ Заявки и согласования", rows } : null;
+}
+
+async function eventsSection(now: Date): Promise<Section | null> {
+  const events = await prisma.event.findMany({
+    where: { date: { gte: startOfSchoolDay(now), lt: startOfSchoolDay(now, 1) } },
+    include: { group: { select: { name: true } } },
+    orderBy: { date: "asc" },
+    take: 8,
+  });
+  if (!events.length) return null;
+  return {
+    title: "🗓 События",
+    rows: events.map((event) => `${formatSchoolTime(event.date)} — ${esc(event.title)}${event.group ? ` (${esc(event.group.name)})` : ""}`),
+  };
+}
+
+/** Сводка дня. Для дайджеста возвращает null, если сообщать нечего. */
+export async function buildDaySummary(user: DigestUser, options: { digest?: boolean; now?: Date } = {}) {
+  const now = options.now ?? new Date();
+  const digest = Boolean(options.digest);
+
+  const sections = (
+    await Promise.all([lessonsToday(user, now), leadsSection(user, now, digest), approvalsSection(user), eventsSection(now)])
+  ).filter((section): section is Section => section !== null);
+
+  if (digest && !sections.length) return null;
+
+  const date = formatSchoolDate(now);
+  const header = digest
+    ? `☀️ <b>Доброе утро, ${esc(user.employee.firstName)}!</b>\n${esc(date[0].toUpperCase() + date.slice(1))}`
+    : `☀️ <b>${esc(date[0].toUpperCase() + date.slice(1))}</b>`;
+
+  const body = sections.length
+    ? sections.map((section) => lines(b(section.title), ...section.rows)).join("\n\n")
+    : "На сегодня ничего срочного. Хорошего дня! 🙂";
+
+  const url = erpLink("/dashboard");
+  return {
+    text: `${header}\n\n${body}`,
+    keyboard: url ? { inline_keyboard: [[{ text: "Открыть ERP", url }]] } : undefined,
+  };
+}
+
+export function registerTodayHandlers(bot: Telegraf) {
+  const handler = async (ctx: Context) => {
+    const staff = await requireStaff(ctx);
+    if (!staff) return;
+    const summary = await buildDaySummary(staff);
+    if (summary) await ctx.reply(summary.text, { parse_mode: "HTML", reply_markup: summary.keyboard });
+  };
+  bot.command("today", handler);
+  bot.hears("☀️ Мой день", handler);
+}

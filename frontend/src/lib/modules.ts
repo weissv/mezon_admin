@@ -28,6 +28,7 @@ const ALL_ROLES: UserRole[] = ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "ACCO
 export const MODULE_LINKS: ModuleLink[] = [
   { path: "/dashboard", label: "Дашборд", roles: ALL_ROLES, section: "workspace" },
   { path: "/knowledge-base", label: "База знаний", roles: ALL_ROLES, section: "workspace" },
+  { path: "/leads", label: "Заявки с сайта", roles: [...FULL_ACCESS_ROLES, "DEPUTY", "ADMIN"], section: "workspace" },
   { path: "/ai-assistant", label: "ИИ-Методист", roles: [...FULL_ACCESS_ROLES, "ADMIN", "TEACHER"], section: "workspace" },
   { path: "/children", label: "Дети", roles: [...FULL_ACCESS_ROLES, "ADMIN"], section: "academics" },
   { path: "/groups", label: "Классы", roles: [...FULL_ACCESS_ROLES, "ADMIN", "DEPUTY"], section: "academics" },
