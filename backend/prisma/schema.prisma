@@ -1902,6 +1902,8 @@ enum LeadActivityType {
   ASSIGNED
   COMMENT
   MEETING_SET
+  NEXT_ACTION
+  REPEAT
   EDITED
 }
 
@@ -1920,6 +1922,7 @@ model Lead {
   grade      Int? // Класс поступления 1–11
   source     String // "Hero Screen", "Final Conversion Hub", "Звонок", ...
   channel    LeadChannel @default(WEBSITE)
+  contactMethod String? // Как удобнее связаться: call | telegram | whatsapp
 
   // Квиз «Подходит ли Mezon вашей семье?»
   quizScore Int?
@@ -1946,9 +1949,18 @@ model Lead {
   lostReason      String?
   firstResponseAt DateTime? // Первое действие сотрудника — для метрики скорости реакции
 
+  // Следующий шаг (перезвонить, уточнить) — у каждой открытой заявки должен быть
+  nextActionAt   DateTime?
+  nextActionNote String?
+
+  // Повторные обращения с того же номера, слитые в эту заявку
+  repeatCount  Int       @default(0)
+  lastRepeatAt DateTime?
+
   // Служебные отметки напоминаний бота
   unassignedReminderAt DateTime?
   meetingReminderAt    DateTime?
+  nextActionRemindedAt DateTime?
 
   activities LeadActivity[]
   createdAt  DateTime       @default(now())
@@ -1958,6 +1970,7 @@ model Lead {
   @@index([phone])
   @@index([assigneeId])
   @@index([meetingAt])
+  @@index([nextActionAt])
 }
 
 model LeadActivity {

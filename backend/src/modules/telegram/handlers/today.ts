@@ -46,7 +46,7 @@ async function leadsSection(user: DigestUser, now: Date, digest: boolean): Promi
   const todayStart = startOfSchoolDay(now);
   const tomorrowStart = startOfSchoolDay(now, 1);
 
-  const [meetings, unassigned, mine, yesterday] = await Promise.all([
+  const [meetings, unassigned, mine, yesterday, overdueMine] = await Promise.all([
     prisma.lead.findMany({
       where: { meetingAt: { gte: todayStart, lt: tomorrowStart }, status: { in: OPEN_LEAD_STATUSES } },
       select: { id: true, parentName: true, phone: true, meetingAt: true, grade: true, assigneeId: true },
@@ -58,12 +58,16 @@ async function leadsSection(user: DigestUser, now: Date, digest: boolean): Promi
     digest
       ? prisma.lead.count({ where: { createdAt: { gte: startOfSchoolDay(now, -1), lt: todayStart }, status: { not: "SPAM" } } })
       : Promise.resolve(0),
+    prisma.lead.count({
+      where: { assigneeId: user.employeeId, status: { in: OPEN_LEAD_STATUSES }, nextActionAt: { lt: now } },
+    }),
   ]);
 
   const rows = [
     digest && yesterday ? `🆕 Вчера пришло заявок: ${b(yesterday)}` : null,
     unassigned ? `⏳ Ждут ответственного: ${b(unassigned)}` : null,
     mine ? `✋ У вас в работе: ${b(mine)}` : null,
+    overdueMine ? `🔴 Просроченные шаги по вашим заявкам: ${b(overdueMine)} — /my` : null,
     ...meetings.map(
       (lead) =>
         `📅 ${formatSchoolTime(lead.meetingAt!)} — ${esc(lead.parentName)}${lead.grade ? `, ${lead.grade} кл.` : ""} · ${esc(formatPhone(lead.phone))}${lead.assigneeId === user.employeeId ? " (ваша)" : ""}`

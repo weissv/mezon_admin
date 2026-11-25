@@ -39,6 +39,38 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   "Final Conversion Hub": "Форма внизу сайта",
 };
 
+export const CONTACT_METHOD_LABELS: Record<string, string> = {
+  call: "Звонок",
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
+};
+
+/** Быстрые сроки следующего шага (часы от «сейчас» или «N дней в 10:00») */
+export const NEXT_ACTION_PRESETS: Array<{ label: string; at: () => Date }> = [
+  { label: "Через 2 часа", at: () => new Date(Date.now() + 2 * 3600_000) },
+  { label: "Завтра", at: () => dayAt(1, 10) },
+  { label: "Через 3 дня", at: () => dayAt(3, 10) },
+  { label: "Через неделю", at: () => dayAt(7, 10) },
+];
+
+function dayAt(days: number, hour: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  date.setHours(hour, 0, 0, 0);
+  return date;
+}
+
+export const isOverdue = (value: string | null) => Boolean(value && new Date(value).getTime() < Date.now());
+
+/** Сколько минут заявка ждёт без ответа */
+export const waitingMinutes = (createdAt: string) => Math.round((Date.now() - new Date(createdAt).getTime()) / 60000);
+
+export function formatWaiting(minutes: number): string {
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} ч` : `${Math.floor(hours / 24)} дн`;
+}
+
 export const MANUAL_SOURCES = ["Звонок", "Визит в школу", "Instagram", "Telegram", "Рекомендация", "Другое"];
 
 export const sourceLabel = (source: string) => LEAD_SOURCE_LABELS[source] ?? source;

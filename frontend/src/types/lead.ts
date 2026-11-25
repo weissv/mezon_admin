@@ -12,6 +12,8 @@ export type LeadStatus =
 
 export type LeadChannel = "WEBSITE" | "MANUAL";
 
+export type ContactMethod = "call" | "telegram" | "whatsapp";
+
 export interface LeadPerson {
   id: number;
   firstName: string;
@@ -27,6 +29,7 @@ export interface Lead {
   grade: number | null;
   source: string;
   channel: LeadChannel;
+  contactMethod: ContactMethod | null;
   quizScore: number | null;
   quizMax: number | null;
   quizTier: string | null;
@@ -44,13 +47,25 @@ export interface Lead {
   meetingAt: string | null;
   lostReason: string | null;
   firstResponseAt: string | null;
+  nextActionAt: string | null;
+  nextActionNote: string | null;
+  repeatCount: number;
+  lastRepeatAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** Сколько ещё заявок с этим номером (только в списке) */
   samePhoneCount?: number;
 }
 
-export type LeadActivityType = "CREATED" | "STATUS_CHANGED" | "ASSIGNED" | "COMMENT" | "MEETING_SET" | "EDITED";
+export type LeadActivityType =
+  | "CREATED"
+  | "STATUS_CHANGED"
+  | "ASSIGNED"
+  | "COMMENT"
+  | "MEETING_SET"
+  | "NEXT_ACTION"
+  | "REPEAT"
+  | "EDITED";
 
 export interface LeadActivity {
   id: number;
@@ -75,6 +90,7 @@ export interface LeadStats {
   newToday: number;
   unassignedNew: number;
   meetingsToday: number;
+  overdue: number;
   last30Days: {
     total: number;
     enrolled: number;
@@ -97,6 +113,41 @@ export interface LeadFilters {
   assignee?: "me" | "none" | number;
   from?: string;
   to?: string;
+  overdue?: boolean;
+}
+
+export interface LeadAnalyticsRow {
+  key: string;
+  total: number;
+  enrolled: number;
+  lost: number;
+  open: number;
+  conversionPercent: number;
+}
+
+export interface LeadAnalytics {
+  days: number;
+  total: number;
+  spam: number;
+  enrolled: number;
+  repeats: number;
+  conversionPercent: number;
+  funnel: Array<{ status: LeadStatus; label: string; count: number }>;
+  bySource: LeadAnalyticsRow[];
+  byCampaign: LeadAnalyticsRow[];
+  weekly: Array<{ weekStart: string; total: number; enrolled: number; spam: number }>;
+  lostReasons: Array<{ reason: string; count: number }>;
+  response: {
+    measured: number;
+    medianMinutes: number | null;
+    p90Minutes: number | null;
+    within15MinPercent: number | null;
+  };
+}
+
+export interface LeadMeta {
+  lostReasons: string[];
+  contactMethods: Record<ContactMethod, string>;
 }
 
 export interface UpdateLeadPayload {
@@ -109,6 +160,9 @@ export interface UpdateLeadPayload {
   childName?: string | null;
   grade?: number | null;
   source?: string;
+  contactMethod?: ContactMethod | null;
+  nextActionAt?: string | null;
+  nextActionNote?: string | null;
 }
 
 export interface CreateLeadPayload {
@@ -119,4 +173,5 @@ export interface CreateLeadPayload {
   source: string;
   comment?: string | null;
   assigneeId?: number | null;
+  contactMethod?: ContactMethod | null;
 }

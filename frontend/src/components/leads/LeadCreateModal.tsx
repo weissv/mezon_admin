@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { Modal } from "../Modal";
 import { Button } from "../ui/button";
 import { leadsApi, notifyLeadsChanged } from "../../lib/leads-api";
-import type { LeadAssignee } from "../../types/lead";
-import { MANUAL_SOURCES } from "./leadMeta";
+import type { ContactMethod, LeadAssignee } from "../../types/lead";
+import { CONTACT_METHOD_LABELS, MANUAL_SOURCES } from "./leadMeta";
 
 interface LeadCreateModalProps {
   isOpen: boolean;
@@ -16,7 +16,7 @@ interface LeadCreateModalProps {
   onCreated: (id: number) => void;
 }
 
-const empty = { parentName: "", phone: "+998 ", childName: "", grade: "", source: MANUAL_SOURCES[0], comment: "", assigneeId: "" };
+const empty = { parentName: "", phone: "+998 ", childName: "", grade: "", source: MANUAL_SOURCES[0], comment: "", assigneeId: "", contactMethod: "call" };
 
 export function LeadCreateModal({ isOpen, assignees, currentEmployeeId, onClose, onCreated }: LeadCreateModalProps) {
   const [form, setForm] = useState(empty);
@@ -48,6 +48,7 @@ export function LeadCreateModal({ isOpen, assignees, currentEmployeeId, onClose,
         source: form.source,
         comment: form.comment.trim() || null,
         assigneeId: form.assigneeId ? Number(form.assigneeId) : null,
+        contactMethod: (form.contactMethod || null) as ContactMethod | null,
       });
       toast.success(`Заявка #${lead.id} создана`);
       notifyLeadsChanged();
@@ -95,6 +96,14 @@ export function LeadCreateModal({ isOpen, assignees, currentEmployeeId, onClose,
             <select className="mezon-field" value={form.source} onChange={set("source")}>
               {MANUAL_SOURCES.map((source) => (
                 <option key={source} value={source}>{source}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="mezon-form-label">Удобнее связаться</span>
+            <select className="mezon-field" value={form.contactMethod} onChange={set("contactMethod")}>
+              {Object.entries(CONTACT_METHOD_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
               ))}
             </select>
           </label>

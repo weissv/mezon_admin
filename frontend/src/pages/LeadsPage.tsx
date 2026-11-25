@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { Columns3, List, Plus, Search } from "lucide-react";
+import { BarChart3, Columns3, List, Plus, Search } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { leadsApi, notifyLeadsChanged } from "../lib/leads-api";
 import { PageHeader, PageStack } from "../components/ui/page";
@@ -16,21 +16,28 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { LeadDrawer } from "../components/leads/LeadDrawer";
 import { LeadBoard } from "../components/leads/LeadBoard";
 import { LeadCreateModal } from "../components/leads/LeadCreateModal";
+import { LeadAnalytics } from "../components/leads/LeadAnalytics";
 import {
   LEAD_STATUS_META,
   LEAD_STATUS_ORDER,
   OPEN_STATUSES,
   formatDateTime,
   formatMinutes,
+  formatWaiting,
+  isOverdue,
+  waitingMinutes,
   formatPhone,
   formatRelative,
   shortPersonName,
   sourceLabel,
 } from "../components/leads/leadMeta";
-import type { Lead, LeadAssignee, LeadFilters, LeadStats, LeadStatus } from "../types/lead";
+import type { Lead, LeadAssignee, LeadFilters, LeadMeta, LeadStats, LeadStatus } from "../types/lead";
 
-type StatusFilter = "all" | "open" | LeadStatus;
-type View = "table" | "board";
+type StatusFilter = "all" | "open" | "overdue" | LeadStatus;
+type View = "table" | "board" | "analytics";
+
+/** Заявка без ответа дольше этого — подсвечивается */
+const SLA_MINUTES = 15;
 
 const PAGE_SIZE = 50;
 
@@ -68,6 +75,7 @@ export default function LeadsPage() {
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<LeadStats | null>(null);
   const [assignees, setAssignees] = useState<LeadAssignee[]>([]);
+  const [meta, setMeta] = useState<LeadMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -110,12 +118,17 @@ export default function LeadsPage() {
     // На доске видны все этапы, фильтр по этапу — только в таблице
     if (view === "table") {
       if (statusFilter === "open") result.status = OPEN_STATUSES;
+      else if (statusFilter === "overdue") result.overdue = true;
       else if (statusFilter !== "all") result.status = [statusFilter];
     }
     return result;
   }, [debouncedSearch, grade, assignee, period, statusFilter, view]);
 
   const load = useCallback(async () => {
+    if (view === "analytics") {
+      leadsApi.stats().then(setStats).catch(() => undefined);
+      return;
+    }
     setLoading(true);
     try {
       const [list, statsData] = await Promise.all([
@@ -138,6 +151,7 @@ export default function LeadsPage() {
 
   useEffect(() => {
     leadsApi.assignees().then(setAssignees).catch(() => setAssignees([]));
+    leadsApi.meta().then(setMeta).catch(() => setMeta(null));
   }, []);
 
   // Тихое обновление раз в минуту, пока вкладка открыта
@@ -149,6 +163,10 @@ export default function LeadsPage() {
   }, [load, openId]);
 
   const openLead = (id: number) => updateParams({ id: String(id) });
+  const showOverdue = () => {
+    updateParams({ view: null, status: "overdue" });
+    setPage(1);
+  };
   const closeLead = useCallback(() => updateParams({ id: null }), [updateParams]);
 
   const moveLead = async (lead: Lead, status: LeadStatus) => {
@@ -186,7 +204,14 @@ export default function LeadsPage() {
       header: "Родитель",
       render: (lead: Lead) => (
         <div className="min-w-0">
-          <p className="truncate font-medium text-primary">{lead.parentName}</p>
+          <p className="truncate font-medium text-primary">
+            {lead.parentName}
+            {lead.repeatCount > 0 && (
+              <span className="ml-1.5 text-[11.5px] font-normal text-[var(--text-warning)]" title="Оставлял(а) заявку повторно">
+                ×{lead.repeatCount + 1}
+              </span>
+            )}
+          </p>
           <p className="text-[12.5px] text-text-secondary">
             {formatPhone(lead.phone)}
             {lead.samePhoneCount ? (
@@ -215,6 +240,30 @@ export default function LeadsPage() {
           )}
         </div>
       ),
+    },
+    {
+      key: "next",
+      header: "Следующий шаг",
+      render: (lead: Lead) => {
+        if (lead.status === "NEW" && !lead.assigneeId) {
+          const minutes = waitingMinutes(lead.createdAt);
+          return (
+            <span className={clsx("text-[12.5px]", minutes > SLA_MINUTES ? "font-medium text-[var(--text-danger)]" : "text-text-secondary")}>
+              Ждёт ответа {formatWaiting(minutes)}
+            </span>
+          );
+        }
+        if (!OPEN_STATUSES.includes(lead.status)) return <span className="text-text-quaternary">—</span>;
+        if (!lead.nextActionAt) return <span className="text-[12.5px] text-[var(--text-warning)]">Не запланирован</span>;
+        return (
+          <div className={clsx("text-[12.5px]", isOverdue(lead.nextActionAt) ? "text-[var(--text-danger)]" : "text-text-secondary")}>
+            <p className="truncate">{lead.nextActionNote || "Связаться"}</p>
+            <p className={clsx(isOverdue(lead.nextActionAt) && "font-medium")}>
+              {isOverdue(lead.nextActionAt) ? "просрочено · " : ""}{formatDateTime(lead.nextActionAt)}
+            </p>
+          </div>
+        );
+      },
     },
     {
       key: "assignee",
@@ -318,6 +367,15 @@ export default function LeadsPage() {
               >
                 <Columns3 /> Доска
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === "analytics"}
+                className={clsx("mezon-tab", view === "analytics" && "mezon-tab--active")}
+                onClick={() => updateParams({ view: "analytics" })}
+              >
+                <BarChart3 /> Аналитика
+              </button>
             </div>
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4" /> Новая заявка
@@ -327,10 +385,22 @@ export default function LeadsPage() {
       />
 
       {/* Ключевые метрики */}
+      {view !== "analytics" && (
       <dl className="mezon-stats">
         <div className={clsx("mezon-stat", (stats?.unassignedNew ?? 0) > 0 && "mezon-stat--accent")}>
           <dt className="mezon-stat__label">Ждут ответственного</dt>
           <dd className="mezon-stat__value">{stats?.unassignedNew ?? "—"}</dd>
+        </div>
+        <div
+          role="button"
+          tabIndex={0}
+          className={clsx("mezon-stat cursor-pointer", (stats?.overdue ?? 0) > 0 && "mezon-stat--accent")}
+          onClick={showOverdue}
+          onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && showOverdue()}
+          title="Открытые заявки, где срок следующего шага прошёл — показать"
+        >
+          <dt className="mezon-stat__label">Просрочено шагов</dt>
+          <dd className="mezon-stat__value">{stats?.overdue ?? "—"}</dd>
         </div>
         <div className="mezon-stat">
           <dt className="mezon-stat__label">Новых сегодня</dt>
@@ -349,12 +419,14 @@ export default function LeadsPage() {
           <dd className="mezon-stat__value">{stats ? formatMinutes(stats.last30Days.medianResponseMinutes) : "—"}</dd>
         </div>
       </dl>
+      )}
 
       {/* Этапы — фильтр со счётчиками (только для таблицы) */}
       {view === "table" && (
         <div className="mezon-filter-chips" role="group" aria-label="Этап">
           {([
             { id: "open", label: "В работе", count: stats?.open },
+            { id: "overdue", label: "Просрочено", count: stats?.overdue },
             ...LEAD_STATUS_ORDER.map((status) => ({ id: status, label: LEAD_STATUS_META[status].label, count: counts?.[status] })),
             { id: "all", label: "Все", count: stats?.total },
           ] as Array<{ id: StatusFilter; label: string; count?: number }>).map((chip) => (
@@ -368,7 +440,7 @@ export default function LeadsPage() {
                 setPage(1);
               }}
             >
-              {chip.id !== "open" && chip.id !== "all" && (
+              {chip.id !== "open" && chip.id !== "all" && chip.id !== "overdue" && (
                 <span className={`mezon-filter-chip__dot mezon-filter-chip__dot--${LEAD_STATUS_META[chip.id as LeadStatus].dot}`} />
               )}
               {chip.label}
@@ -378,7 +450,9 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {view === "table" ? (
+      {view === "analytics" ? (
+        <LeadAnalytics />
+      ) : view === "table" ? (
         <DataTable
           columns={columns}
           data={leads}
@@ -426,6 +500,7 @@ export default function LeadsPage() {
       <LeadDrawer
         leadId={openId}
         assignees={assignees}
+        meta={meta}
         currentEmployeeId={currentEmployeeId}
         onClose={closeLead}
         onChanged={load}

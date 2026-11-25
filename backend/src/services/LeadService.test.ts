@@ -75,8 +75,46 @@ describe("LeadService", () => {
 
       const result = await LeadService.intake(input);
 
-      expect(result).toEqual({ lead: baseLead, duplicate: true });
+      expect(result).toEqual({ lead: baseLead, duplicate: true, merged: false });
       expect(p.lead.create).not.toHaveBeenCalled();
+      expect(emitted).toEqual([]);
+    });
+
+    it("повторная заявка с того же номера, пока прошлая открыта, дописывается в неё", async () => {
+      p.lead.findUnique.mockResolvedValue(null);
+      p.leadActivity.findFirst.mockResolvedValue(null);
+      p.lead.findMany.mockResolvedValueOnce([{ ...baseLead, status: "CONTACTED", assigneeId: 3, grade: 7, repeatCount: 0 }]);
+      p.lead.update.mockResolvedValue({ ...baseLead, repeatCount: 1 });
+      p.leadActivity.create.mockResolvedValue({});
+
+      const result = await LeadService.intake({ ...input, externalId: "ext-repeat-1" });
+
+      expect(result.merged).toBe(true);
+      expect(p.lead.create).not.toHaveBeenCalled();
+      expect(p.lead.update.mock.calls[0][0].data.repeatCount).toEqual({ increment: 1 });
+      expect(p.leadActivity.create.mock.calls[0][0].data).toMatchObject({ type: "REPEAT", payload: { externalId: "ext-repeat-1" } });
+      expect(emitted).toEqual(["repeated"]);
+    });
+
+    it("другой класс — отдельная заявка (скорее всего, другой ребёнок)", async () => {
+      p.lead.findUnique.mockResolvedValue(null);
+      p.leadActivity.findFirst.mockResolvedValue(null);
+      p.lead.findMany.mockResolvedValueOnce([{ ...baseLead, status: "CONTACTED", grade: 3 }]).mockResolvedValue([]);
+      p.lead.create.mockResolvedValue(baseLead);
+
+      const result = await LeadService.intake(input);
+      expect(result.merged).toBe(false);
+      expect(p.lead.create).toHaveBeenCalled();
+      expect(emitted).toEqual(["created"]);
+    });
+
+    it("повтор отправки, уже слитой в другую заявку, не дублирует повтор", async () => {
+      p.lead.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(baseLead);
+      p.leadActivity.findFirst.mockResolvedValue({ leadId: 7 });
+
+      const result = await LeadService.intake(input);
+      expect(result).toMatchObject({ duplicate: true, merged: true });
+      expect(p.lead.update).not.toHaveBeenCalled();
       expect(emitted).toEqual([]);
     });
 
@@ -141,6 +179,28 @@ describe("LeadService", () => {
       expect(patch).toEqual({ status: "CONTACTED" });
       expect("childName" in patch).toBe(false);
       expect("lostReason" in patch).toBe(false);
+    });
+
+    it("следующий шаг пишется в историю и сбрасывает отметку напоминания", async () => {
+      p.lead.findUnique.mockResolvedValue({ ...baseLead, status: "CONTACTED", assigneeId: 3, nextActionAt: null, nextActionNote: null });
+      const at = new Date("2026-11-28T05:00:00Z");
+      await LeadService.update(7, { nextActionAt: at, nextActionNote: "Перезвонить" }, webActor);
+      const data = p.lead.update.mock.calls[0][0].data;
+      expect(data).toMatchObject({ nextActionAt: at, nextActionNote: "Перезвонить", nextActionRemindedAt: null });
+      expect(p.leadActivity.createMany.mock.calls[0][0].data[0].type).toBe("NEXT_ACTION");
+    });
+
+    it("закрытие заявки снимает следующий шаг", async () => {
+      p.lead.findUnique.mockResolvedValue({
+        ...baseLead,
+        status: "CONTACTED",
+        assigneeId: 3,
+        nextActionAt: new Date(),
+        nextActionNote: "Перезвонить",
+      });
+      await LeadService.update(7, { status: "ENROLLED" }, webActor);
+      const data = p.lead.update.mock.calls[0][0].data;
+      expect(data).toMatchObject({ status: "ENROLLED", nextActionAt: null, nextActionNote: null });
     });
 
     it("без изменений ничего не пишет", async () => {

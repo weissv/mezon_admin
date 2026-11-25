@@ -7,6 +7,13 @@ import type { Role } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { clip } from "./format";
 import { isCategoryEnabled, type NotificationCategory } from "./prefs";
+import { schoolHour } from "../../utils/time";
+
+/** Ночью (22:00–08:00 по Ташкенту) сообщения приходят без звука */
+export function isQuietHours(date = new Date()): boolean {
+  const hour = schoolHour(date);
+  return hour >= 22 || hour < 8;
+}
 
 export type EntityType =
   | "lead"
@@ -97,6 +104,7 @@ export async function sendToChat(chatId: string, message: OutgoingMessage, entit
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
         reply_markup: replyMarkup(message),
+        disable_notification: isQuietHours(),
       })
     );
     if (entity) {

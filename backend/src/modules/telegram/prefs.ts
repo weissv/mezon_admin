@@ -9,7 +9,8 @@ export type NotificationCategory =
   | "myRequests"
   | "warehouse"
   | "bugs"
-  | "digest";
+  | "digest"
+  | "reports";
 
 const ALL: Role[] = ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER", "ACCOUNTANT", "ZAVHOZ"];
 const LEADS: Role[] = ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"];
@@ -49,6 +50,11 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
     label: "Утренний дайджест",
     description: "Сводка дня в 08:30",
     roles: ALL,
+  },
+  reports: {
+    label: "Еженедельный отчёт по приёму",
+    description: "По понедельникам в 09:00: заявки, конверсия, источники, скорость ответа",
+    roles: ["DEVELOPER", "DIRECTOR", "DEPUTY"],
   },
 };
 

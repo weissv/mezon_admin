@@ -6,7 +6,9 @@ import { renderLeadCard, leadKeyboard } from "./templates/leads";
 import { renderMaintenanceApproval } from "./templates/approvals";
 import { readPrefs, isCategoryEnabled, categoriesForRole } from "./prefs";
 import { requireStaff } from "./context";
-import { resolveRecipients } from "./notifier";
+import { isQuietHours, resolveRecipients } from "./notifier";
+import { meetingDayMenu, meetingTimeMenu } from "./templates/leads";
+import { parseSchoolKey, schoolDayOfWeek } from "../../utils/time";
 import { approveMaintenance, rejectMaintenance } from "../../services/ApprovalService";
 
 const lead: any = {
@@ -44,8 +46,47 @@ describe("Шаблоны бота", () => {
     expect(card.text).not.toContain("<b>Хакер</b>");
     expect(card.text).toContain("+998 90 123-45-67");
     expect(card.text).not.toContain("tel:");
-    expect(card.text).toContain("Повторное обращение: #3");
+    expect(card.text).toContain("Обращался(ась) раньше: #3");
     expect(card.text).toContain("квиз 7/10 (частичное совпадение)");
+  });
+
+  it("показывает способ связи, повторы и просроченный шаг", () => {
+    const card = renderLeadCard({
+      ...lead,
+      status: "CONTACTED",
+      contactMethod: "whatsapp",
+      repeatCount: 2,
+      nextActionAt: new Date(Date.now() - 3600_000),
+      nextActionNote: "Перезвонить <папе>",
+    });
+    expect(card.text).toContain("Удобнее: <b>WhatsApp</b>");
+    expect(card.text).toContain("повторно: 2 раз");
+    expect(card.text).toContain("🔴 Просрочено: Перезвонить &lt;папе&gt;");
+    const data = card.keyboard!.inline_keyboard.flat().map((b: any) => b.callback_data);
+    expect(data).toEqual(expect.arrayContaining(["ld:mt:12", "ld:rm:12", "ld:menu:12"]));
+  });
+
+  it("меню встречи: дни без воскресенья, время с корректным callback", () => {
+    const days = meetingDayMenu(lead).inline_keyboard.flat().map((b: any) => b.callback_data).filter((d: string) => d.startsWith("ld:md:"));
+    expect(days).toHaveLength(9);
+    for (const value of days) {
+      const key = value.split(":")[3];
+      const date = parseSchoolKey(key, "1200")!;
+      expect(schoolDayOfWeek(date)).not.toBe(7);
+    }
+    const times = meetingTimeMenu(lead, "20261128").inline_keyboard.flat().map((b: any) => b.callback_data);
+    expect(times).toContain("ld:mtt:12:202611281000");
+    for (const value of [...days, ...times]) expect(Buffer.byteLength(value)).toBeLessThanOrEqual(64);
+  });
+
+  it("время по Ташкенту: 28.11 10:00 = 05:00 UTC", () => {
+    expect(parseSchoolKey("20261128", "1000")!.toISOString()).toBe("2026-11-28T05:00:00.000Z");
+    expect(parseSchoolKey("20261340", "1000")).toBeNull();
+  });
+
+  it("ночью уведомления беззвучные", () => {
+    expect(isQuietHours(new Date("2026-11-26T18:30:00Z"))).toBe(true); // 23:30 Ташкент
+    expect(isQuietHours(new Date("2026-11-26T05:00:00Z"))).toBe(false); // 10:00 Ташкент
   });
 
   it("новая заявка без ответственного — кнопки «Беру», «Связались», «Спам»", () => {

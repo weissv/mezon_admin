@@ -5,7 +5,9 @@ import type {
   CreateLeadPayload,
   Lead,
   LeadActivity,
+  LeadAnalytics,
   LeadAssignee,
+  LeadMeta,
   LeadDetail,
   LeadFilters,
   LeadStats,
@@ -20,6 +22,7 @@ function toQuery(filters: LeadFilters, page?: number, pageSize?: number) {
   if (filters.assignee !== undefined) params.assignee = filters.assignee;
   if (filters.from) params.from = filters.from;
   if (filters.to) params.to = filters.to;
+  if (filters.overdue) params.overdue = "1";
   if (page) params.page = page;
   if (pageSize) params.pageSize = pageSize;
   return params;
@@ -34,6 +37,12 @@ export const leadsApi = {
   },
   stats() {
     return api.get<LeadStats>("/api/leads/stats");
+  },
+  analytics(days: number) {
+    return api.get<LeadAnalytics>("/api/leads/analytics", { days });
+  },
+  meta() {
+    return api.get<LeadMeta>("/api/leads/meta");
   },
   newCount() {
     return api.get<{ count: number }>("/api/leads/new-count");

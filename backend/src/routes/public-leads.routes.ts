@@ -43,8 +43,8 @@ router.post(
   requireIntakeKey,
   validate(publicLeadRequestSchema),
   asyncHandler(async (req, res) => {
-    const { lead, duplicate } = await LeadService.intake(req.body);
-    return res.status(duplicate ? 200 : 201).json({ ok: true, id: lead.id, duplicate });
+    const { lead, duplicate, merged } = await LeadService.intake(req.body);
+    return res.status(duplicate ? 200 : 201).json({ ok: true, id: lead.id, duplicate, merged });
   })
 );
 

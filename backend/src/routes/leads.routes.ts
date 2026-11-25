@@ -6,14 +6,16 @@ import { validate } from "../middleware/validate";
 import { asyncHandler } from "../middleware/errorHandler";
 import { prisma } from "../prisma";
 import { ApiResponse } from "../utils/response";
-import { LeadService, LEAD_ROLES, type LeadActor } from "../services/LeadService";
+import { CONTACT_METHOD_LABELS, LeadService, LEAD_ROLES, type LeadActor } from "../services/LeadService";
 import {
+  analyticsRequestSchema,
   createLeadRequestSchema,
   leadCommentRequestSchema,
   leadIdRequestSchema,
   listLeadsRequestSchema,
   updateLeadRequestSchema,
   type ListLeadsQuery,
+  LOST_REASON_PRESETS,
 } from "../schemas/lead.schema";
 
 const router = Router();
@@ -40,6 +42,18 @@ router.get(
 router.get(
   "/stats",
   asyncHandler(async (_req, res) => ApiResponse.success(res, await LeadService.stats()))
+);
+
+// GET /api/leads/analytics?days=90 — воронка, источники, динамика, причины отказов
+router.get(
+  "/analytics",
+  validate(analyticsRequestSchema),
+  asyncHandler(async (req, res) => ApiResponse.success(res, await LeadService.analytics(Number(req.query.days))))
+);
+
+// GET /api/leads/meta — справочники для форм (причины отказа, способы связи)
+router.get("/meta", (_req, res) =>
+  ApiResponse.success(res, { lostReasons: LOST_REASON_PRESETS, contactMethods: CONTACT_METHOD_LABELS })
 );
 
 // GET /api/leads/new-count — для бейджа в боковом меню

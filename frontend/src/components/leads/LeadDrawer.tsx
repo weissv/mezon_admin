@@ -4,8 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import {
+  AlarmClock,
   AlertTriangle,
   CalendarClock,
+  Repeat,
   MessageCircle,
   MessageSquareText,
   Pencil,
@@ -21,8 +23,19 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/Badge";
 import { Spinner } from "../ui/LoadingState";
 import { leadsApi, notifyLeadsChanged } from "../../lib/leads-api";
-import type { LeadActivity, LeadAssignee, LeadDetail, LeadStatus, UpdateLeadPayload } from "../../types/lead";
+import type {
+  ContactMethod,
+  LeadActivity,
+  LeadAssignee,
+  LeadDetail,
+  LeadMeta,
+  LeadStatus,
+  UpdateLeadPayload,
+} from "../../types/lead";
 import {
+  CONTACT_METHOD_LABELS,
+  NEXT_ACTION_PRESETS,
+  isOverdue,
   LEAD_STATUS_META,
   LEAD_STATUS_ORDER,
   QUIZ_TIER_LABELS,
@@ -38,6 +51,7 @@ import {
 interface LeadDrawerProps {
   leadId: number | null;
   assignees: LeadAssignee[];
+  meta: LeadMeta | null;
   currentEmployeeId?: number;
   onClose: () => void;
   onChanged: () => void;
@@ -53,16 +67,21 @@ const ACTIVITY_ICONS = {
   ASSIGNED: UserRound,
   COMMENT: MessageSquareText,
   MEETING_SET: CalendarClock,
+  NEXT_ACTION: AlarmClock,
+  REPEAT: Repeat,
   EDITED: Pencil,
 } satisfies Record<LeadActivity["type"], unknown>;
 
-export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onChanged, onOpenLead }: LeadDrawerProps) {
+export function LeadDrawer({ leadId, assignees, meta, currentEmployeeId, onClose, onChanged, onOpenLead }: LeadDrawerProps) {
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [comment, setComment] = useState("");
   const [meetingDraft, setMeetingDraft] = useState("");
   const [lostDraft, setLostDraft] = useState("");
+  const [lostPreset, setLostPreset] = useState("");
+  const [nextDraft, setNextDraft] = useState("");
+  const [nextNoteDraft, setNextNoteDraft] = useState("");
   const [pendingStatus, setPendingStatus] = useState<LeadStatus | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isOpen = leadId !== null;
@@ -75,6 +94,9 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
       setLead(data);
       setMeetingDraft(toLocalInputValue(data.meetingAt));
       setLostDraft(data.lostReason ?? "");
+      setLostPreset("");
+      setNextDraft(toLocalInputValue(data.nextActionAt));
+      setNextNoteDraft(data.nextActionNote ?? "");
     } catch (error: any) {
       toast.error("Не удалось открыть заявку", { description: error?.message });
       onClose();
@@ -129,8 +151,9 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
   const confirmPendingStatus = async () => {
     if (!pendingStatus) return;
     if (pendingStatus === "LOST") {
-      if (!lostDraft.trim()) return toast.error("Укажите причину отказа");
-      if (await save({ status: "LOST", lostReason: lostDraft.trim() }, "Заявка закрыта: отказ")) setPendingStatus(null);
+      const reason = lostPreset && lostPreset !== "other" ? lostPreset : lostDraft.trim();
+      if (!reason) return toast.error("Укажите причину отказа");
+      if (await save({ status: "LOST", lostReason: reason }, "Заявка закрыта: отказ")) setPendingStatus(null);
     } else {
       if (!meetingDraft) return toast.error("Укажите дату и время встречи");
       if (await save({ status: "MEETING_SCHEDULED", meetingAt: new Date(meetingDraft).toISOString() }, "Встреча назначена"))
@@ -140,6 +163,14 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
 
   const saveMeeting = async () => {
     await save({ meetingAt: meetingDraft ? new Date(meetingDraft).toISOString() : null }, meetingDraft ? "Встреча сохранена" : "Встреча отменена");
+  };
+
+  const saveNextAction = async (at: Date | null, note?: string) => {
+    const text = (note ?? nextNoteDraft).trim();
+    await save(
+      { nextActionAt: at ? at.toISOString() : null, nextActionNote: at ? text || "Перезвонить" : null },
+      at ? "Следующий шаг сохранён" : "Следующий шаг снят"
+    );
   };
 
   const addComment = async () => {
@@ -175,6 +206,10 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
 
   const digits = lead ? phoneDigits(lead.phone) : "";
   const meetingChanged = lead ? meetingDraft !== toLocalInputValue(lead.meetingAt) : false;
+  const nextChanged = lead
+    ? nextDraft !== toLocalInputValue(lead.nextActionAt) || nextNoteDraft !== (lead.nextActionNote ?? "")
+    : false;
+  const isOpenLead = lead ? !["ENROLLED", "LOST", "SPAM"].includes(lead.status) : false;
 
   return (
     <div
@@ -205,6 +240,14 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
                     <span>Заявка #{lead.id}</span>
                     <span className="text-text-tertiary">{formatDateTime(lead.createdAt)}</span>
                     {lead.grade ? <span>{lead.grade} класс</span> : null}
+                    {lead.repeatCount > 0 ? (
+                      <Badge variant="warning" title={lead.lastRepeatAt ? `Последний раз: ${formatDateTime(lead.lastRepeatAt)}` : undefined}>
+                        <Repeat className="h-3 w-3" /> Писал(а) повторно: {lead.repeatCount}
+                      </Badge>
+                    ) : null}
+                    {lead.contactMethod ? (
+                      <Badge variant="neutral">Удобнее: {CONTACT_METHOD_LABELS[lead.contactMethod]}</Badge>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -248,16 +291,33 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
                   <div className="mezon-card space-y-3">
                     {pendingStatus === "LOST" ? (
                       <>
-                        <label className="mezon-form-label" htmlFor="lead-lost">Причина отказа</label>
-                        <input
-                          id="lead-lost"
-                          className="mezon-field"
-                          value={lostDraft}
-                          maxLength={500}
-                          autoFocus
-                          placeholder="Например: выбрали школу ближе к дому"
-                          onChange={(event) => setLostDraft(event.target.value)}
-                        />
+                        <p className="mezon-form-label">Почему отказались?</p>
+                        <div className="mezon-filter-chips" role="radiogroup" aria-label="Причина отказа">
+                          {[...(meta?.lostReasons ?? []), "other"].map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              role="radio"
+                              aria-checked={lostPreset === reason}
+                              className={clsx("mezon-filter-chip", lostPreset === reason && "mezon-filter-chip--active")}
+                              onClick={() => setLostPreset(reason)}
+                            >
+                              {reason === "other" ? "Другое…" : reason}
+                            </button>
+                          ))}
+                        </div>
+                        {(lostPreset === "other" || !meta?.lostReasons?.length) && (
+                          <input
+                            id="lead-lost"
+                            className="mezon-field"
+                            value={lostDraft}
+                            maxLength={500}
+                            autoFocus
+                            aria-label="Своя причина отказа"
+                            placeholder="Например: переезжают в другой район"
+                            onChange={(event) => setLostDraft(event.target.value)}
+                          />
+                        )}
                       </>
                     ) : (
                       <>
@@ -332,11 +392,93 @@ export function LeadDrawer({ leadId, assignees, currentEmployeeId, onClose, onCh
                 </div>
               </section>
 
+              {/* Следующий шаг */}
+              {isOpenLead && (
+                <section
+                  className={clsx(
+                    "mezon-card space-y-3",
+                    isOverdue(lead.nextActionAt) && "border-[var(--text-danger)]"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-[13.5px] font-semibold text-primary">
+                      <AlarmClock className="h-4 w-4" /> Следующий шаг
+                    </p>
+                    {lead.nextActionAt ? (
+                      <span className={clsx("text-[12.5px]", isOverdue(lead.nextActionAt) ? "font-medium text-[var(--text-danger)]" : "text-text-secondary")}>
+                        {isOverdue(lead.nextActionAt) ? "Просрочено · " : ""}{formatDateTime(lead.nextActionAt)}
+                      </span>
+                    ) : (
+                      <span className="text-[12.5px] text-[var(--text-warning)]">Не запланирован</span>
+                    )}
+                  </div>
+                  <input
+                    className="mezon-field"
+                    placeholder="Что сделать: перезвонить, отправить программу, уточнить класс…"
+                    value={nextNoteDraft}
+                    maxLength={300}
+                    onChange={(event) => setNextNoteDraft(event.target.value)}
+                    aria-label="Что сделать"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {NEXT_ACTION_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        disabled={saving}
+                        className="mezon-filter-chip"
+                        onClick={() => saveNextAction(preset.at())}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <input
+                      type="datetime-local"
+                      className="mezon-field w-auto"
+                      value={nextDraft}
+                      onChange={(event) => setNextDraft(event.target.value)}
+                      aria-label="Дата и время следующего шага"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {nextChanged && (
+                      <Button size="sm" isLoading={saving} onClick={() => saveNextAction(nextDraft ? new Date(nextDraft) : null)}>
+                        Сохранить шаг
+                      </Button>
+                    )}
+                    {lead.nextActionAt && (
+                      <Button size="sm" variant="ghost" disabled={saving} onClick={() => saveNextAction(null)}>
+                        Выполнено / снять
+                      </Button>
+                    )}
+                  </div>
+                </section>
+              )}
+
               {/* Сведения */}
               <section className="mezon-card">
                 <dl className="grid gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">
                   <Fact label="Источник" value={`${sourceLabel(lead.source)}${lead.channel === "MANUAL" ? " · внесена вручную" : ""}`} />
                   <Fact label="Ребёнок" value={lead.childName || "—"} />
+                  <div className="min-w-0">
+                    <dt className="text-[12px] text-text-tertiary">Удобный способ связи</dt>
+                    <dd className="mt-0.5">
+                      <select
+                        className="mezon-field h-8 py-0"
+                        value={lead.contactMethod ?? ""}
+                        disabled={saving}
+                        aria-label="Удобный способ связи"
+                        onChange={(event) =>
+                          save({ contactMethod: (event.target.value || null) as ContactMethod | null }, "Способ связи сохранён")
+                        }
+                      >
+                        <option value="">Не указан</option>
+                        {Object.entries(CONTACT_METHOD_LABELS).map(([key, label]) => (
+                          <option key={key} value={key}>{label}</option>
+                        ))}
+                      </select>
+                    </dd>
+                  </div>
                   <Fact
                     label="Квиз о ценностях"
                     value={

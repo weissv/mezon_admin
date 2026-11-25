@@ -11,6 +11,7 @@ import { registerApprovalHandlers } from "./handlers/approvals";
 import { registerTodayHandlers } from "./handlers/today";
 import { registerSettingsHandlers } from "./handlers/settings";
 import { registerReplyRouter } from "./handlers/replies";
+import { registerReportHandlers } from "./handlers/reports";
 import { startTelegramCron, stopTelegramCron } from "./cron";
 
 let bot: Telegraf | null = null;
@@ -22,6 +23,8 @@ const COMMANDS = [
   { command: "today", description: "Мой день" },
   { command: "leads", description: "Новые заявки с сайта" },
   { command: "my", description: "Мои заявки в работе" },
+  { command: "find", description: "Найти заявку по телефону или имени" },
+  { command: "stats", description: "Отчёт по приёму за неделю" },
   { command: "settings", description: "Настройки уведомлений" },
   { command: "me", description: "Статус привязки" },
   { command: "help", description: "Что умеет бот" },
@@ -50,6 +53,7 @@ export function buildBot(token: string): Telegraf {
   registerApprovalHandlers(instance);
   registerTodayHandlers(instance);
   registerSettingsHandlers(instance);
+  registerReportHandlers(instance);
 
   return instance;
 }
@@ -93,6 +97,16 @@ export async function startTelegramBot(): Promise<void> {
       });
       console.log(`🤖 Telegram-бот @${me.username} запущен (webhook)`);
     } else {
+      // Защита продакшена: локальный запуск с тем же токеном не должен снимать боевой вебхук
+      const info = await instance.telegram.getWebhookInfo().catch(() => null);
+      if (info?.url && process.env.TELEGRAM_FORCE_POLLING !== "true") {
+        console.warn(
+          `⚠️ У бота уже настроен вебхук (${info.url}). Polling не запущен, чтобы не сломать продакшен. ` +
+            "Отправка уведомлений работает; для приёма команд задайте TELEGRAM_WEBHOOK_URL или TELEGRAM_FORCE_POLLING=true."
+        );
+        startTelegramCron();
+        return;
+      }
       // launch() в режиме polling не завершается, пока бот работает — не ждём его
       instance
         .launch({ allowedUpdates: [...ALLOWED_UPDATES], dropPendingUpdates: false })

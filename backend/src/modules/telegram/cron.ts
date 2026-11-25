@@ -11,6 +11,8 @@ import { notify, notifyUser, sendToChat } from "./notifier";
 import { isCategoryEnabled } from "./prefs";
 import { buildLeadCard } from "./handlers/leads";
 import { buildDaySummary } from "./handlers/today";
+import { buildLeadsReport } from "./handlers/reports";
+import { OPEN_LEAD_STATUSES } from "../../services/LeadService";
 
 const UNASSIGNED_AFTER_MIN = 15;
 const WORK_HOURS = { from: 8, to: 20 };
@@ -78,6 +80,36 @@ export async function remindUpcomingMeetings(now = new Date()) {
   return leads.length;
 }
 
+/** Наступил срок следующего шага (перезвонить и т.п.) — напоминаем ответственному */
+export async function remindDueNextActions(now = new Date()) {
+  const hour = schoolHour(now);
+  if (hour < WORK_HOURS.from || hour >= WORK_HOURS.to) return 0;
+
+  const leads = await prisma.lead.findMany({
+    where: { status: { in: OPEN_LEAD_STATUSES }, nextActionAt: { lte: now }, nextActionRemindedAt: null },
+    include: { assignee: { select: { id: true, firstName: true, lastName: true, user: { select: { id: true } } } } },
+    take: 30,
+  });
+
+  for (const lead of leads) {
+    const card = await buildLeadCard(lead);
+    const message = { ...card, text: `⏰ <b>Пора: ${esc(lead.nextActionNote || "связаться с родителем")}</b>\n\n${card.text}` };
+    if (lead.assignee?.user?.id) {
+      await notifyUser(lead.assignee.user.id, "leadReminders", message, { type: "lead", id: lead.id });
+    } else {
+      await notify({ category: "leadReminders", roles: LEAD_ROLES, message, entity: { type: "lead", id: lead.id } });
+    }
+    await prisma.lead.update({ where: { id: lead.id }, data: { nextActionRemindedAt: now } });
+  }
+  return leads.length;
+}
+
+/** Еженедельный отчёт по приёму руководству */
+export async function sendWeeklyReport() {
+  const report = await buildLeadsReport(7);
+  return notify({ category: "reports", roles: ["DEVELOPER", "DIRECTOR", "DEPUTY"], message: report });
+}
+
 /** Утренний дайджест всем, у кого он включён */
 export async function sendMorningDigest(now = new Date()) {
   const users = await prisma.user.findMany({
@@ -128,7 +160,9 @@ export function startTelegramCron() {
     cron.schedule("*/5 * * * *", safe("напоминания", async () => {
       await remindUnassignedLeads();
       await remindUpcomingMeetings();
+      await remindDueNextActions();
     }), options),
+    cron.schedule("0 9 * * 1", safe("отчёт", sendWeeklyReport), options),
     cron.schedule("30 8 * * 1-6", safe("дайджест", () => sendMorningDigest()), options),
     cron.schedule("15 3 * * *", safe("уборка", cleanup), options),
   ];

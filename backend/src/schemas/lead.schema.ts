@@ -15,6 +15,29 @@ export const LEAD_STATUSES = [
 
 export type LeadStatusValue = (typeof LEAD_STATUSES)[number];
 
+/** Как родителю удобнее, чтобы с ним связались */
+export const CONTACT_METHODS = ["call", "telegram", "whatsapp"] as const;
+export type ContactMethod = (typeof CONTACT_METHODS)[number];
+
+/** Частые причины отказа — для аналитики (можно указать и свою) */
+export const LOST_REASON_PRESETS = [
+  "Дорого",
+  "Далеко от дома",
+  "Выбрали другую школу",
+  "Не подошла программа",
+  "Нет мест в нужном классе",
+  "Не выходит на связь",
+  "Передумали / неактуально",
+] as const;
+
+const contactMethodField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .optional()
+  .nullable()
+  .transform((value) => (value && (CONTACT_METHODS as readonly string[]).includes(value) ? (value as ContactMethod) : value === undefined ? undefined : null));
+
 const optionalText = (max: number) =>
   z
     .string()
@@ -79,6 +102,7 @@ export const publicLeadBodySchema = z.object({
   userAgent: optionalText(400),
   ip: optionalText(64),
   consent: z.boolean().optional(),
+  contactMethod: contactMethodField,
 });
 
 export type PublicLeadInput = z.infer<typeof publicLeadBodySchema>;
@@ -92,6 +116,7 @@ export const createLeadBodySchema = z.object({
   source: z.string().trim().min(1).max(120).default("Звонок"),
   comment: optionalText(2000),
   assigneeId: z.coerce.number().int().positive().optional().nullable(),
+  contactMethod: contactMethodField,
 });
 
 export type CreateLeadInput = z.infer<typeof createLeadBodySchema>;
@@ -107,6 +132,9 @@ export const updateLeadBodySchema = z
     childName: optionalText(100),
     grade: gradeField,
     source: z.string().trim().min(1).max(120).optional(),
+    contactMethod: contactMethodField,
+    nextActionAt: z.coerce.date().nullable().optional(),
+    nextActionNote: optionalText(300),
   })
   .refine((data) => Object.keys(data).length > 0, { message: "Нет данных для обновления" });
 
@@ -134,6 +162,11 @@ export const listLeadsQuerySchema = z.object({
   assignee: z.union([z.literal("me"), z.literal("none"), z.coerce.number().int().positive()]).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
+  /** Только открытые заявки с просроченным следующим шагом */
+  overdue: z
+    .union([z.literal("1"), z.literal("true"), z.literal(true)])
+    .optional()
+    .transform((value) => Boolean(value)),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -142,6 +175,10 @@ export type ListLeadsQuery = z.infer<typeof listLeadsQuerySchema>;
 
 export const idParamSchema = z.object({ id: z.coerce.number().int().positive() });
 
+export const analyticsQuerySchema = z.object({
+  days: z.coerce.number().int().min(7).max(730).default(90),
+});
+
 // Обёртки для middleware validate ({ body, query, params })
 export const publicLeadRequestSchema = z.object({ body: publicLeadBodySchema });
 export const createLeadRequestSchema = z.object({ body: createLeadBodySchema });
@@ -149,3 +186,4 @@ export const updateLeadRequestSchema = z.object({ params: idParamSchema, body: u
 export const leadCommentRequestSchema = z.object({ params: idParamSchema, body: leadCommentBodySchema });
 export const leadIdRequestSchema = z.object({ params: idParamSchema });
 export const listLeadsRequestSchema = z.object({ query: listLeadsQuerySchema });
+export const analyticsRequestSchema = z.object({ query: analyticsQuerySchema });

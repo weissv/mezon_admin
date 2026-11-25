@@ -5,7 +5,7 @@ CREATE TYPE "LeadStatus" AS ENUM ('NEW', 'CONTACTED', 'MEETING_SCHEDULED', 'MEET
 CREATE TYPE "LeadChannel" AS ENUM ('WEBSITE', 'MANUAL');
 
 -- CreateEnum
-CREATE TYPE "LeadActivityType" AS ENUM ('CREATED', 'STATUS_CHANGED', 'ASSIGNED', 'COMMENT', 'MEETING_SET', 'EDITED');
+CREATE TYPE "LeadActivityType" AS ENUM ('CREATED', 'STATUS_CHANGED', 'ASSIGNED', 'COMMENT', 'MEETING_SET', 'NEXT_ACTION', 'REPEAT', 'EDITED');
 
 -- CreateEnum
 CREATE TYPE "ActivityVia" AS ENUM ('WEB', 'TELEGRAM', 'SYSTEM');
@@ -26,6 +26,7 @@ CREATE TABLE "Lead" (
     "grade" INTEGER,
     "source" TEXT NOT NULL,
     "channel" "LeadChannel" NOT NULL DEFAULT 'WEBSITE',
+    "contactMethod" TEXT,
     "quizScore" INTEGER,
     "quizMax" INTEGER,
     "quizTier" TEXT,
@@ -44,8 +45,13 @@ CREATE TABLE "Lead" (
     "meetingAt" TIMESTAMP(3),
     "lostReason" TEXT,
     "firstResponseAt" TIMESTAMP(3),
+    "nextActionAt" TIMESTAMP(3),
+    "nextActionNote" TEXT,
+    "repeatCount" INTEGER NOT NULL DEFAULT 0,
+    "lastRepeatAt" TIMESTAMP(3),
     "unassignedReminderAt" TIMESTAMP(3),
     "meetingReminderAt" TIMESTAMP(3),
+    "nextActionRemindedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -106,6 +112,9 @@ CREATE INDEX "Lead_assigneeId_idx" ON "Lead"("assigneeId");
 CREATE INDEX "Lead_meetingAt_idx" ON "Lead"("meetingAt");
 
 -- CreateIndex
+CREATE INDEX "Lead_nextActionAt_idx" ON "Lead"("nextActionAt");
+
+-- CreateIndex
 CREATE INDEX "LeadActivity_leadId_createdAt_idx" ON "LeadActivity"("leadId", "createdAt");
 
 -- CreateIndex
@@ -131,7 +140,6 @@ ALTER TABLE "LeadActivity" ADD CONSTRAINT "LeadActivity_authorId_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "TelegramLinkToken" ADD CONSTRAINT "TelegramLinkToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
 
 -- Data: раздел «Заявки с сайта» для завуча и администратора
 -- (DEVELOPER и DIRECTOR видят все модули автоматически)

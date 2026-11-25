@@ -22,8 +22,14 @@ export interface LeadCommentedEvent {
   actor: LeadActor;
 }
 
+export interface LeadRepeatedEvent {
+  lead: LeadView;
+  source: string;
+}
+
 type LeadEventMap = {
   created: LeadCreatedEvent;
+  repeated: LeadRepeatedEvent;
   updated: LeadUpdatedEvent;
   commented: LeadCommentedEvent;
   deleted: { leadId: number };
