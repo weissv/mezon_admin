@@ -10,6 +10,7 @@ import {
   File,
   UserCheck,
   HelpCircle,
+  ScrollText,
 } from 'lucide-react';
 import {
   StudentDocumentCategory,
@@ -65,7 +66,13 @@ export const CATEGORY_METADATA: Record<StudentDocumentCategory, CategoryMeta> = 
     label: STUDENT_DOCUMENT_CATEGORY_LABELS.APPLICATION,
     badgeVariant: 'neutral',
     icon: FileText,
-    description: 'Заявления родителей на приём, перевод, отпуск, кружки',
+    description: 'Заявления родителей и сотрудников на приём, перевод, отпуск',
+  },
+  ORDER: {
+    label: STUDENT_DOCUMENT_CATEGORY_LABELS.ORDER,
+    badgeVariant: 'default',
+    icon: ScrollText,
+    description: 'Кадровые и административные приказы, выписки и распоряжения',
   },
   OTHER: {
     label: STUDENT_DOCUMENT_CATEGORY_LABELS.OTHER,
@@ -142,6 +149,14 @@ export function autoDetectCategory(filename: string): StudentDocumentCategory {
     lower.includes('contract')
   ) {
     return 'CONTRACT';
+  }
+
+  if (
+    lower.includes('приказ') ||
+    lower.includes('распоряж') ||
+    lower.includes('order')
+  ) {
+    return 'ORDER';
   }
 
   if (
@@ -358,10 +373,10 @@ export const REQUIRED_STUDENT_DOCUMENT_SLOTS: Array<{
     hint: 'Подписанный договор с родителями',
   },
   {
-    category: 'APPLICATION',
-    title: 'Заявление / Приказ о зачислении',
-    shortLabel: 'Приказ / Заявление',
-    hint: 'Заявление родителей или приказ о приёме',
+    category: 'ORDER',
+    title: 'Приказ о зачислении / Заявление',
+    shortLabel: 'Приказ',
+    hint: 'Приказ о зачислении (или заявление родителей)',
   },
   {
     category: 'MEDICAL',
@@ -390,10 +405,10 @@ export const REQUIRED_EMPLOYEE_DOCUMENT_SLOTS: Array<{
     hint: 'Подписанный трудовой договор или договор ГПХ',
   },
   {
-    category: 'APPLICATION',
-    title: 'Приказ о приёме / Заявление',
+    category: 'ORDER',
+    title: 'Приказ о приёме / Кадровые приказы',
     shortLabel: 'Приказ о приёме',
-    hint: 'Приказ о приёме на работу или заявление',
+    hint: 'Приказ о приёме на работу или иной кадровый приказ',
   },
   {
     category: 'MEDICAL',

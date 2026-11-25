@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Archive,
+  CalendarCheck,
   Eye,
   Pencil,
   Download,
@@ -11,6 +12,7 @@ import {
   Paperclip,
   PlusCircle,
   RotateCcw,
+  ScrollText,
   Search,
   Trash2,
   UploadCloud,
@@ -30,6 +32,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/Badge';
 import { RowAction, RowActions } from '../components/ui/RowActions';
 import { StudentDocumentsSection } from '../components/children/StudentDocumentsSection';
+import { EmployeeOrdersSection } from '../components/orders/EmployeeOrdersSection';
 import { openDocumentInNewTab } from '../components/children/documentUtils';
 import { useApi } from '../hooks/useApi';
 import { api } from '../lib/api';
@@ -74,12 +77,12 @@ export default function EmployeesPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<Employee | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [viewEmployee, setViewEmployee] = useState<Employee | null>(null);
-  const [viewTab, setViewTab] = useState<'profile' | 'documents'>('profile');
+  const [viewTab, setViewTab] = useState<'profile' | 'orders' | 'documents'>('profile');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const openEmployeeDossier = useCallback(async (emp: Employee | number, tab: 'profile' | 'documents' = 'profile') => {
+  const openEmployeeDossier = useCallback(async (emp: Employee | number, tab: 'profile' | 'orders' | 'documents' = 'profile') => {
     setViewTab(tab);
     if (typeof emp === 'number') {
       try {
@@ -102,7 +105,9 @@ export default function EmployeesPage() {
   useEffect(() => {
     const viewId = searchParams.get('viewId');
     if (viewId && /^\d+$/.test(viewId)) {
-      const tabParam = searchParams.get('tab') === 'documents' ? 'documents' : 'profile';
+      const tab = searchParams.get('tab');
+      const tabParam: 'profile' | 'orders' | 'documents' =
+        tab === 'documents' ? 'documents' : tab === 'orders' ? 'orders' : 'profile';
       openEmployeeDossier(Number(viewId), tabParam);
       setSearchParams({}, { replace: true });
     }
@@ -282,6 +287,25 @@ export default function EmployeesPage() {
         ),
     },
     {
+      key: 'orders',
+      header: 'Приказы',
+      render: (row) => {
+        const orderCount = row._count?.orders ?? row.orders?.length ?? 0;
+        return (
+          <button
+            type="button"
+            onClick={() => openEmployeeDossier(row, 'orders')}
+            data-prevent-row-click="true"
+            className={`mezon-link-chip${orderCount > 0 ? '' : ' mezon-link-chip--muted'}`}
+            title="Открыть приказы сотрудника"
+          >
+            <ScrollText className="h-3.5 w-3.5" />
+            <span>{orderCount > 0 ? `${orderCount} прик.` : 'Нет'}</span>
+          </button>
+        );
+      },
+    },
+    {
       key: 'documents',
       header: 'Документы',
       render: (row) => {
@@ -338,6 +362,10 @@ export default function EmployeesPage() {
         description="Сотрудники, должности, договоры и привязанные учётные записи."
         actions={
           <>
+            <Button variant="ghost" onClick={() => navigate('/attendance?tab=employees')}>
+              <CalendarCheck className="h-4 w-4" />
+              Посещаемость
+            </Button>
             <Button variant="ghost" onClick={handleEmployeesExport} disabled={isExporting}>
               <Download className="h-4 w-4" />
               {isExporting ? 'Готовим…' : 'Шаблон Excel'}
@@ -549,7 +577,7 @@ export default function EmployeesPage() {
         {viewEmployee ? (
           <div className="space-y-4">
             {/* Segmented Tab Switcher */}
-            <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/80 rounded-xl border border-separator/30 text-xs font-medium max-w-md">
+            <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/80 rounded-xl border border-separator/30 text-xs font-medium max-w-xl">
               <button
                 type="button"
                 onClick={() => setViewTab('profile')}
@@ -561,6 +589,21 @@ export default function EmployeesPage() {
               >
                 <User className="h-3.5 w-3.5" />
                 <span>Профиль и договоры</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('orders')}
+                className={`flex-1 py-1.5 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  viewTab === 'orders'
+                    ? 'bg-surface text-accent shadow-sm font-semibold'
+                    : 'text-text-secondary hover:text-accent'
+                }`}
+              >
+                <ScrollText className="h-3.5 w-3.5" />
+                <span>Приказы</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-accent-tint text-accent text-[11px] font-bold">
+                  {viewEmployee._count?.orders ?? viewEmployee.orders?.length ?? 0}
+                </span>
               </button>
               <button
                 type="button"
@@ -629,9 +672,18 @@ export default function EmployeesPage() {
                 {/* Приказы и сканы */}
                 {(viewEmployee.hireOrderNumber || viewEmployee.hireOrderFileUrl || viewEmployee.fireOrderNumber || viewEmployee.fireOrderFileUrl) && (
                   <div className="p-4 bg-surface-primary rounded-2xl border border-separator/40 shadow-subtle space-y-2 text-xs">
-                    <div className="flex items-center gap-2 font-semibold text-sm text-text-primary mb-2">
-                      <FileText className="h-4 w-4 text-macos-blue" />
-                      Кадровые приказы
+                    <div className="flex items-center justify-between gap-2 font-semibold text-sm text-text-primary mb-2">
+                      <span className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-macos-blue" />
+                        Кадровые приказы
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setViewTab('orders')}
+                        className="text-xs font-medium text-accent hover:underline cursor-pointer"
+                      >
+                        Все приказы →
+                      </button>
                     </div>
                     {(viewEmployee.hireOrderNumber || viewEmployee.hireOrderFileUrl) && (
                       <div className="flex items-center justify-between py-1 border-b border-separator/20">
@@ -715,6 +767,23 @@ export default function EmployeesPage() {
                   )}
                 </div>
               </div>
+            ) : viewTab === 'orders' ? (
+              <EmployeeOrdersSection
+                employee={{
+                  id: viewEmployee.id,
+                  firstName: viewEmployee.firstName,
+                  lastName: viewEmployee.lastName,
+                  middleName: viewEmployee.middleName,
+                  position: viewEmployee.position,
+                  rate: viewEmployee.rate,
+                  hireDate: viewEmployee.hireDate,
+                }}
+                initialOrders={viewEmployee.orders}
+                onUpdated={() => {
+                  openEmployeeDossier(viewEmployee, 'orders');
+                  fetchData();
+                }}
+              />
             ) : (
               <StudentDocumentsSection
                 childId={viewEmployee.id}

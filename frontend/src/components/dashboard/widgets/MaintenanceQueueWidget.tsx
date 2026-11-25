@@ -58,7 +58,13 @@ export default function MaintenanceQueueWidget({ data }: { data: MaintenanceQueu
               key={s.status}
               className="px-2 py-0.5 rounded-md bg-fill-quaternary text-[11px] font-medium text-text-secondary"
             >
-              {s.status === 'in_progress' ? 'В работе' : s.status === 'pending' ? 'Ожидает' : s.status}: <strong className="tabular-nums font-bold text-text-primary">{s.count}</strong>
+              {s.status === 'in_progress'
+                ? 'В работе'
+                : s.status === 'ready_for_pickup'
+                  ? 'Готово к выдаче'
+                  : s.status === 'pending'
+                    ? 'Ожидает'
+                    : s.status}: <strong className="tabular-nums font-bold text-text-primary">{s.count}</strong>
             </span>
           ))}
         </div>

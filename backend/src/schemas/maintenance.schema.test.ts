@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createMaintenanceSchema, updateMaintenanceSchema } from './maintenance.schema';
+import {
+  createMaintenanceSchema,
+  readyForPickupMaintenanceSchema,
+  updateMaintenanceSchema,
+} from './maintenance.schema';
 
 describe('maintenance.schema tests', () => {
   describe('createMaintenanceSchema', () => {
@@ -139,6 +143,30 @@ describe('maintenance.schema tests', () => {
       const result = await updateMaintenanceSchema.parseAsync(input);
       expect(result.body.type).toBe('PURCHASE');
       expect(result.body.status).toBe('DONE');
+    });
+
+    it('валидирует статус READY_FOR_PICKUP при обновлении', async () => {
+      const result = await updateMaintenanceSchema.parseAsync({
+        params: { id: '77' },
+        body: { status: 'READY_FOR_PICKUP' as const },
+      });
+      expect(result.body.status).toBe('READY_FOR_PICKUP');
+    });
+  });
+
+  describe('readyForPickupMaintenanceSchema', () => {
+    it('валидирует перевод в «Готово к выдаче» с комментарием и без него', async () => {
+      const withNote = await readyForPickupMaintenanceSchema.parseAsync({
+        params: { id: '15' },
+        body: { pickupNote: '  Забрать в каб. 105 после 13:00  ' },
+      });
+      expect(withNote.params.id).toBe('15');
+      expect(withNote.body?.pickupNote).toBe('Забрать в каб. 105 после 13:00');
+
+      const withoutBody = await readyForPickupMaintenanceSchema.parseAsync({
+        params: { id: '15' },
+      });
+      expect(withoutBody.params.id).toBe('15');
     });
   });
 });

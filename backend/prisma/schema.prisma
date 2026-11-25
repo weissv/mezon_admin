@@ -122,7 +122,27 @@ enum StudentDocumentCategory {
   IDENTITY // Паспорт, свидетельство о рождении, метрика
   CONTRACT // Договоры, соглашения
   APPLICATION // Заявления
+  ORDER // Приказы
   OTHER // Прочее
+}
+
+enum OrderType {
+  HIRE // О приёме на работу
+  FIRE // Об увольнении
+  TRANSFER // О переводе / изменении ставки
+  VACATION // Об отпуске
+  SICK_LEAVE // Больничный / освобождение
+  BUSINESS_TRIP // Командировка
+  BONUS // Поощрение / премия
+  DISCIPLINARY // Взыскание / замечание
+  GENERAL // Общий административный приказ
+  OTHER // Прочий приказ
+}
+
+enum OrderStatus {
+  DRAFT // Черновик
+  SIGNED // Подписан / в силе
+  CANCELLED // Отменён
 }
 
 enum MaintenanceStatus {
@@ -130,6 +150,7 @@ enum MaintenanceStatus {
   APPROVED // Одобрена (показывается Завхозу)
   REJECTED // Отклонена
   IN_PROGRESS // В работе (у Завхоза)
+  READY_FOR_PICKUP // Готово к выдаче (можно забирать)
   DONE // Выполнена
   COMPLETED // Завершена
 }
@@ -181,6 +202,7 @@ enum SecurityEventType {
 
 enum EmployeeAttendanceStatus {
   PRESENT
+  LATE
   SICK_LEAVE
   VACATION
   ABSENT
@@ -261,6 +283,11 @@ model Employee {
   // Заявки с сайта
   assignedLeads               Lead[]                 @relation("LeadAssignee")
   leadActivities              LeadActivity[]         @relation("LeadActivityAuthor")
+  // Приказы, посещаемость и выдача ТМЦ
+  orders                      SchoolOrder[]          @relation("EmployeeOrders")
+  createdOrders               SchoolOrder[]          @relation("OrderCreator")
+  markedAttendances           EmployeeAttendance[]   @relation("AttendanceMarker")
+  readyForPickupRequests      MaintenanceRequest[]   @relation("PickupPreparer")
   createdAt                   DateTime               @default(now())
   updatedAt                   DateTime               @updatedAt
 }
@@ -545,6 +572,12 @@ model MaintenanceRequest {
   approvedAt      DateTime?
   rejectionReason String?
 
+  // Поля для готовности к выдаче (сотрудник отмечает, что можно идти забирать)
+  readyForPickupById Int?
+  readyForPickupBy   Employee? @relation(fields: [readyForPickupById], references: [id], name: "PickupPreparer")
+  readyForPickupAt   DateTime?
+  pickupNote         String?
+
   // Поля для подтверждения получения
   receivedById Int?
   receivedBy   Employee? @relation(fields: [receivedById], references: [id], name: "Receiver")
@@ -697,16 +730,23 @@ model TemporaryAbsence {
 
 // --- 2. УПРАВЛЕНИЕ ПЕРСОНАЛОМ ---
 model EmployeeAttendance {
-  id          Int                      @id @default(autoincrement())
-  employee    Employee                 @relation(fields: [employeeId], references: [id])
-  employeeId  Int
-  date        DateTime                 @db.Date
-  status      EmployeeAttendanceStatus
-  hoursWorked Float?
-  notes       String?
+  id           Int                      @id @default(autoincrement())
+  employee     Employee                 @relation(fields: [employeeId], references: [id])
+  employeeId   Int
+  date         DateTime                 @db.Date
+  status       EmployeeAttendanceStatus
+  hoursWorked  Float?
+  checkInTime  String?
+  checkOutTime String?
+  notes        String?
+  markedById   Int?
+  markedBy     Employee?                @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @default(now()) @updatedAt
 
   @@unique([employeeId, date])
   @@index([employeeId, date])
+  @@index([date, status])
 }
 
 model StaffingTable {
@@ -878,10 +918,11 @@ model Equipment {
 
 // --- 6. ДОКУМЕНТООБОРОТ ---
 model DocumentTemplate {
-  id        Int        @id @default(autoincrement())
-  name      String     @unique
+  id        Int           @id @default(autoincrement())
+  name      String        @unique
   content   String // Template content/URL
   documents Document[]
+  orders    SchoolOrder[]
 }
 
 model Document {
@@ -899,6 +940,7 @@ model Document {
   employeeId  Int?
   child       Child?                   @relation(fields: [childId], references: [id], onDelete: Cascade)
   childId     Int?
+  order       SchoolOrder?             @relation("OrderDocument")
   createdAt   DateTime                 @default(now())
   updatedAt   DateTime                 @default(now()) @updatedAt
 
@@ -906,6 +948,37 @@ model Document {
   @@index([childId])
   @@index([templateId])
   @@index([category])
+}
+
+model SchoolOrder {
+  id            Int               @id @default(autoincrement())
+  number        String
+  title         String
+  type          OrderType         @default(GENERAL)
+  status        OrderStatus       @default(DRAFT)
+  orderDate     DateTime
+  effectiveDate DateTime?
+  endDate       DateTime?
+  content       String?
+  basis         String?
+  signedBy      String?
+  signedAt      DateTime?
+  employeeId    Int?
+  employee      Employee?         @relation("EmployeeOrders", fields: [employeeId], references: [id], onDelete: SetNull)
+  documentId    Int?              @unique
+  document      Document?         @relation("OrderDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  templateId    Int?
+  template      DocumentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  createdById   Int?
+  createdBy     Employee?         @relation("OrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  meta          Json?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([employeeId, orderDate])
+  @@index([type, status])
+  @@index([orderDate])
+  @@index([number])
 }
 
 // --- 7. КОММУНИКАЦИИ ---

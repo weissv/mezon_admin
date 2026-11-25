@@ -300,7 +300,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           data: {
             name: data.admissionOrderFileName || (data.admissionOrderNumber ? `Приказ о прибытии №${data.admissionOrderNumber}` : 'Приказ о прибытии'),
             fileUrl: data.admissionOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ о зачислении (прибытии)',
             fileType: inferMimeTypeFromUrl(data.admissionOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.admissionOrderFileUrl),
@@ -316,7 +316,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           data: {
             name: data.dismissalOrderFileName || (data.dismissalOrderNumber ? `Приказ об отчислении №${data.dismissalOrderNumber}` : 'Приказ о выбытии'),
             fileUrl: data.dismissalOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ об отчислении (убытии)',
             fileType: inferMimeTypeFromUrl(data.dismissalOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.dismissalOrderFileUrl),
@@ -435,7 +435,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           data: {
             name: orderDocName,
             fileUrl: data.admissionOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             fileType: inferMimeTypeFromUrl(data.admissionOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.admissionOrderFileUrl),
             issueDate: data.admissionOrderDate ? this.parseDate(data.admissionOrderDate, 'дата приказа') : null,
@@ -446,7 +446,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           data: {
             name: orderDocName,
             fileUrl: data.admissionOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ о зачислении (прибытии)',
             fileType: inferMimeTypeFromUrl(data.admissionOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.admissionOrderFileUrl),
@@ -468,7 +468,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           data: {
             name: dismissalDocName,
             fileUrl: data.dismissalOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             fileType: inferMimeTypeFromUrl(data.dismissalOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.dismissalOrderFileUrl),
             issueDate: data.dismissalOrderDate ? this.parseDate(data.dismissalOrderDate, 'дата приказа') : null,
@@ -479,7 +479,7 @@ class ChildServiceClass extends BaseService<Child, CreateChildInput, UpdateChild
           data: {
             name: dismissalDocName,
             fileUrl: data.dismissalOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ об отчислении (убытии)',
             fileType: inferMimeTypeFromUrl(data.dismissalOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.dismissalOrderFileUrl),

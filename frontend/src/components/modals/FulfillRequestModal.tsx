@@ -209,6 +209,20 @@ export function FulfillRequestModal({
           </div>
         </div>
 
+        {(request.readyForPickupAt || request.pickupNote) && (
+          <div className="p-3 rounded-xl border border-macos-blue/25 bg-tint-blue/40 flex items-start gap-2.5 text-[12.5px] text-[var(--text-info)]">
+            <Info className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-medium">
+                Отмечено готовым к выдаче
+                {request.readyForPickupAt ? ` · ${new Date(request.readyForPickupAt).toLocaleString('ru-RU')}` : ''}
+                {request.readyForPickupBy ? ` (${request.readyForPickupBy.lastName} ${request.readyForPickupBy.firstName})` : ''}
+              </p>
+              {request.pickupNote && <p className="mt-0.5 text-[12px]">Комментарий: {request.pickupNote}</p>}
+            </div>
+          </div>
+        )}
+
         {/* Таблица позиций к выдаче */}
         <div>
           <div className="flex items-center justify-between mb-2">

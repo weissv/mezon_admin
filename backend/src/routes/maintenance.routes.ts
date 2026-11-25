@@ -8,12 +8,15 @@ import {
   createMaintenanceSchema, 
   updateMaintenanceSchema, 
   fulfillMaintenanceSchema,
+  readyForPickupMaintenanceSchema,
   returnToProgressMaintenanceSchema,
   unrepairableMaintenanceSchema,
 } from "../schemas/maintenance.schema";
 import { asyncHandler } from "../middleware/errorHandler";
 import { notify, notifyUser } from "../modules/telegram/notifier";
+import { erpLink } from "../modules/telegram/config";
 import { esc } from "../modules/telegram/format";
+import { invalidateDashboardCache } from "../services/dashboard/DashboardWidgetService";
 import {
   approveMaintenance,
   notifyMaintenanceNeedsApproval,
@@ -44,6 +47,55 @@ async function recordMaintenanceAudit(userId: number, action: string, details: R
     });
   } catch (error) {
     console.warn("Maintenance ActionLog error:", error);
+  }
+}
+
+async function notifyReadyForPickup(request: {
+  id: number;
+  title: string;
+  pickupNote?: string | null;
+  requester?: { user?: { id: number } | null } | null;
+  readyForPickupBy?: { firstName: string; lastName: string } | null;
+  items?: Array<{ name: string; quantity: number; unit: string }>;
+}) {
+  try {
+    const requesterUserId = request.requester?.user?.id;
+    if (!requesterUserId) return;
+
+    const itemLines = (request.items ?? [])
+      .slice(0, 8)
+      .map((item) => `  • ${esc(item.name)} — ${item.quantity} ${esc(item.unit)}`);
+    if ((request.items?.length ?? 0) > 8) {
+      itemLines.push(`  … ещё ${(request.items?.length ?? 0) - 8}`);
+    }
+
+    const who = request.readyForPickupBy
+      ? `${request.readyForPickupBy.lastName} ${request.readyForPickupBy.firstName}`.trim()
+      : null;
+
+    let text =
+      `📦 <b>Заявка готова к выдаче — можно забирать!</b>\n\n` +
+      `🔢 Заявка #${request.id}\n` +
+      `📝 ${esc(request.title)}\n`;
+
+    if (itemLines.length > 0) {
+      text += `\n📋 <b>Позиции:</b>\n${itemLines.join("\n")}\n`;
+    }
+    if (who) {
+      text += `\n👤 Подготовил(а): ${esc(who)}`;
+    }
+    if (request.pickupNote) {
+      text += `\n💬 Комментарий: ${esc(request.pickupNote)}`;
+    }
+    text += `\n\nМожно подойти и получить заказ.`;
+
+    const url = erpLink("/maintenance");
+    await notifyUser(requesterUserId, "myRequests", {
+      text,
+      ...(url ? { keyboard: { inline_keyboard: [[{ text: "Открыть в ERP", url }]] } } : {}),
+    });
+  } catch (error) {
+    console.error("Ошибка отправки Telegram уведомления (ready-for-pickup):", error);
   }
 }
 
@@ -103,7 +155,7 @@ router.get("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
         { requesterId: user.employeeId },
         {
           type: "PURCHASE",
-          status: { in: ["APPROVED", "IN_PROGRESS", "DONE", "COMPLETED"] }
+          status: { in: ["APPROVED", "IN_PROGRESS", "READY_FOR_PICKUP", "DONE", "COMPLETED"] }
         },
         {
           type: "PURCHASE",
@@ -166,6 +218,9 @@ router.get("/", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"
         }
       },
       approvedBy: {
+        select: { id: true, firstName: true, lastName: true }
+      },
+      readyForPickupBy: {
         select: { id: true, firstName: true, lastName: true }
       },
       receivedBy: {
@@ -310,8 +365,15 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
     return res.status(404).json({ message: "Заявка не найдена" });
   }
   
-  // Учитель не может редактировать одобренную, выполненную или завершенную заявку
-  if (user.role === "TEACHER" && (request.status === "APPROVED" || request.status === "DONE" || request.status === "COMPLETED")) {
+  // Учитель не может редактировать одобренную, готовую к выдаче, выполненную или завершенную заявку
+  if (
+    user.role === "TEACHER" &&
+    (request.status === "APPROVED" ||
+      request.status === "IN_PROGRESS" ||
+      request.status === "READY_FOR_PICKUP" ||
+      request.status === "DONE" ||
+      request.status === "COMPLETED")
+  ) {
     return res.status(403).json({ message: "Нельзя редактировать согласованную или выполненную заявку" });
   }
   
@@ -329,6 +391,47 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
     return res.status(400).json({
       message: "Нельзя перевести в статус «Выполнено/Завершено» заявку на ремонт, отмеченную как «Ремонту не подлежит»",
     });
+  }
+
+  // Точка «Готово к выдаче» обязательна перед выдачей для ISSUE и PURCHASE
+  if (
+    (effectiveType === "ISSUE" || effectiveType === "PURCHASE") &&
+    newStatus === "DONE" &&
+    previousStatus !== "READY_FOR_PICKUP" &&
+    previousStatus !== "DONE"
+  ) {
+    return res.status(400).json({
+      message: "Сначала отметьте заявку как «Готово к выдаче», чтобы заказчик увидел, что можно идти забирать",
+    });
+  }
+
+  // Переход в «Готово к выдаче» через PUT
+  const isEnteringReadyForPickup = newStatus === "READY_FOR_PICKUP" && previousStatus !== "READY_FOR_PICKUP";
+  if (isEnteringReadyForPickup) {
+    if (effectiveType !== "ISSUE" && effectiveType !== "PURCHASE") {
+      return res.status(400).json({
+        message: "Статус «Готово к выдаче» доступен только для заявок на выдачу или покупку",
+      });
+    }
+    if (previousStatus !== "APPROVED" && previousStatus !== "IN_PROGRESS") {
+      return res.status(400).json({
+        message: "Отметить готовой к выдаче можно только одобренную заявку или заявку в работе",
+      });
+    }
+    updateData.readyForPickupById = user.employeeId;
+    updateData.readyForPickupAt = new Date();
+  }
+
+  const isLeavingReadyForPickup =
+    previousStatus === "READY_FOR_PICKUP" &&
+    newStatus &&
+    newStatus !== "READY_FOR_PICKUP" &&
+    newStatus !== "DONE" &&
+    newStatus !== "COMPLETED";
+  if (isLeavingReadyForPickup) {
+    updateData.readyForPickupById = null;
+    updateData.readyForPickupAt = null;
+    updateData.pickupNote = null;
   }
 
   // Проверка позиций при обновлении:
@@ -371,9 +474,12 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
   const isLeavingCompleted = wasCompleted && newStatus && newStatus !== "DONE" && newStatus !== "COMPLETED";
 
   if (isLeavingCompleted) {
-    // Сбрасываем факт подтверждения получения
+    // Сбрасываем факт подтверждения получения и отметку готовности к выдаче
     updateData.receivedById = null;
     updateData.receivedAt = null;
+    updateData.readyForPickupById = null;
+    updateData.readyForPickupAt = null;
+    updateData.pickupNote = null;
 
     // Возвращаем товары на баланс склада ТОЛЬКО если явно запрошен физический возврат
     if (returnStock && request.type === "ISSUE") {
@@ -444,6 +550,7 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
         }
       },
       approvedBy: true,
+      readyForPickupBy: { select: { id: true, firstName: true, lastName: true } },
       items: {
         include: {
           inventoryItem: {
@@ -465,6 +572,10 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
     } else if (request.type === "PURCHASE") {
       stockResult = await fulfillPurchaseRequestThroughWarehouse(id, user.employeeId);
     }
+  }
+
+  if (isEnteringReadyForPickup) {
+    void notifyReadyForPickup(updated);
   }
 
   // 📱 Telegram уведомление заявителю при завершении заявки
@@ -500,6 +611,7 @@ router.put("/:id", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACH
   }
 
   if (newStatus && newStatus !== previousStatus) {
+    invalidateDashboardCache("maintenance-queue");
     await recordMaintenanceAudit(user.id, "UPDATE_MAINTENANCE_STATUS", {
       id,
       title: updated.title,
@@ -540,20 +652,23 @@ router.post("/:id/return-to-progress", checkRole(["DEVELOPER", "DIRECTOR", "DEPU
     return res.status(404).json({ message: "Заявка не найдена" });
   }
 
-  if (request.status !== "DONE" && request.status !== "COMPLETED") {
-    return res.status(400).json({ message: "Вернуть в работу можно только выполненные заявки" });
+  if (request.status !== "READY_FOR_PICKUP" && request.status !== "DONE" && request.status !== "COMPLETED") {
+    return res.status(400).json({ message: "Вернуть в работу можно только готовые к выдаче или выполненные заявки" });
   }
 
   // Если явно запрошен физический возврат товаров на баланс склада
-  if (returnStock && request.type === "ISSUE") {
+  if (returnStock && request.type === "ISSUE" && (request.status === "DONE" || request.status === "COMPLETED")) {
     await reverseStockForRequest(id, user.employeeId);
   }
 
-  // Обновляем заявку: переводим в IN_PROGRESS и сбрасываем факт подтверждения получения
+  // Обновляем заявку: переводим в IN_PROGRESS и сбрасываем отметки готовности/получения
   const updated = await prisma.maintenanceRequest.update({
     where: { id },
     data: {
       status: "IN_PROGRESS",
+      readyForPickupById: null,
+      readyForPickupAt: null,
+      pickupNote: null,
       receivedById: null,
       receivedAt: null,
     },
@@ -564,6 +679,7 @@ router.post("/:id/return-to-progress", checkRole(["DEVELOPER", "DIRECTOR", "DEPU
         }
       },
       approvedBy: true,
+      readyForPickupBy: { select: { id: true, firstName: true, lastName: true } },
       receivedBy: true,
       items: {
         include: {
@@ -575,8 +691,89 @@ router.post("/:id/return-to-progress", checkRole(["DEVELOPER", "DIRECTOR", "DEPU
     }
   });
 
+  invalidateDashboardCache("maintenance-queue");
   res.json(updated);
 });
+
+// POST /api/maintenance/:id/ready-for-pickup - отметить заявку готовой к выдаче (заказчик может идти забирать)
+router.post(
+  "/:id/ready-for-pickup",
+  checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ"]),
+  validate(readyForPickupMaintenanceSchema),
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const user = req.user!;
+    const pickupNote = typeof req.body?.pickupNote === "string" && req.body.pickupNote.trim()
+      ? req.body.pickupNote.trim()
+      : null;
+
+    const request = await prisma.maintenanceRequest.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        requester: { include: { user: { select: { id: true } } } },
+      },
+    });
+
+    if (!request) {
+      return res.status(404).json({ message: "Заявка не найдена" });
+    }
+
+    if (request.type !== "ISSUE" && request.type !== "PURCHASE") {
+      return res.status(400).json({ message: "Отметка «Готово к выдаче» доступна только для заявок на выдачу (ISSUE) или покупку (PURCHASE)" });
+    }
+
+    if (request.status === "READY_FOR_PICKUP") {
+      return res.status(400).json({ message: "Заявка уже отмечена как готовая к выдаче" });
+    }
+
+    if (request.status !== "APPROVED" && request.status !== "IN_PROGRESS") {
+      return res.status(400).json({ message: "Отметить готовой к выдаче можно только одобренную заявку или заявку в работе" });
+    }
+
+    const updated = await prisma.maintenanceRequest.update({
+      where: { id },
+      data: {
+        status: "READY_FOR_PICKUP",
+        readyForPickupById: user.employeeId,
+        readyForPickupAt: new Date(),
+        pickupNote,
+      },
+      include: {
+        requester: {
+          include: {
+            user: { select: { id: true, role: true } },
+          },
+        },
+        approvedBy: { select: { id: true, firstName: true, lastName: true } },
+        readyForPickupBy: { select: { id: true, firstName: true, lastName: true } },
+        receivedBy: { select: { id: true, firstName: true, lastName: true } },
+        items: {
+          include: {
+            inventoryItem: {
+              select: { id: true, name: true, quantity: true, unit: true, type: true },
+            },
+          },
+        },
+      },
+    });
+
+    invalidateDashboardCache("maintenance-queue");
+
+    await recordMaintenanceAudit(user.id, "MAINTENANCE_READY_FOR_PICKUP", {
+      id: updated.id,
+      title: updated.title,
+      type: updated.type,
+      previousStatus: request.status,
+      newStatus: updated.status,
+      pickupNote,
+    });
+
+    void notifyReadyForPickup(updated);
+
+    return res.json(updated);
+  })
+);
 
 // POST /api/maintenance/:id/fulfill - частичная или полная выдача завхозом
 router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ"]), validate(fulfillMaintenanceSchema), async (req, res) => {
@@ -604,8 +801,10 @@ router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ
     return res.status(400).json({ message: "Выдача доступна только для заявок на выдачу (ISSUE) или покупку (PURCHASE)" });
   }
 
-  if (request.status !== "APPROVED" && request.status !== "IN_PROGRESS") {
-    return res.status(400).json({ message: "Выдавать можно только одобренные заявки или заявки в работе" });
+  if (request.status !== "READY_FOR_PICKUP") {
+    return res.status(400).json({
+      message: "Сначала отметьте заявку как «Готово к выдаче», чтобы заказчик увидел, что можно идти забирать",
+    });
   }
 
   // Проводим по складу: для ISSUE — списываем со склада, для PURCHASE — приход на склад + автовыдача заявителю
@@ -626,6 +825,7 @@ router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ
         }
       },
       approvedBy: true,
+      readyForPickupBy: { select: { id: true, firstName: true, lastName: true } },
       receivedBy: true,
       items: {
         include: {
@@ -636,6 +836,8 @@ router.post("/:id/fulfill", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ
       }
     }
   });
+
+  invalidateDashboardCache("maintenance-queue");
 
   // Проверяем, частичная ли выдача
   const isPartial = updated.items.some(
@@ -804,6 +1006,9 @@ router.post(
         needsReplacement: true,
         replacementRequestId: null,
         rejectionReason: null,
+        readyForPickupById: null,
+        readyForPickupAt: null,
+        pickupNote: null,
         receivedById: null,
         receivedAt: null,
         approvedById: autoApprovePurchase ? user.employeeId : null,
@@ -849,6 +1054,8 @@ router.post(
       reason: trimmedReason,
       item: { name: itemTitle, quantity: itemQty, unit: itemUnit, category: itemCat },
     });
+
+    invalidateDashboardCache("maintenance-queue");
 
     try {
       const requesterUserId = request.requester.user?.id;
@@ -920,7 +1127,8 @@ router.post("/:id/confirm-receipt", checkRole(["DEVELOPER", "DIRECTOR", "DEPUTY"
       receivedBy: true
     }
   });
-  
+
+  invalidateDashboardCache("maintenance-queue");
   res.json(updated);
 });
 
@@ -972,6 +1180,7 @@ router.delete("/:id", checkRole(["DEVELOPER", "DIRECTOR", "ADMIN", "ZAVHOZ"]), a
     unlinkedParentRepairIds: unlinkedParents,
   });
 
+  invalidateDashboardCache("maintenance-queue");
   return res.status(204).send();
 });
 

@@ -1,13 +1,16 @@
 // src/pages/AttendancePage.tsx
 // Перекличка: выбрать класс и день, отметить, кто пришёл. Каждая отметка сохраняется сразу.
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
-import { Check, ChevronLeft, ChevronRight, CheckCheck, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CheckCheck, GraduationCap, Users, X } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
 import { Button } from "../components/ui/button";
 import { ErrorState, EmptyListState } from "../components/ui/EmptyState";
 import { SkeletonTable } from "../components/ui/LoadingState";
 import { PageHeader, PageStack } from "../components/ui/page";
+import { EmployeeAttendanceMonitor } from "../components/attendance/EmployeeAttendanceMonitor";
 
 interface Child {
   id: number;
@@ -31,6 +34,19 @@ const toIsoDate = (d: Date) => {
 const dayLabel = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
 
 export default function AttendancePage() {
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canViewEmployees = Boolean(user && ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"].includes(user.role));
+  const activeTab: "children" | "employees" =
+    canViewEmployees && searchParams.get("tab") === "employees" ? "employees" : "children";
+
+  const setTab = (next: "children" | "employees") => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === "children") nextParams.delete("tab");
+    else nextParams.set("tab", next);
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const today = toIsoDate(new Date());
   const [date, setDate] = useState(today);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -141,10 +157,39 @@ export default function AttendancePage() {
     <PageStack>
       <PageHeader
         title="Посещаемость"
-        description="Отметьте, кто пришёл. Каждая отметка сохраняется сразу."
+        description={
+          activeTab === "employees"
+            ? "Ежедневная отметка, табель и мониторинг дисциплины сотрудников."
+            : "Отметьте, кто пришёл. Каждая отметка сохраняется сразу."
+        }
       />
 
-      {/* Класс */}
+      {canViewEmployees && (
+        <nav className="mezon-tabs" aria-label="Контур посещаемости">
+          <button
+            type="button"
+            className={clsx("mezon-tab", activeTab === "children" && "mezon-tab--active")}
+            onClick={() => setTab("children")}
+          >
+            <GraduationCap className="h-4 w-4" />
+            Ученики
+          </button>
+          <button
+            type="button"
+            className={clsx("mezon-tab", activeTab === "employees" && "mezon-tab--active")}
+            onClick={() => setTab("employees")}
+          >
+            <Users className="h-4 w-4" />
+            Сотрудники
+          </button>
+        </nav>
+      )}
+
+      {activeTab === "employees" ? (
+        <EmployeeAttendanceMonitor />
+      ) : (
+        <>
+          {/* Класс */}
       {groups.length > 0 && (
         <div className="mezon-filter-chips" role="group" aria-label="Класс">
           {groups.map((g) => {
@@ -284,7 +329,9 @@ export default function AttendancePage() {
               </li>
             );
           })}
-        </ol>
+          </ol>
+          )}
+        </>
       )}
     </PageStack>
   );

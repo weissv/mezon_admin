@@ -4,7 +4,7 @@ import type { Context, Telegraf } from "telegraf";
 import type { Role } from "@prisma/client";
 import { prisma } from "../../../prisma";
 import { LEAD_ROLES, OPEN_LEAD_STATUSES } from "../../../services/LeadService";
-import { formatSchoolDate, formatSchoolTime, schoolDayOfWeek, startOfSchoolDay } from "../../../utils/time";
+import { formatSchoolDate, formatSchoolTime, schoolDayKey, schoolDayOfWeek, startOfSchoolDay } from "../../../utils/time";
 import { formatPhone } from "../../../utils/phone";
 import { erpLink } from "../config";
 import { b, esc, lines } from "../format";
@@ -98,19 +98,51 @@ async function approvalsSection(user: DigestUser): Promise<Section | null> {
 
   if (role === "ZAVHOZ") {
     const [toDo, orders] = await Promise.all([
-      prisma.maintenanceRequest.count({ where: { status: { in: ["APPROVED", "IN_PROGRESS"] } } }),
+      prisma.maintenanceRequest.count({ where: { status: { in: ["APPROVED", "IN_PROGRESS", "READY_FOR_PICKUP"] } } }),
       prisma.purchaseOrder.count({ where: { status: { in: ["APPROVED", "ORDERED", "PARTIALLY_DELIVERED", "DELIVERED"] } } }),
     ]);
     if (toDo) rows.push(`🔧 Заявки к исполнению: ${b(toDo)}`);
     if (orders) rows.push(`📦 Закупки в работе: ${b(orders)}`);
   }
 
-  const mine = await prisma.maintenanceRequest.count({
-    where: { requesterId: user.employeeId, status: { in: ["PENDING", "APPROVED", "IN_PROGRESS"] } },
-  });
+  const [mine, readyForPickup] = await Promise.all([
+    prisma.maintenanceRequest.count({
+      where: { requesterId: user.employeeId, status: { in: ["PENDING", "APPROVED", "IN_PROGRESS"] } },
+    }),
+    prisma.maintenanceRequest.count({
+      where: { requesterId: user.employeeId, status: "READY_FOR_PICKUP" },
+    }),
+  ]);
+  if (readyForPickup) rows.push(`📦 Готово к выдаче (можно забирать): ${b(readyForPickup)}`);
   if (mine) rows.push(`🗂 Ваши заявки в процессе: ${b(mine)}`);
 
   return rows.length ? { title: "✅ Заявки и согласования", rows } : null;
+}
+
+async function staffAttendanceSection(user: DigestUser, now: Date): Promise<Section | null> {
+  if (!hasRole(user, ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"])) return null;
+  const key = schoolDayKey(now);
+  const dateOnly = new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(4, 6)) - 1, Number(key.slice(6, 8))));
+  const records = await prisma.employeeAttendance.findMany({
+    where: { date: dateOnly, status: { in: ["LATE", "SICK_LEAVE", "VACATION", "ABSENT"] } },
+    include: { employee: { select: { firstName: true, lastName: true } } },
+    take: 30,
+  });
+  if (!records.length) return null;
+
+  const grouped: Record<string, string[]> = { LATE: [], SICK_LEAVE: [], VACATION: [], ABSENT: [] };
+  for (const r of records) {
+    grouped[r.status]?.push(`${r.employee.lastName} ${r.employee.firstName?.[0] ?? ""}.`);
+  }
+
+  const rows = [
+    grouped.LATE.length ? `⏰ Опоздали (${grouped.LATE.length}): ${esc(grouped.LATE.slice(0, 5).join(", "))}${grouped.LATE.length > 5 ? "…" : ""}` : null,
+    grouped.SICK_LEAVE.length ? `🏥 Больничный (${grouped.SICK_LEAVE.length}): ${esc(grouped.SICK_LEAVE.slice(0, 5).join(", "))}${grouped.SICK_LEAVE.length > 5 ? "…" : ""}` : null,
+    grouped.VACATION.length ? `🌴 Отпуск (${grouped.VACATION.length}): ${esc(grouped.VACATION.slice(0, 5).join(", "))}${grouped.VACATION.length > 5 ? "…" : ""}` : null,
+    grouped.ABSENT.length ? `❌ Отсутствуют (${grouped.ABSENT.length}): ${esc(grouped.ABSENT.slice(0, 5).join(", "))}${grouped.ABSENT.length > 5 ? "…" : ""}` : null,
+  ].filter((row): row is string => Boolean(row));
+
+  return rows.length ? { title: "👥 Персонал сегодня", rows } : null;
 }
 
 async function eventsSection(now: Date): Promise<Section | null> {
@@ -133,7 +165,13 @@ export async function buildDaySummary(user: DigestUser, options: { digest?: bool
   const digest = Boolean(options.digest);
 
   const sections = (
-    await Promise.all([lessonsToday(user, now), leadsSection(user, now, digest), approvalsSection(user), eventsSection(now)])
+    await Promise.all([
+      lessonsToday(user, now),
+      leadsSection(user, now, digest),
+      staffAttendanceSection(user, now),
+      approvalsSection(user),
+      eventsSection(now),
+    ])
   ).filter((section): section is Section => section !== null);
 
   if (digest && !sections.length) return null;

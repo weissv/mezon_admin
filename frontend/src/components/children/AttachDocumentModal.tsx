@@ -48,6 +48,7 @@ const ALL_CATEGORIES: StudentDocumentCategory[] = [
   'IDENTITY',
   'CONTRACT',
   'APPLICATION',
+  'ORDER',
   'OTHER',
 ];
 

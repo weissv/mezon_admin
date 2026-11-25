@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { prisma } from "../prisma";
 import { checkRole } from "../middleware/checkRole";
+import { invalidateDashboardCache } from "../services/dashboard/DashboardWidgetService";
 
 const router = Router();
 
@@ -79,23 +80,39 @@ router.get("/attendance", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
   return res.json(attendance);
 });
 
-// POST /api/staffing/attendance - Create new attendance record
+// POST /api/staffing/attendance - Create or update attendance record
 router.post("/attendance", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
   const { employeeId, date, status, hoursWorked, notes } = req.body;
-  
-  const attendance = await prisma.employeeAttendance.create({
-    data: {
-      employeeId,
-      date: new Date(date),
+  const parsedDate = new Date(date);
+  const dateOnly = new Date(Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate()));
+
+  const attendance = await prisma.employeeAttendance.upsert({
+    where: {
+      employeeId_date: {
+        employeeId: Number(employeeId),
+        date: dateOnly,
+      },
+    },
+    update: {
+      status,
+      hoursWorked: hoursWorked ?? null,
+      notes: notes || null,
+      markedById: req.user?.employeeId ?? null,
+    },
+    create: {
+      employeeId: Number(employeeId),
+      date: dateOnly,
       status,
       hoursWorked: hoursWorked || null,
       notes: notes || null,
+      markedById: req.user?.employeeId ?? null,
     },
     include: {
       employee: { select: { id: true, firstName: true, lastName: true, position: true } },
     },
   });
-  
+
+  invalidateDashboardCache("attendance-today");
   return res.status(201).json(attendance);
 });
 
@@ -110,12 +127,14 @@ router.put("/attendance/:id", checkRole(["DEPUTY", "ADMIN"]), async (req, res) =
       status,
       hoursWorked,
       notes,
+      markedById: req.user?.employeeId ?? null,
     },
     include: {
       employee: { select: { id: true, firstName: true, lastName: true, position: true } },
     },
   });
-  
+
+  invalidateDashboardCache("attendance-today");
   return res.json(attendance);
 });
 
@@ -126,7 +145,8 @@ router.delete("/attendance/:id", checkRole(["ADMIN"]), async (req, res) => {
   await prisma.employeeAttendance.delete({
     where: { id: Number(id) },
   });
-  
+
+  invalidateDashboardCache("attendance-today");
   return res.status(204).send();
 });
 

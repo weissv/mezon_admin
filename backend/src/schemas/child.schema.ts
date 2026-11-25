@@ -139,6 +139,7 @@ export const studentDocumentCategorySchema = z.enum([
   "IDENTITY",
   "CONTRACT",
   "APPLICATION",
+  "ORDER",
   "OTHER",
 ]);
 

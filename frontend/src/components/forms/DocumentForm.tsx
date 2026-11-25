@@ -40,6 +40,7 @@ interface Template { id: number; name: string;}
 const ALL_CATEGORIES: StudentDocumentCategory[] = [
  'IDENTITY',
  'CONTRACT',
+ 'ORDER',
  'APPLICATION',
  'MEDICAL',
  'DIPLOMA',

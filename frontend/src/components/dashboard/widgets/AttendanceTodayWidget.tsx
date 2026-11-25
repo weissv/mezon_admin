@@ -1,4 +1,5 @@
 // src/components/dashboard/widgets/AttendanceTodayWidget.tsx
+import { Link } from 'react-router-dom';
 import { Calendar, Users } from 'lucide-react';
 
 interface AttendanceData {
@@ -10,8 +11,9 @@ interface AttendanceData {
 
 const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; dot: string }> = {
   PRESENT:    { label: 'На месте',    bg: 'bg-tint-green',  text: 'text-[var(--text-success)]', dot: 'bg-macos-green' },
-  SICK_LEAVE: { label: 'Больничный',  bg: 'bg-tint-orange', text: 'text-[var(--text-warning)]', dot: 'bg-macos-orange' },
-  VACATION:   { label: 'Отпуск',      bg: 'bg-tint-info',   text: 'text-[var(--text-info)]',    dot: 'bg-status-blue' },
+  LATE:       { label: 'Опоздали',    bg: 'bg-tint-orange', text: 'text-[var(--text-warning)]', dot: 'bg-macos-orange' },
+  SICK_LEAVE: { label: 'Больничный',  bg: 'bg-tint-blue',   text: 'text-[var(--text-info)]',    dot: 'bg-macos-blue' },
+  VACATION:   { label: 'Отпуск',      bg: 'bg-tint-purple', text: 'text-accent',                dot: 'bg-accent' },
   ABSENT:     { label: 'Отсутствует', bg: 'bg-tint-red',    text: 'text-[var(--text-danger)]',  dot: 'bg-macos-red' },
 };
 
@@ -20,7 +22,7 @@ export default function AttendanceTodayWidget({ data }: { data: AttendanceData |
 
   const employeeAttendance = data.employeeAttendance ?? {};
   const totalEmployees = Object.values(employeeAttendance).reduce((sum, val) => sum + val, 0);
-  const presentEmployees = employeeAttendance.PRESENT ?? 0;
+  const presentEmployees = (employeeAttendance.PRESENT ?? 0) + (employeeAttendance.LATE ?? 0);
 
   return (
     <div className="flex flex-col gap-3.5 h-full">
@@ -56,7 +58,12 @@ export default function AttendanceTodayWidget({ data }: { data: AttendanceData |
       {/* Staff Attendance Section */}
       <div className="p-3.5 rounded-xl border border-separator flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[13px] font-semibold text-text-primary">Персонал</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-semibold text-text-primary">Персонал</span>
+            <Link to="/attendance?tab=employees" className="text-[11px] font-medium text-accent hover:underline">
+              Мониторинг →
+            </Link>
+          </div>
           {totalEmployees > 0 && (
             <span className="text-[11px] font-medium text-text-tertiary tabular-nums">
               {presentEmployees} из {totalEmployees} на месте

@@ -140,6 +140,10 @@ router.delete("/:id", checkRole(["DEPUTY", "ADMIN"]), async (req, res) => {
       where: { documentId: docId },
       data: { documentId: null },
     }),
+    prisma.schoolOrder.updateMany({
+      where: { documentId: docId },
+      data: { documentId: null },
+    }),
     prisma.document.delete({
       where: { id: docId },
     }),

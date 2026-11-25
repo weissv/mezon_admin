@@ -5,12 +5,13 @@ import { z } from 'zod';
 
 // MaintenanceStatus enum
 export type MaintenanceStatus = 
-  | 'PENDING'      // Ожидает одобрения (показывается Директору/Завучу)
-  | 'APPROVED'     // Одобрена (показывается Завхозу)
-  | 'REJECTED'     // Отклонена
-  | 'IN_PROGRESS'  // В работе (у Завхоза)
-  | 'DONE'         // Выполнена
-  | 'COMPLETED';   // Завершена (Получена)
+  | 'PENDING'           // Ожидает одобрения (показывается Директору/Завучу)
+  | 'APPROVED'          // Одобрена (показывается Завхозу)
+  | 'REJECTED'          // Отклонена
+  | 'IN_PROGRESS'       // В работе (у Завхоза)
+  | 'READY_FOR_PICKUP'  // Готово к выдаче (можно забирать)
+  | 'DONE'              // Выполнена
+  | 'COMPLETED';        // Завершена (Получена)
 
 // MaintenanceType enum
 export type MaintenanceType = 
@@ -30,6 +31,7 @@ export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
   APPROVED: 'Одобрена',
   REJECTED: 'Отклонена',
   IN_PROGRESS: 'В работе',
+  READY_FOR_PICKUP: 'Готово к выдаче',
   DONE: 'Выполнено',
   COMPLETED: 'Завершена',
 };
@@ -39,6 +41,7 @@ export const maintenanceStatusColors: Record<MaintenanceStatus, string> = {
   APPROVED: 'bg-tint-green text-text-success',
   REJECTED: 'bg-tint-red text-text-danger',
   IN_PROGRESS: 'bg-accent/10 text-accent',
+  READY_FOR_PICKUP: 'bg-tint-blue text-[var(--text-info)] border border-macos-blue/25',
   DONE: 'bg-fill-tertiary text-text-secondary',
   COMPLETED: 'bg-tint-green text-text-success',
 };
@@ -124,6 +127,14 @@ export type MaintenanceRequest = {
   } | null;
   approvedAt?: string | null;
   rejectionReason?: string | null;
+  readyForPickupById?: number | null;
+  readyForPickupBy?: {
+    id: number;
+    firstName: string;
+    lastName: string;
+  } | null;
+  readyForPickupAt?: string | null;
+  pickupNote?: string | null;
   receivedById?: number | null;
   receivedBy?: {
     id: number;
@@ -165,7 +176,7 @@ export const createMaintenanceSchema = z.object({
   title: z.string().min(3, 'Наименование обязательно (минимум 3 символа)'),
   description: z.string().optional(),
   type: z.enum(['REPAIR', 'ISSUE', 'PURCHASE']),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'DONE', 'COMPLETED']).optional(), // Добавляем статус для завхоза
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'READY_FOR_PICKUP', 'DONE', 'COMPLETED']).optional(), // Добавляем статус для завхоза
   // Массив позиций для заявок типа ISSUE и PURCHASE
   items: z.array(maintenanceItemFormSchema).optional(),
 }).superRefine((data, ctx) => {
@@ -198,7 +209,7 @@ export const updateMaintenanceSchema = z.object({
   title: z.string().min(3, 'Наименование обязательно (минимум 3 символа)').optional(),
   description: z.string().optional(),
   type: z.enum(['REPAIR', 'ISSUE', 'PURCHASE']).optional(),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'DONE', 'COMPLETED']).optional(),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'READY_FOR_PICKUP', 'DONE', 'COMPLETED']).optional(),
   items: z.array(maintenanceItemFormSchema).optional(),
   rejectionReason: z.string().optional(),
 });

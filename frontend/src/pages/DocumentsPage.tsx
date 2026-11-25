@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, Download, Edit2, Eye, FileText, FolderOpen, GraduationCap, PlusCircle, Search, Trash2, UserRound, Pencil } from "lucide-react";
+import { Link, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, Download, Edit2, Eye, FileText, FolderOpen, GraduationCap, PlusCircle, ScrollText, Search, Trash2, UserRound, Pencil } from "lucide-react";
 import { RowAction, RowActions } from "../components/ui/RowActions";
 import clsx from 'clsx';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import { DataTable, Column } from '../components/DataTable/DataTable';
 import { DocumentForm } from '../components/forms/DocumentForm';
 import { DocumentTemplateForm } from '../components/forms/DocumentTemplateForm';
 import { DocumentPreviewModal } from '../components/children/DocumentPreviewModal';
+import { OrdersRegistry } from '../components/orders/OrdersRegistry';
 import {
   CATEGORY_METADATA,
   formatFileSize,
@@ -45,6 +46,7 @@ const SCOPE_TABS: { key: ScopeFilter; label: string }[] = [
 
 const CATEGORY_FILTER_OPTIONS: CategoryFilter[] = [
   'ALL',
+  'ORDER',
   'CONTRACT',
   'APPLICATION',
   'IDENTITY',
@@ -56,13 +58,23 @@ const CATEGORY_FILTER_OPTIONS: CategoryFilter[] = [
 ];
 
 export default function DocumentsPage() {
-  const [viewMode, setViewMode] = useState<'documents' | 'templates'>('documents');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const viewMode: 'documents' | 'orders' | 'templates' =
+    initialTab === 'orders' ? 'orders' : initialTab === 'templates' ? 'templates' : 'documents';
+
+  const setViewMode = (next: 'documents' | 'orders' | 'templates') => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === 'documents') nextParams.delete('tab');
+    else nextParams.set('tab', next);
+    setSearchParams(nextParams, { replace: true });
+  };
 
   return (
     <PageStack>
       <PageHeader
         title="Документы"
-        description="Все документы школы. Они же видны в личных делах учеников и карточках сотрудников."
+        description="Реестр документов, приказы по школе и библиотека шаблонов. Синхронизированы с карточками сотрудников и учеников."
       />
 
       <nav className="mezon-tabs" aria-label="Раздел документов">
@@ -76,6 +88,14 @@ export default function DocumentsPage() {
         </button>
         <button
           type="button"
+          className={`mezon-tab${viewMode === 'orders' ? ' mezon-tab--active' : ''}`}
+          onClick={() => setViewMode('orders')}
+        >
+          <ScrollText />
+          Приказы
+        </button>
+        <button
+          type="button"
           className={`mezon-tab${viewMode === 'templates' ? ' mezon-tab--active' : ''}`}
           onClick={() => setViewMode('templates')}
         >
@@ -84,7 +104,13 @@ export default function DocumentsPage() {
         </button>
       </nav>
 
-      {viewMode === 'documents' ? <DocumentsCatalogView /> : <TemplatesView />}
+      {viewMode === 'documents' ? (
+        <DocumentsCatalogView />
+      ) : viewMode === 'orders' ? (
+        <OrdersRegistry />
+      ) : (
+        <TemplatesView />
+      )}
     </PageStack>
   );
 }

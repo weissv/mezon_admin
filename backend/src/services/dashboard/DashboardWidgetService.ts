@@ -3,6 +3,7 @@
 
 import { Role } from '@prisma/client';
 import { prisma } from '../../prisma';
+import { schoolDayKey } from '../../utils/time';
 import {
   DashboardBootstrapPayload,
   DashboardOverviewPayload,
@@ -29,6 +30,18 @@ function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T>
     cache.set(key, { data, expiresAt: Date.now() + ttlMs });
     return data;
   });
+}
+
+export function invalidateDashboardCache(prefix?: string): void {
+  if (!prefix) {
+    cache.clear();
+    return;
+  }
+  for (const key of cache.keys()) {
+    if (key.startsWith(prefix)) {
+      cache.delete(key);
+    }
+  }
 }
 
 // ======================== HELPERS ========================
@@ -129,6 +142,7 @@ function toMaintenancePriority(status: string) {
   switch (status) {
     case 'IN_PROGRESS':
       return 'urgent';
+    case 'READY_FOR_PICKUP':
     case 'PENDING':
       return 'high';
     default:
@@ -307,13 +321,17 @@ class DashboardWidgetServiceClass {
     return cached('attendance-today', 60_000, async () => {
       const today = startOfDay();
       const tomorrow = endOfDay();
+      const key = schoolDayKey(new Date());
+      const schoolDateStr = `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`;
+      const schoolDayUtc = new Date(`${schoolDateStr}T00:00:00.000Z`);
+      const nextSchoolDayUtc = new Date(schoolDayUtc.getTime() + 86_400_000);
 
       const [childrenPresent, employeeRecords] = await Promise.all([
         prisma.attendance.count({
           where: { date: { gte: today, lt: tomorrow }, isPresent: true, clubId: null },
         }),
         prisma.employeeAttendance.findMany({
-          where: { date: { gte: today, lt: tomorrow } },
+          where: { date: { gte: schoolDayUtc, lt: nextSchoolDayUtc } },
           select: { status: true },
         }),
       ]);
@@ -328,7 +346,7 @@ class DashboardWidgetServiceClass {
         childrenPresent,
         childrenOnMeals,
         employeeAttendance: employeeStats,
-        date: today.toISOString().split('T')[0],
+        date: schoolDateStr,
       };
     });
   }
@@ -607,10 +625,10 @@ class DashboardWidgetServiceClass {
         prisma.maintenanceRequest.groupBy({
           by: ['status'],
           _count: true,
-          where: { status: { in: ['PENDING', 'APPROVED', 'IN_PROGRESS'] } },
+          where: { status: { in: ['PENDING', 'APPROVED', 'IN_PROGRESS', 'READY_FOR_PICKUP'] } },
         }),
         prisma.maintenanceRequest.findMany({
-          where: { status: { in: ['PENDING', 'APPROVED', 'IN_PROGRESS'] } },
+          where: { status: { in: ['PENDING', 'APPROVED', 'IN_PROGRESS', 'READY_FOR_PICKUP'] } },
           orderBy: { createdAt: 'desc' },
           take: 5,
           select: {

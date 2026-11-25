@@ -34,7 +34,7 @@ export const updateMaintenanceSchema = z.object({
   body: z.object({
     title: z.string().min(3).optional(),
     description: z.string().optional(),
-    status: z.enum(["PENDING", "APPROVED", "REJECTED", "IN_PROGRESS", "DONE", "COMPLETED"]).optional(),
+    status: z.enum(["PENDING", "APPROVED", "REJECTED", "IN_PROGRESS", "READY_FOR_PICKUP", "DONE", "COMPLETED"]).optional(),
     type: z.enum(["REPAIR", "ISSUE", "PURCHASE"]).optional(),
     returnStock: z.boolean().optional(),
     // Массив позиций для обновления (полная замена)
@@ -62,6 +62,16 @@ export const fulfillMaintenanceSchema = z.object({
       })
     ).min(1, "Необходимо указать хотя бы одну позицию для выдачи"),
   }),
+});
+
+// Схема для перевода заявки в статус «Готово к выдаче»
+export const readyForPickupMaintenanceSchema = z.object({
+  params: z.object({ id: z.string().regex(/^\d+$/) }),
+  body: z
+    .object({
+      pickupNote: z.string().trim().max(300).optional().nullable(),
+    })
+    .optional(),
 });
 
 // Схема для перевода заявки на ремонт в категорию "Покупка" ("Невозможно починить")

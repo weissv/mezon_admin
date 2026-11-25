@@ -150,6 +150,7 @@ export function useStudentDocuments(
       IDENTITY: 0,
       CONTRACT: 0,
       APPLICATION: 0,
+      ORDER: 0,
       OTHER: 0,
     };
 

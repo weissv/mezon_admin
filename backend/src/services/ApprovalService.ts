@@ -5,6 +5,7 @@ import type { Role } from "@prisma/client";
 import { prisma } from "../prisma";
 import { AppError, AuthorizationError, NotFoundError, ValidationError } from "../utils/errors";
 import { approveOrder, rejectOrder } from "./ProcurementService";
+import { invalidateDashboardCache } from "./dashboard/DashboardWidgetService";
 import {
   editEntityMessages,
   notify,
@@ -116,6 +117,7 @@ export async function approveMaintenance(id: number, approver: Approver) {
     include: { requester: true, approvedBy: true },
   });
 
+  invalidateDashboardCache("maintenance-queue");
   void afterMaintenanceDecision(id);
   return updated;
 }
@@ -142,6 +144,7 @@ export async function rejectMaintenance(id: number, approver: Approver, reason?:
     include: { requester: true, approvedBy: true },
   });
 
+  invalidateDashboardCache("maintenance-queue");
   void afterMaintenanceDecision(id);
   return updated;
 }

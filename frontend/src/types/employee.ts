@@ -3,6 +3,7 @@
 
 import { BaseEntity, Role, EmployeeAttendanceStatus } from './common';
 import { Document } from './document';
+import { SchoolOrder } from './order';
 
 export interface EmployeeContract {
   id: number;
@@ -41,8 +42,10 @@ export interface Employee extends BaseEntity {
   attestationDate?: string | null;
   user?: EmployeeUser | null;
   documents?: Document[];
+  orders?: SchoolOrder[];
   _count?: {
     documents?: number;
+    orders?: number;
   };
 }
 

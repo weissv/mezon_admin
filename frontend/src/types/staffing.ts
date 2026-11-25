@@ -7,7 +7,7 @@ export interface StaffingTable {
   branch?: { id: number; name: string };
 }
 
-export type EmployeeAttendanceStatus = 'PRESENT' | 'ABSENT' | 'SICK' | 'VACATION';
+export type EmployeeAttendanceStatus = 'PRESENT' | 'LATE' | 'ABSENT' | 'SICK_LEAVE' | 'VACATION';
 
 export interface EmployeeAttendance {
   id: number;

@@ -63,8 +63,11 @@ export function DocumentTemplateForm({ initialData, onSuccess, onCancel}: Docume
  <FormError message={errors.content?.message} />
  </div>
 
- <ModalNotice title="Подсказка" tone="info">
- Используйте содержание как основу для типового документа. Чем яснее структура шаблона, тем меньше ручных правок потребуется потом.
+ <ModalNotice title="Подсказка — доступные переменные" tone="info">
+ Используйте содержание как основу для типового приказа или договора. При подстановке в приказ автоматически заменятся:
+ <span className="mt-1 block font-mono text-[11.5px]">
+ {"{{ФИО}}"}, {"{{Должность}}"}, {"{{Ставка}}"}, {"{{ДатаПриёма}}"}, {"{{НомерПриказа}}"}, {"{{ДатаПриказа}}"}, {"{{ДатаНачала}}"}, {"{{ДатаОкончания}}"}, {"{{Основание}}"}
+ </span>
  </ModalNotice>
  </ModalSection>
 

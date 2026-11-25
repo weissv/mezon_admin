@@ -130,7 +130,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
             },
             orderBy: { createdAt: 'desc' as const },
           },
-          _count: { select: { documents: true } },
+          _count: { select: { documents: true, orders: true } },
         },
       }),
       this.prisma.employee.count({ where }),
@@ -209,7 +209,24 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
         documents: {
           orderBy: { createdAt: 'desc' as const },
         },
-        _count: { select: { documents: true } },
+        orders: {
+          include: {
+            document: {
+              select: {
+                id: true,
+                name: true,
+                fileUrl: true,
+                category: true,
+                fileSize: true,
+                fileType: true,
+                issueDate: true,
+              },
+            },
+            template: { select: { id: true, name: true, content: true } },
+          },
+          orderBy: [{ orderDate: 'desc' as const }, { id: 'desc' as const }],
+        },
+        _count: { select: { documents: true, orders: true } },
       },
     });
 
@@ -257,7 +274,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           data: {
             name: employeeData.hireOrderFileName || (employeeData.hireOrderNumber ? `Приказ о приёме №${employeeData.hireOrderNumber}` : 'Приказ о приёме'),
             fileUrl: employeeData.hireOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ о приёме на работу',
             fileType: inferMimeTypeFromUrl(employeeData.hireOrderFileUrl),
             fileSize: estimateSizeFromUrl(employeeData.hireOrderFileUrl),
@@ -273,7 +290,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           data: {
             name: employeeData.fireOrderFileName || (employeeData.fireOrderNumber ? `Приказ об увольнении №${employeeData.fireOrderNumber}` : 'Приказ об увольнении'),
             fileUrl: employeeData.fireOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ об увольнении',
             fileType: inferMimeTypeFromUrl(employeeData.fireOrderFileUrl),
             fileSize: estimateSizeFromUrl(employeeData.fireOrderFileUrl),
@@ -288,6 +305,38 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
         await tx.employee.update({
           where: { id: emp.id },
           data: { hireOrderDocId, fireOrderDocId }
+        });
+      }
+
+      const fullEmpName = `${employeeData.lastName} ${employeeData.firstName}`.trim();
+      if (employeeData.hireOrderNumber || hireOrderDocId) {
+        const orderDate = employeeData.hireOrderDate
+          ? this.parseDate(employeeData.hireOrderDate)
+          : this.parseDate(employeeData.hireDate);
+        await this.syncOrderFromEmployee(tx, {
+          employeeId: emp.id,
+          type: 'HIRE',
+          number: employeeData.hireOrderNumber,
+          title: `Приказ о приёме на работу: ${fullEmpName}`,
+          orderDate,
+          effectiveDate: this.parseDate(employeeData.hireDate),
+          documentId: hireOrderDocId ?? null,
+        });
+      }
+      if (employeeData.fireOrderNumber || fireOrderDocId) {
+        const orderDate = employeeData.fireOrderDate
+          ? this.parseDate(employeeData.fireOrderDate)
+          : employeeData.fireDate
+            ? this.parseDate(employeeData.fireDate)
+            : new Date();
+        await this.syncOrderFromEmployee(tx, {
+          employeeId: emp.id,
+          type: 'FIRE',
+          number: employeeData.fireOrderNumber,
+          title: `Приказ об увольнении: ${fullEmpName}`,
+          orderDate,
+          effectiveDate: employeeData.fireDate ? this.parseDate(employeeData.fireDate) : orderDate,
+          documentId: fireOrderDocId ?? null,
         });
       }
 
@@ -380,6 +429,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
     if (data.status !== undefined) updateData.status = data.status as any;
 
     // Handle documents updates without duplicating unchanged files
+    let resolvedHireOrderDocId = existing.hireOrderDocId ?? null;
     if (data.hireOrderFileUrl) {
       const docName = data.hireOrderFileName || (data.hireOrderNumber ? `Приказ о приёме №${data.hireOrderNumber}` : 'Приказ о приёме');
       if (existing.hireOrderDocId && data.hireOrderFileUrl === existing.hireOrderFileUrl) {
@@ -390,7 +440,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           data: {
             name: docName,
             fileUrl: data.hireOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             fileType: inferMimeTypeFromUrl(data.hireOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.hireOrderFileUrl),
             issueDate: data.hireOrderDate ? this.parseDate(data.hireOrderDate) : null,
@@ -401,7 +451,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           data: {
             name: docName,
             fileUrl: data.hireOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ о приёме на работу',
             fileType: inferMimeTypeFromUrl(data.hireOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.hireOrderFileUrl),
@@ -410,9 +460,11 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           },
         });
         updateData.hireOrderDocId = doc.id;
+        resolvedHireOrderDocId = doc.id;
       }
     }
     
+    let resolvedFireOrderDocId = existing.fireOrderDocId ?? null;
     if (data.fireOrderFileUrl) {
       const docName = data.fireOrderFileName || (data.fireOrderNumber ? `Приказ об увольнении №${data.fireOrderNumber}` : 'Приказ об увольнении');
       if (existing.fireOrderDocId && data.fireOrderFileUrl === existing.fireOrderFileUrl) {
@@ -423,7 +475,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           data: {
             name: docName,
             fileUrl: data.fireOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             fileType: inferMimeTypeFromUrl(data.fireOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.fireOrderFileUrl),
             issueDate: data.fireOrderDate ? this.parseDate(data.fireOrderDate) : null,
@@ -434,7 +486,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           data: {
             name: docName,
             fileUrl: data.fireOrderFileUrl,
-            category: 'APPLICATION',
+            category: 'ORDER',
             description: 'Приказ об увольнении',
             fileType: inferMimeTypeFromUrl(data.fireOrderFileUrl),
             fileSize: estimateSizeFromUrl(data.fireOrderFileUrl),
@@ -443,6 +495,7 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
           },
         });
         updateData.fireOrderDocId = doc.id;
+        resolvedFireOrderDocId = doc.id;
       }
     }
 
@@ -533,12 +586,48 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
         }
     }
 
-    await this.safeQuery(() =>
+    const updatedEmp = await this.safeQuery(() =>
       this.prisma.employee.update({
         where: { id: numericId },
         data: updateData,
       })
     );
+
+    const fullEmpName = `${updatedEmp.lastName} ${updatedEmp.firstName}`.trim();
+    if (
+      data.hireOrderNumber !== undefined ||
+      data.hireOrderDate !== undefined ||
+      data.hireOrderFileUrl
+    ) {
+      if (updatedEmp.hireOrderNumber || resolvedHireOrderDocId) {
+        await this.syncOrderFromEmployee(this.prisma, {
+          employeeId: numericId,
+          type: 'HIRE',
+          number: updatedEmp.hireOrderNumber ?? undefined,
+          title: `Приказ о приёме на работу: ${fullEmpName}`,
+          orderDate: updatedEmp.hireOrderDate ?? updatedEmp.hireDate,
+          effectiveDate: updatedEmp.hireDate,
+          documentId: resolvedHireOrderDocId,
+        });
+      }
+    }
+    if (
+      data.fireOrderNumber !== undefined ||
+      data.fireOrderDate !== undefined ||
+      data.fireOrderFileUrl
+    ) {
+      if (updatedEmp.fireOrderNumber || resolvedFireOrderDocId) {
+        await this.syncOrderFromEmployee(this.prisma, {
+          employeeId: numericId,
+          type: 'FIRE',
+          number: updatedEmp.fireOrderNumber ?? undefined,
+          title: `Приказ об увольнении: ${fullEmpName}`,
+          orderDate: updatedEmp.fireOrderDate ?? updatedEmp.fireDate ?? new Date(),
+          effectiveDate: updatedEmp.fireDate ?? updatedEmp.fireOrderDate ?? null,
+          documentId: resolvedFireOrderDocId,
+        });
+      }
+    }
 
     return this.findById(numericId);
   }
@@ -828,10 +917,64 @@ class EmployeeServiceClass extends BaseService<Employee, CreateEmployeeInput, Up
         where: { employeeId, documentId },
         data: { documentId: null },
       }),
+      this.prisma.schoolOrder.updateMany({
+        where: { employeeId, documentId },
+        data: { documentId: null },
+      }),
       this.prisma.document.delete({
         where: { id: documentId },
       }),
     ]);
+  }
+
+  private async syncOrderFromEmployee(
+    db: Pick<typeof this.prisma, 'schoolOrder'>,
+    params: {
+      employeeId: number;
+      type: 'HIRE' | 'FIRE';
+      number?: string;
+      title: string;
+      orderDate: Date;
+      effectiveDate?: Date | null;
+      documentId?: number | null;
+    }
+  ) {
+    const existingByDoc = params.documentId
+      ? await db.schoolOrder.findUnique({ where: { documentId: params.documentId } })
+      : null;
+    const existingByType =
+      existingByDoc ??
+      (await db.schoolOrder.findFirst({
+        where: { employeeId: params.employeeId, type: params.type },
+        orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
+      }));
+
+    if (existingByType) {
+      await db.schoolOrder.update({
+        where: { id: existingByType.id },
+        data: {
+          ...(params.number ? { number: params.number.trim() } : {}),
+          orderDate: params.orderDate,
+          ...(params.effectiveDate !== undefined ? { effectiveDate: params.effectiveDate } : {}),
+          ...(params.documentId && !existingByDoc ? { documentId: params.documentId } : {}),
+        },
+      });
+      return;
+    }
+
+    await db.schoolOrder.create({
+      data: {
+        number: params.number?.trim() || 'Б/Н',
+        title: params.title,
+        type: params.type,
+        status: 'SIGNED',
+        orderDate: params.orderDate,
+        effectiveDate: params.effectiveDate ?? null,
+        signedAt: params.orderDate,
+        employeeId: params.employeeId,
+        documentId: params.documentId ?? null,
+      },
+    });
   }
 }
 

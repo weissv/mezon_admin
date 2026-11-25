@@ -54,6 +54,7 @@ const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
   { key: 'MEDICAL', label: 'Мед. справки' },
   { key: 'IDENTITY', label: 'Метрика / Паспорт' },
   { key: 'CONTRACT', label: 'Договоры' },
+  { key: 'ORDER', label: 'Приказы' },
   { key: 'APPLICATION', label: 'Заявления' },
   { key: 'OTHER', label: 'Прочее' },
 ];
@@ -91,8 +92,11 @@ export function StudentDocumentsSection({
   const requiredSlots =
     entityType === 'employee' ? REQUIRED_EMPLOYEE_DOCUMENT_SLOTS : REQUIRED_STUDENT_DOCUMENT_SLOTS;
 
+  const matchesSlot = (slotCategory: StudentDocumentCategory, docCategory?: StudentDocumentCategory | null) =>
+    docCategory === slotCategory || (slotCategory === 'ORDER' && docCategory === 'APPLICATION');
+
   const completedRequiredCount = requiredSlots.filter((slot) =>
-    allDocuments.some((doc) => doc.category === slot.category)
+    allDocuments.some((doc) => matchesSlot(slot.category, doc.category))
   ).length;
 
   const handleDelete = async (doc: Document) => {
@@ -235,7 +239,7 @@ export function StudentDocumentsSection({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             {requiredSlots.map((slot) => {
-              const matchedDocs = allDocuments.filter((d) => d.category === slot.category);
+              const matchedDocs = allDocuments.filter((d) => matchesSlot(slot.category, d.category));
               const isPresent = matchedDocs.length > 0;
               return (
                 <div

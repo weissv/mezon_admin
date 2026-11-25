@@ -14,6 +14,7 @@ export type StudentDocumentCategory =
   | 'IDENTITY'
   | 'CONTRACT'
   | 'APPLICATION'
+  | 'ORDER'
   | 'OTHER';
 
 export const STUDENT_DOCUMENT_CATEGORY_LABELS: Record<StudentDocumentCategory, string> = {
@@ -24,6 +25,7 @@ export const STUDENT_DOCUMENT_CATEGORY_LABELS: Record<StudentDocumentCategory, s
   IDENTITY: 'Паспорт / Метрика',
   CONTRACT: 'Договор',
   APPLICATION: 'Заявление',
+  ORDER: 'Приказ',
   OTHER: 'Прочее',
 };
 

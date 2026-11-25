@@ -19,6 +19,7 @@ import {
   Plus,
   Wrench,
   Package,
+  PackageCheck,
   ClipboardList,
   Filter,
   Sparkles,
@@ -118,6 +119,12 @@ export default function MaintenancePage() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmReceiptLoading, setConfirmReceiptLoading] = useState<number | null>(null);
+
+  // Модальное окно «Готово к выдаче» (ответственный отмечает, что можно идти забирать)
+  const [readyModalOpen, setReadyModalOpen] = useState(false);
+  const [readyRequest, setReadyRequest] = useState<MaintenanceRequest | null>(null);
+  const [pickupNoteDraft, setPickupNoteDraft] = useState('');
+  const [readyLoading, setReadyLoading] = useState(false);
 
   // Модальное окно частичной/полной выдачи для завхоза
   const [fulfillModalOpen, setFulfillModalOpen] = useState(false);
@@ -396,6 +403,31 @@ export default function MaintenancePage() {
     }
   };
 
+  const openReadyModal = (row: MaintenanceRequest) => {
+    setReadyRequest(row);
+    setPickupNoteDraft(row.pickupNote || '');
+    setReadyModalOpen(true);
+  };
+
+  const handleMarkReadyForPickup = async () => {
+    if (!readyRequest) return;
+    setReadyLoading(true);
+    try {
+      await api.post(`/api/maintenance/${readyRequest.id}/ready-for-pickup`, {
+        pickupNote: pickupNoteDraft.trim() || null,
+      });
+      toast.success('Заявка отмечена как «Готово к выдаче» — заказчик уведомлён');
+      setReadyModalOpen(false);
+      setReadyRequest(null);
+      setPickupNoteDraft('');
+      fetchRequests();
+    } catch (error: any) {
+      toast.error('Не удалось отметить готовность к выдаче', { description: error?.message });
+    } finally {
+      setReadyLoading(false);
+    }
+  };
+
   const handleQuickStatusChange = async (id: number, status: 'IN_PROGRESS' | 'DONE', requestType?: string) => {
     try {
       const result = await api.put(`/api/maintenance/${id}`, { status });
@@ -658,12 +690,16 @@ export default function MaintenancePage() {
     approved: requests.filter(r => r.status === 'APPROVED').length,
     rejected: requests.filter(r => r.status === 'REJECTED').length,
     inProgress: requests.filter(r => r.status === 'IN_PROGRESS').length,
+    readyForPickup: requests.filter(r => r.status === 'READY_FOR_PICKUP').length,
     done: requests.filter(r => r.status === 'DONE').length,
     completed: requests.filter(r => r.status === 'COMPLETED').length,
     issue: requests.filter(r => r.type === 'ISSUE').length,
     purchase: requests.filter(r => r.type === 'PURCHASE').length,
     repair: requests.filter(r => r.type === 'REPAIR').length,
   };
+  const myReadyForPickupRequests = requests.filter(
+    r => r.status === 'READY_FOR_PICKUP' && r.requesterId === user?.employee?.id
+  );
   
   // Права доступа
   const canApprove = userRole === 'DEVELOPER' || userRole === 'DIRECTOR' || userRole === 'DEPUTY';
@@ -1008,7 +1044,24 @@ export default function MaintenancePage() {
             )}
           </div>
 
-          {/* Subtext with approver/receiver info */}
+          {/* Subtext with approver/pickup/receiver info */}
+          {row.status === 'READY_FOR_PICKUP' && (
+            <div className="space-y-0.5 text-[11px]">
+              <div className="font-semibold text-[var(--text-info)]">
+                Можно идти забирать
+              </div>
+              {row.readyForPickupBy && (
+                <div className="text-text-tertiary truncate" title={`Подготовил: ${row.readyForPickupBy.lastName} ${row.readyForPickupBy.firstName}`}>
+                  Подготовил: <span className="text-text-secondary font-medium">{row.readyForPickupBy.lastName} {row.readyForPickupBy.firstName?.[0]}.</span>
+                </div>
+              )}
+              {row.pickupNote && (
+                <div className="text-text-secondary truncate" title={row.pickupNote}>
+                  {row.pickupNote}
+                </div>
+              )}
+            </div>
+          )}
           {row.approvedBy && row.status !== 'REJECTED' && (
             <div className="text-[11px] text-text-tertiary truncate" title={`Одобрил: ${row.approvedBy.lastName} ${row.approvedBy.firstName}`}>
               Одобрил: <span className="text-text-secondary font-medium">{row.approvedBy.lastName} {row.approvedBy.firstName?.[0]}.</span>
@@ -1039,8 +1092,10 @@ export default function MaintenancePage() {
         // Заявки на покупку после одобрения: Директор (в т.ч. Саидов Санжархон) и Завхоз могут брать в работу, выполнять и редактировать
         const isPurchaseAfterApproval =
           row.type === 'PURCHASE' &&
-          (row.status === 'APPROVED' || row.status === 'IN_PROGRESS' || row.status === 'DONE' || row.status === 'COMPLETED');
+          (row.status === 'APPROVED' || row.status === 'IN_PROGRESS' || row.status === 'READY_FOR_PICKUP' || row.status === 'DONE' || row.status === 'COMPLETED');
         const canManageThisPurchase = isDirector && isPurchaseAfterApproval;
+        const canPrepareIssue = (isZavhoz || canEditAll) && row.type === 'ISSUE';
+        const canPreparePurchase = (isZavhoz || canEditAll || isDirector) && row.type === 'PURCHASE';
 
         const canEditThisRequest =
           canEditAll ||
@@ -1081,8 +1136,21 @@ export default function MaintenancePage() {
               </>
             )}
             
-            {/* Выдача завхозом для заявок ISSUE */}
-            {isZavhoz && (row.status === 'APPROVED' || row.status === 'IN_PROGRESS') && row.type === 'ISSUE' && (
+            {/* Точка перед выдачей для ISSUE и PURCHASE: сначала отметить «Готово к выдаче» */}
+            {(canPrepareIssue || canPreparePurchase) && (row.status === 'APPROVED' || row.status === 'IN_PROGRESS') && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openReadyModal(row)}
+                title="Подтвердить сборку / поступление: заказчик увидит, что можно идти забирать"
+                className="h-8 px-2.5 border-macos-blue text-macos-blue hover:bg-macos-blue hover:text-white font-semibold"
+              >
+                <PackageCheck className="h-3.5 w-3.5 mr-1" /> Готово к выдаче
+              </Button>
+            )}
+
+            {/* Выдача завхозом для заявок ISSUE после статуса READY_FOR_PICKUP */}
+            {canPrepareIssue && row.status === 'READY_FOR_PICKUP' && (
               <Button
                 variant="outline"
                 size="sm"
@@ -1097,7 +1165,20 @@ export default function MaintenancePage() {
               </Button>
             )}
 
-            {/* Действия для завхоза и директора для заявок REPAIR и PURCHASE */}
+            {/* Выдача после покупки (PURCHASE) после статуса READY_FOR_PICKUP */}
+            {canPreparePurchase && row.status === 'READY_FOR_PICKUP' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleQuickStatusChange(row.id, 'DONE', row.type)}
+                title="Провести через склад и выдать заявителю"
+                className="h-8 px-2.5 border-macos-green text-macos-green hover:bg-macos-green hover:text-white font-semibold"
+              >
+                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Выдать
+              </Button>
+            )}
+
+            {/* Действия для завхоза и директора: взять в работу (APPROVED -> IN_PROGRESS), и завершение ремонта */}
             {((isZavhoz && (row.type === 'REPAIR' || row.type === 'PURCHASE')) || (isDirector && row.type === 'PURCHASE')) && row.status === 'APPROVED' && (
               <Button
                 variant="outline"
@@ -1109,15 +1190,15 @@ export default function MaintenancePage() {
                 <Clock className="h-3.5 w-3.5 mr-1" /> В работу
               </Button>
             )}
-            {((isZavhoz && (row.type === 'REPAIR' || row.type === 'PURCHASE')) || (isDirector && row.type === 'PURCHASE')) && row.status === 'IN_PROGRESS' && (
+            {isZavhoz && row.type === 'REPAIR' && row.status === 'IN_PROGRESS' && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => handleQuickStatusChange(row.id, 'DONE', row.type)}
-                title={row.type === 'PURCHASE' ? 'Провести через склад и выдать заявителю' : 'Отметить как выполненное'}
+                title="Отметить как выполненное"
                 className="h-8 px-2.5 border-macos-green text-macos-green hover:bg-macos-green hover:text-white"
               >
-                <CheckCircle className="h-3.5 w-3.5 mr-1" /> {row.type === 'PURCHASE' ? 'Закуплено и выдано' : 'Выполнить'}
+                <CheckCircle className="h-3.5 w-3.5 mr-1" /> Выполнить
               </Button>
             )}
             {(isZavhoz || canEditAll || canApprove) &&
@@ -1150,8 +1231,8 @@ export default function MaintenancePage() {
               </Button>
             )}
 
-            {/* Кнопка возврата в работу для выполненных заявок (Завхоз, Админ, Директор) */}
-            {(row.status === 'DONE' || row.status === 'COMPLETED') && !(row.isUnrepairable && row.type === 'REPAIR') && (canEditAll || isZavhoz || canManageThisPurchase) && (
+            {/* Кнопка возврата в работу для готовых к выдаче / выполненных заявок (Завхоз, Админ, Директор) */}
+            {(row.status === 'READY_FOR_PICKUP' || row.status === 'DONE' || row.status === 'COMPLETED') && !(row.isUnrepairable && row.type === 'REPAIR') && (canEditAll || isZavhoz || canManageThisPurchase) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -1252,6 +1333,30 @@ export default function MaintenancePage() {
       {/* Requests Tab */}
       {activeTab === 'requests' && (
         <div className="space-y-4">
+          {myReadyForPickupRequests.length > 0 && (
+            <div className="mezon-notice" role="status">
+              <PackageCheck className="mezon-notice__icon h-[18px] w-[18px]" />
+              <div className="min-w-0 flex-1">
+                <p className="mezon-notice__title">
+                  Можно идти забирать — готовы к выдаче ({myReadyForPickupRequests.length})
+                </p>
+                <div className="mezon-notice__items">
+                  {myReadyForPickupRequests.map((req) => (
+                    <span key={`pickup-${req.id}`} className="mezon-notice__item">
+                      <strong>#{req.id} {req.title}</strong>
+                      {req.pickupNote ? ` (${req.pickupNote})` : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {filterStatus !== 'READY_FOR_PICKUP' && (
+                <Button size="sm" variant="outline" onClick={() => setFilterStatus('READY_FOR_PICKUP')} className="shrink-0">
+                  Показать
+                </Button>
+              )}
+            </div>
+          )}
+
           {/* Фильтры: статус — чипами со счётчиками, тип — сегментом */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="mezon-filter-chips" role="group" aria-label="Статус заявки">
@@ -1260,6 +1365,7 @@ export default function MaintenancePage() {
                 { id: 'PENDING', label: 'Ожидают', count: stats.pending, tone: 'warning', show: canApprove },
                 { id: 'APPROVED', label: isZavhoz ? 'К исполнению' : 'Одобрены', count: stats.approved, tone: 'success', show: isZavhoz || canApprove },
                 { id: 'IN_PROGRESS', label: 'В работе', count: stats.inProgress, tone: 'accent', show: true },
+                { id: 'READY_FOR_PICKUP', label: 'Готово к выдаче', count: stats.readyForPickup, tone: 'info', show: true },
                 { id: 'DONE', label: 'Выполнено', count: stats.done, tone: 'neutral', show: true },
                 { id: 'COMPLETED', label: 'Завершено', count: stats.completed, tone: 'success', show: true },
                 { id: 'REJECTED', label: 'Отклонено', count: stats.rejected, tone: 'danger', show: true },
@@ -1645,6 +1751,7 @@ export default function MaintenancePage() {
                 <option value="PENDING">Ожидает одобрения</option>
                 <option value="APPROVED">Одобрено</option>
                 <option value="IN_PROGRESS">В работе</option>
+                <option value="READY_FOR_PICKUP" disabled={editingRequest.type === 'REPAIR'}>Готово к выдаче</option>
                 <option value="DONE" disabled={Boolean(editingRequest.isUnrepairable && editingRequest.type === 'REPAIR')}>Выполнено</option>
                 <option value="COMPLETED" disabled={Boolean(editingRequest.isUnrepairable && editingRequest.type === 'REPAIR')}>Завершено</option>
                 <option value="REJECTED">Отклонено</option>
@@ -2049,7 +2156,7 @@ export default function MaintenancePage() {
           )}
 
           <p className="text-xs text-text-secondary leading-relaxed">
-            Заявка будет переведена из статуса «Выполнено» обратно в «В работе». Вы сможете отредактировать состав позиций, тему, описание или довыдать материалы.
+            Заявка будет переведена обратно в «В работе». Вы сможете отредактировать состав позиций, тему, описание или заново подготовить выдачу.
           </p>
 
           {returnToWorkRequest?.type === 'ISSUE' && (
@@ -2086,6 +2193,86 @@ export default function MaintenancePage() {
             >
               {returnLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <RotateCcw className="h-4 w-4 mr-1.5" />}
               Вернуть в работу
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Ready for Pickup Modal (ответственный отмечает, что заказчик может идти забирать) */}
+      <Modal
+        isOpen={readyModalOpen}
+        onClose={() => !readyLoading && setReadyModalOpen(false)}
+        title={readyRequest ? `Готово к выдаче: заявка #${readyRequest.id}` : 'Готово к выдаче'}
+        eyebrow="Подтверждение сборки / поступления"
+        icon={<PackageCheck className="h-5 w-5 text-macos-blue" />}
+        size="md"
+      >
+        <div className="p-4 space-y-4">
+          {readyRequest && (
+            <div className="rounded-xl border border-separator/60 bg-fill-quaternary/40 p-3 space-y-1.5 text-sm">
+              <p className="font-semibold text-text-primary">{readyRequest.title}</p>
+              <p className="text-xs text-text-secondary">
+                Заказчик:{' '}
+                <strong>
+                  {readyRequest.requester
+                    ? `${readyRequest.requester.lastName} ${readyRequest.requester.firstName}`
+                    : '—'}
+                </strong>
+              </p>
+              {readyRequest.items && readyRequest.items.length > 0 && (
+                <ul className="mt-1 space-y-0.5 text-xs text-text-secondary">
+                  {readyRequest.items.slice(0, 6).map((item, idx) => (
+                    <li key={idx}>
+                      • {item.name} — {item.quantity} {item.unit}
+                    </li>
+                  ))}
+                  {readyRequest.items.length > 6 && (
+                    <li className="text-text-tertiary">… ещё {readyRequest.items.length - 6}</li>
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <p className="text-xs text-text-secondary leading-relaxed">
+            После подтверждения заявка получит статус <strong>«Готово к выдаче»</strong>, а заказчик увидит в системе и получит уведомление в Telegram, что можно идти забирать заказ.
+          </p>
+
+          <div>
+            <label htmlFor="pickupNote" className="block mb-1 font-medium text-xs text-text-secondary">
+              Комментарий для заказчика (где/когда забрать — необязательно)
+            </label>
+            <Input
+              id="pickupNote"
+              value={pickupNoteDraft}
+              onChange={(e) => setPickupNoteDraft(e.target.value)}
+              placeholder="Например: Можно забрать на складе (каб. 105) после 13:00"
+              maxLength={300}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-separator/50">
+            <Button
+              variant="outline"
+              onClick={() => setReadyModalOpen(false)}
+              disabled={readyLoading}
+            >
+              Отмена
+            </Button>
+            <Button
+              onClick={handleMarkReadyForPickup}
+              disabled={readyLoading}
+              className="bg-macos-blue text-white hover:bg-macos-blue/90"
+            >
+              {readyLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Сохранение...
+                </>
+              ) : (
+                <>
+                  <PackageCheck className="h-4 w-4 mr-1.5" /> Подтвердить готовность
+                </>
+              )}
             </Button>
           </div>
         </div>
