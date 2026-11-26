@@ -3080,3 +3080,165 @@ table th {
     font-size: 0;
   }
 }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   29. ПЛИТКИ-ФИЛЬТРЫ, АВАТАРЫ ЛЮДЕЙ, ВОРОНКА — общие для разделов с потоком задач
+   ───────────────────────────────────────────────────────────────────────────── */
+/* Плитка показателя, по клику включающая быстрый фильтр */
+.mezon-stat--interactive {
+  position: relative;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.mezon-stat--interactive:hover { background: var(--fill-quaternary); }
+.mezon-stat--interactive:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.mezon-stat--accent.mezon-stat--interactive:hover { background: var(--accent-tint-strong); }
+.mezon-stat--danger { background: var(--tint-red); }
+.mezon-stat--danger .mezon-stat__value { color: var(--text-danger); }
+.mezon-stat--danger.mezon-stat--interactive:hover { background: rgba(204, 58, 47, 0.13); }
+/* Выбранная плитка: тонкая акцентная линия снизу, как у активной вкладки */
+.mezon-stat--selected::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+.mezon-stat__hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Разделитель групп в ленте фильтров */
+.mezon-filter-chips__divider {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--separator-strong, var(--border-card));
+}
+
+/* Человек: кружок с инициалами + имя */
+.mezon-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mezon-person__avatar {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.mezon-person__avatar--empty {
+  background: transparent;
+  border: 1px dashed var(--border-field);
+  color: var(--text-quaternary);
+}
+.mezon-person__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mezon-person--sm { gap: 6px; }
+.mezon-person--sm .mezon-person__avatar { width: 20px; height: 20px; font-size: 9.5px; }
+
+/* Метка «требует ответа» — как непрочитанное письмо */
+.mezon-unread-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+/* Доска: колонки тянутся по ширине, а на узком экране листаются */
+.mezon-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(176px, 1fr);
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+.mezon-board__column {
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+  border-radius: var(--radius-xl);
+  background: var(--bg-inset);
+  border: 1px solid transparent;
+  scroll-snap-align: start;
+  transition: background var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.mezon-board__column--over { background: var(--accent-tint); border-color: var(--accent-border); }
+.mezon-board__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.mezon-board__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.mezon-board__drop {
+  flex: 1;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--border-field);
+  border-radius: var(--radius-lg, 10px);
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.mezon-board__card {
+  display: block;
+  width: 100%;
+  padding: 11px 12px 10px;
+  border-radius: var(--radius-lg, 10px);
+  border: 1px solid var(--border-card);
+  background: var(--surface-primary);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  cursor: grab;
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.mezon-board__card:hover { border-color: var(--accent-border); transform: translateY(-1px); }
+.mezon-board__card:active { cursor: grabbing; }
+.mezon-board__card:focus-visible { outline: none; box-shadow: var(--ring-accent); }
+.mezon-board__card--dragging { opacity: 0.45; transform: none; }
+
+/* Полоса показателей с фиксированной сеткой: при переносе строк — разделители и сверху */
+.mezon-stats--grid .mezon-stat { box-shadow: -1px 0 0 var(--separator), 0 -1px 0 var(--separator); }

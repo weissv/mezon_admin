@@ -15,16 +15,37 @@ export const LEAD_STATUS_ORDER: LeadStatus[] = [
 
 export const LEAD_STATUS_META: Record<
   LeadStatus,
-  { label: string; badge: BadgeVariant; dot: "accent" | "warning" | "success" | "danger" | "neutral"; hint: string }
+  {
+    label: string;
+    /** Подпись фильтра (множественное число) */
+    chip: string;
+    /** Короткая подпись шага воронки в карточке */
+    step: string;
+    badge: BadgeVariant;
+    dot: "accent" | "warning" | "success" | "danger" | "neutral";
+    hint: string;
+  }
 > = {
-  NEW: { label: "Новая", badge: "default", dot: "accent", hint: "Ещё никто не связался" },
-  CONTACTED: { label: "Связались", badge: "warning", dot: "warning", hint: "Был первый контакт" },
-  MEETING_SCHEDULED: { label: "Встреча назначена", badge: "purple", dot: "warning", hint: "Ждём родителей на встречу" },
-  MEETING_DONE: { label: "Встреча прошла", badge: "purple", dot: "warning", hint: "Решение за семьёй" },
-  ENROLLED: { label: "Поступил", badge: "success", dot: "success", hint: "Ребёнок зачислен" },
-  LOST: { label: "Отказ", badge: "danger", dot: "danger", hint: "Семья выбрала другое" },
-  SPAM: { label: "Спам", badge: "neutral", dot: "neutral", hint: "Не настоящая заявка" },
+  NEW: { label: "Новая", chip: "Новые", step: "Новая", badge: "default", dot: "accent", hint: "Ещё никто не связался" },
+  CONTACTED: { label: "Связались", chip: "Связались", step: "Связались", badge: "warning", dot: "warning", hint: "Был первый контакт" },
+  MEETING_SCHEDULED: { label: "Встреча назначена", chip: "Встреча", step: "Встреча", badge: "purple", dot: "warning", hint: "Ждём семью на встречу" },
+  MEETING_DONE: { label: "Встреча прошла", chip: "После встречи", step: "После встречи", badge: "purple", dot: "warning", hint: "Решение за семьёй" },
+  ENROLLED: { label: "Поступил", chip: "Поступили", step: "Поступил", badge: "success", dot: "success", hint: "Ребёнок зачислен" },
+  LOST: { label: "Отказ", chip: "Отказ", step: "Отказ", badge: "danger", dot: "danger", hint: "Семья выбрала другое" },
+  SPAM: { label: "Спам", chip: "Спам", step: "Спам", badge: "neutral", dot: "neutral", hint: "Не настоящая заявка" },
 };
+
+/** Шаги воронки по порядку (без исходов «отказ» и «спам») */
+export const FUNNEL_STEPS: LeadStatus[] = ["NEW", "CONTACTED", "MEETING_SCHEDULED", "MEETING_DONE", "ENROLLED"];
+
+export const CLOSED_STATUSES: LeadStatus[] = ["ENROLLED", "LOST", "SPAM"];
+
+/** Заявка с сайта, которую ещё никто не взял: ей нужен ответ */
+export const needsResponse = (lead: { status: LeadStatus; assigneeId: number | null }) =>
+  lead.status === "NEW" && !lead.assigneeId;
+
+/** Без ответа дольше этого — тревожный цвет */
+export const RESPONSE_SLA_MINUTES = 15;
 
 export const OPEN_STATUSES: LeadStatus[] = ["NEW", "CONTACTED", "MEETING_SCHEDULED", "MEETING_DONE"];
 
@@ -65,10 +86,28 @@ export const isOverdue = (value: string | null) => Boolean(value && new Date(val
 /** Сколько минут заявка ждёт без ответа */
 export const waitingMinutes = (createdAt: string) => Math.round((Date.now() - new Date(createdAt).getTime()) / 60000);
 
+/** Русское множественное число: plural(5, ["день", "дня", "дней"]) → «дней» */
+export function plural(count: number, forms: [string, string, string]): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return forms[0];
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
+  return forms[2];
+}
+
 export function formatWaiting(minutes: number): string {
-  if (minutes < 60) return `${minutes} мин`;
+  if (minutes < 60) return `${Math.max(0, minutes)} мин`;
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours} ч` : `${Math.floor(hours / 24)} дн`;
+  if (hours < 24) return `${hours} ч`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${plural(days, ["день", "дня", "дней"])}`;
+}
+
+/** Инициалы для аватара: «Каримова Дилноза» → «КД» */
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] ?? "").slice(0, 2);
+  return letters.toUpperCase();
 }
 
 export const MANUAL_SOURCES = ["Звонок", "Визит в школу", "Instagram", "Telegram", "Рекомендация", "Другое"];
@@ -117,6 +156,7 @@ export function formatMinutes(minutes: number | null): string {
   if (minutes === null) return "—";
   if (minutes < 60) return `${minutes} мин`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ч ${minutes % 60} мин`;
-  return `${Math.round(hours / 24)} дн`;
+  if (hours < 24) return minutes % 60 ? `${hours} ч ${minutes % 60} мин` : `${hours} ч`;
+  const days = Math.round(hours / 24);
+  return `${days} ${plural(days, ["день", "дня", "дней"])}`;
 }

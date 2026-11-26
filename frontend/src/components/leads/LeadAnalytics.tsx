@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { leadsApi } from "../../lib/leads-api";
 import type { LeadAnalytics as Analytics, LeadAnalyticsRow } from "../../types/lead";
 import { LoadingCard } from "../ui/LoadingState";
-import { formatMinutes } from "./leadMeta";
+import { formatMinutes, plural } from "./leadMeta";
 
 const PERIODS = [30, 90, 180, 365];
 
@@ -60,6 +60,10 @@ export function LeadAnalytics() {
         />
       </dl>
 
+      <Panel title="Заявки по неделям" description="Без спама. Наведите на неделю, чтобы увидеть подробности">
+        <WeeklyColumns weeks={data.weekly} />
+      </Panel>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Воронка" description="Сколько заявок дошли до каждого этапа (по истории статусов)">
           <HorizontalBars
@@ -69,8 +73,12 @@ export function LeadAnalytics() {
           />
         </Panel>
 
-        <Panel title="Заявки по неделям" description="Без спама; в подсказке — сколько из них поступили">
-          <WeeklyColumns weeks={data.weekly} />
+        <Panel title="Почему отказываются" description="Причины отказа за период">
+          {data.lostReasons.length ? (
+            <HorizontalBars rows={data.lostReasons.map((row) => ({ label: row.reason, value: row.count }))} format={(value) => String(value)} />
+          ) : (
+            <p className="py-6 text-center text-[13px] text-text-tertiary">Отказов за период нет</p>
+          )}
         </Panel>
       </div>
 
@@ -82,14 +90,6 @@ export function LeadAnalytics() {
           <ConversionTable rows={data.byCampaign} keyHeader="Кампания" />
         </Panel>
       </div>
-
-      <Panel title="Почему отказываются" description="Причины отказа за период">
-        {data.lostReasons.length ? (
-          <HorizontalBars rows={data.lostReasons.map((row) => ({ label: row.reason, value: row.count }))} format={(value) => String(value)} />
-        ) : (
-          <p className="py-6 text-center text-[13px] text-text-tertiary">Отказов за период нет</p>
-        )}
-      </Panel>
     </div>
   );
 }
@@ -99,7 +99,7 @@ function Stat({ label, value, hint, accent }: { label: string; value: string | n
     <div className={clsx("mezon-stat", accent && "mezon-stat--accent")} title={hint}>
       <dt className="mezon-stat__label">{label}</dt>
       <dd className="mezon-stat__value">{value}</dd>
-      {hint ? <p className="mt-1 text-[12px] text-text-tertiary">{hint}</p> : null}
+      {hint ? <dd className="mezon-stat__hint">{hint}</dd> : null}
     </div>
   );
 }
@@ -129,7 +129,7 @@ function HorizontalBars({
   return (
     <ul className="space-y-2.5">
       {rows.map((row) => (
-        <li key={row.label} className="group grid grid-cols-[minmax(110px,40%)_1fr_auto] items-center gap-3" title={`${row.label}: ${format(row.value, base)}`}>
+        <li key={row.label} className="group grid grid-cols-[minmax(96px,34%)_1fr_auto] items-center gap-3" title={`${row.label}: ${format(row.value, base)}`}>
           <span className="truncate text-[13px] text-text-secondary">{row.label}</span>
           <span className="relative h-3 rounded-r-[4px] bg-fill-quaternary">
             <span
@@ -149,37 +149,64 @@ function WeeklyColumns({ weeks }: { weeks: Analytics["weekly"] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...weeks.map((week) => week.total));
   const shown = hover !== null ? weeks[hover] : null;
+  const totalAll = weeks.reduce((sum, week) => sum + week.total, 0);
+  const avg = weeks.length ? Math.round((totalAll / weeks.length) * 10) / 10 : 0;
+  const ticks = weeks.length > 2 ? [0, Math.floor((weeks.length - 1) / 2), weeks.length - 1] : weeks.map((_, index) => index);
 
   if (!weeks.length) return <p className="py-6 text-center text-[13px] text-text-tertiary">Нет данных</p>;
 
   return (
     <div>
-      <p className="mb-2 h-5 text-[12.5px] text-text-secondary" aria-live="polite">
-        {shown
-          ? `Неделя с ${dayMonth.format(new Date(shown.weekStart))}: ${shown.total} заявок, поступили ${shown.enrolled}${shown.spam ? `, спам ${shown.spam}` : ""}`
-          : `Максимум за неделю: ${max}`}
-      </p>
-      <div className="flex h-[140px] items-end gap-[2px] border-b border-separator" aria-hidden="true">
-        {weeks.map((week, index) => (
-          <div
-            key={week.weekStart}
-            className="flex h-full flex-1 cursor-default items-end"
-            onMouseEnter={() => setHover(index)}
-            onMouseLeave={() => setHover(null)}
-          >
-            <div
-              className={clsx(
-                "w-full rounded-t-[4px] bg-accent transition-opacity",
-                hover !== null && hover !== index && "opacity-40"
-              )}
-              style={{ height: `${(week.total / max) * 100}%`, minHeight: week.total ? 3 : 0 }}
-            />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex items-center gap-4 text-[12px] text-text-secondary">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-[3px] bg-accent/35" /> Заявки
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-[3px] bg-accent" /> Из них поступили
+          </span>
+        </div>
+        <p className="text-[12.5px] tabular-nums text-text-secondary" aria-live="polite">
+          {shown
+            ? `Неделя с ${dayMonth.format(new Date(shown.weekStart))}: ${shown.total} ${plural(shown.total, ["заявка", "заявки", "заявок"])}, поступили ${shown.enrolled}${shown.spam ? `, спам ${shown.spam}` : ""}`
+            : `Всего ${totalAll}, в среднем ${avg.toLocaleString("ru-RU")} в неделю`}
+        </p>
+      </div>
+      <div className="relative h-[160px]" aria-hidden="true">
+        {[0.5, 1].map((level) => (
+          <div key={level} className="absolute inset-x-0 border-t border-dashed border-separator" style={{ bottom: `${level * 100}%` }}>
+            <span className="absolute -top-[9px] right-0 bg-surface-primary pl-1.5 text-[10.5px] tabular-nums text-text-quaternary">
+              {Math.round(max * level)}
+            </span>
           </div>
         ))}
+        <div className="absolute inset-0 flex items-end gap-[2px] border-b border-separator pr-7">
+          {weeks.map((week, index) => (
+            <div
+              key={week.weekStart}
+              className="flex h-full flex-1 cursor-default items-end"
+              onMouseEnter={() => setHover(index)}
+              onMouseLeave={() => setHover(null)}
+            >
+              <div
+                className={clsx(
+                  "flex w-full flex-col justify-end overflow-hidden rounded-t-[4px] bg-accent/35 transition-opacity",
+                  hover !== null && hover !== index && "opacity-40"
+                )}
+                style={{ height: `${(week.total / max) * 100}%`, minHeight: week.total ? 3 : 0 }}
+              >
+                {week.enrolled > 0 && (
+                  <div className="w-full bg-accent" style={{ height: `${(week.enrolled / Math.max(1, week.total)) * 100}%` }} />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="mt-1 flex justify-between text-[11px] text-text-tertiary">
-        <span>{dayMonth.format(new Date(weeks[0].weekStart))}</span>
-        <span>{dayMonth.format(new Date(weeks[weeks.length - 1].weekStart))}</span>
+      <div className="mt-1.5 flex justify-between pr-7 text-[11px] tabular-nums text-text-tertiary">
+        {ticks.map((index) => (
+          <span key={index}>{dayMonth.format(new Date(weeks[index].weekStart))}</span>
+        ))}
       </div>
       <table className="sr-only">
         <caption>Заявки по неделям</caption>

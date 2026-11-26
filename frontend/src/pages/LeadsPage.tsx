@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { BarChart3, Columns3, List, Plus, Search } from "lucide-react";
+import { BarChart3, Columns3, List, Plus, Search, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { leadsApi, notifyLeadsChanged } from "../lib/leads-api";
 import { PageHeader, PageStack } from "../components/ui/page";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/Badge";
+import { LeadNextStep, PersonChip } from "../components/leads/LeadParts";
 import { DataTable } from "../components/DataTable/DataTable";
 import { LoadingCard } from "../components/ui/LoadingState";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -19,15 +20,12 @@ import { LeadCreateModal } from "../components/leads/LeadCreateModal";
 import { LeadAnalytics } from "../components/leads/LeadAnalytics";
 import {
   LEAD_STATUS_META,
-  LEAD_STATUS_ORDER,
   OPEN_STATUSES,
   formatDateTime,
   formatMinutes,
-  formatWaiting,
-  isOverdue,
-  waitingMinutes,
   formatPhone,
   formatRelative,
+  needsResponse,
   shortPersonName,
   sourceLabel,
 } from "../components/leads/leadMeta";
@@ -36,10 +34,11 @@ import type { Lead, LeadAssignee, LeadFilters, LeadMeta, LeadStats, LeadStatus }
 type StatusFilter = "all" | "open" | "overdue" | LeadStatus;
 type View = "table" | "board" | "analytics";
 
-/** Заявка без ответа дольше этого — подсвечивается */
-const SLA_MINUTES = 15;
-
 const PAGE_SIZE = 50;
+
+/** Лента этапов над таблицей: сначала открытые, потом исходы */
+const OPEN_CHIPS: LeadStatus[] = ["NEW", "CONTACTED", "MEETING_SCHEDULED", "MEETING_DONE"];
+const CLOSED_CHIPS: LeadStatus[] = ["ENROLLED", "LOST", "SPAM"];
 
 const PERIODS = [
   { id: "", label: "За всё время" },
@@ -163,11 +162,27 @@ export default function LeadsPage() {
   }, [load, openId]);
 
   const openLead = (id: number) => updateParams({ id: String(id) });
-  const showOverdue = () => {
-    updateParams({ view: null, status: "overdue" });
+  const closeLead = useCallback(() => updateParams({ id: null }), [updateParams]);
+
+  /** Быстрые фильтры из плиток показателей; повторный клик — снять */
+  const isUnansweredFilter = statusFilter === "NEW" && assignee === "none";
+  const isTodayFilter = statusFilter === "all" && period === "today";
+  const quickFilter = (kind: "unanswered" | "overdue" | "today") => {
+    const active =
+      (kind === "unanswered" && isUnansweredFilter) ||
+      (kind === "overdue" && statusFilter === "overdue") ||
+      (kind === "today" && isTodayFilter);
+    if (active) {
+      updateParams({ view: null, status: null });
+      if (kind === "unanswered") setAssignee("");
+      if (kind === "today") setPeriod("");
+    } else {
+      updateParams({ view: null, status: kind === "unanswered" ? "NEW" : kind === "overdue" ? "overdue" : "all" });
+      setAssignee(kind === "unanswered" ? "none" : "");
+      setPeriod(kind === "today" ? "today" : "");
+    }
     setPage(1);
   };
-  const closeLead = useCallback(() => updateParams({ id: null }), [updateParams]);
 
   const moveLead = async (lead: Lead, status: LeadStatus) => {
     if (status === "LOST" || (status === "MEETING_SCHEDULED" && !lead.meetingAt)) {
@@ -196,142 +211,167 @@ export default function LeadsPage() {
   };
 
   const counts = stats?.counts;
-  const hasFilters = Boolean(debouncedSearch || grade || assignee || period);
+  const hasFilters = Boolean(search || grade || assignee || period);
+  const resetFilters = () => {
+    setSearch("");
+    setGrade("");
+    setAssignee("");
+    setPeriod("");
+    updateParams({ status: null });
+    setPage(1);
+  };
 
   const columns = [
     {
       key: "parent",
       header: "Родитель",
       render: (lead: Lead) => (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-primary">
-            {lead.parentName}
-            {lead.repeatCount > 0 && (
-              <span className="ml-1.5 text-[11.5px] font-normal text-[var(--text-warning)]" title="Оставлял(а) заявку повторно">
-                ×{lead.repeatCount + 1}
-              </span>
-            )}
-          </p>
-          <p className="text-[12.5px] text-text-secondary">
-            {formatPhone(lead.phone)}
-            {lead.samePhoneCount ? (
-              <span className="ml-2 text-[var(--text-warning)]" title="С этого номера уже были заявки">
-                повторная
-              </span>
-            ) : null}
-          </p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex w-[7px] shrink-0 justify-center">
+            {needsResponse(lead) ? <span className="mezon-unread-dot" title="Ещё никто не ответил" /> : null}
+          </span>
+          <div className="min-w-0">
+            <p className={clsx("truncate text-primary", needsResponse(lead) ? "font-semibold" : "font-medium")}>
+              {lead.parentName}
+              {lead.repeatCount > 0 && (
+                <span className="ml-1.5 text-[11.5px] font-medium text-[var(--text-warning)]" title="Оставлял(а) заявку повторно">
+                  ×{lead.repeatCount + 1}
+                </span>
+              )}
+            </p>
+            <p className="text-[12.5px] tabular-nums text-text-secondary">
+              {formatPhone(lead.phone)}
+              {lead.samePhoneCount ? (
+                <span className="ml-2 text-[var(--text-warning)]" title="С этого номера уже были заявки">
+                  уже обращались
+                </span>
+              ) : null}
+            </p>
+          </div>
         </div>
       ),
     },
     {
       key: "grade",
       header: "Класс",
-      width: "80px",
-      render: (lead: Lead) => (lead.grade ? `${lead.grade} кл.` : "—"),
+      width: "76px",
+      render: (lead: Lead) => (lead.grade ? <span className="tabular-nums">{lead.grade} кл.</span> : <span className="text-text-quaternary">—</span>),
     },
     {
       key: "status",
       header: "Этап",
-      render: (lead: Lead) => (
-        <div className="space-y-1">
-          <Badge variant={LEAD_STATUS_META[lead.status].badge}>{LEAD_STATUS_META[lead.status].label}</Badge>
-          {lead.status === "MEETING_SCHEDULED" && lead.meetingAt && (
-            <p className="text-[12px] text-text-secondary">{formatDateTime(lead.meetingAt)}</p>
-          )}
-        </div>
-      ),
+      width: "168px",
+      render: (lead: Lead) => <Badge variant={LEAD_STATUS_META[lead.status].badge}>{LEAD_STATUS_META[lead.status].label}</Badge>,
     },
     {
       key: "next",
-      header: "Следующий шаг",
+      header: "Что дальше",
+      render: (lead: Lead) => <LeadNextStep lead={lead} />,
+    },
+    {
+      key: "assignee",
+      header: "Ответственный",
+      render: (lead: Lead) => <PersonChip name={lead.assignee ? shortPersonName(lead.assignee) : null} />,
+    },
+    {
+      key: "source",
+      header: "Источник",
       render: (lead: Lead) => {
-        if (lead.status === "NEW" && !lead.assigneeId) {
-          const minutes = waitingMinutes(lead.createdAt);
-          return (
-            <span className={clsx("text-[12.5px]", minutes > SLA_MINUTES ? "font-medium text-[var(--text-danger)]" : "text-text-secondary")}>
-              Ждёт ответа {formatWaiting(minutes)}
-            </span>
-          );
-        }
-        if (!OPEN_STATUSES.includes(lead.status)) return <span className="text-text-quaternary">—</span>;
-        if (!lead.nextActionAt) return <span className="text-[12.5px] text-[var(--text-warning)]">Не запланирован</span>;
+        const extra = [
+          lead.utmSource,
+          lead.quizScore !== null && lead.quizMax ? `квиз ${lead.quizScore}/${lead.quizMax}` : null,
+        ].filter(Boolean);
         return (
-          <div className={clsx("text-[12.5px]", isOverdue(lead.nextActionAt) ? "text-[var(--text-danger)]" : "text-text-secondary")}>
-            <p className="truncate">{lead.nextActionNote || "Связаться"}</p>
-            <p className={clsx(isOverdue(lead.nextActionAt) && "font-medium")}>
-              {isOverdue(lead.nextActionAt) ? "просрочено · " : ""}{formatDateTime(lead.nextActionAt)}
-            </p>
+          <div className="min-w-0 text-[12.5px]">
+            <p className="truncate text-primary">{sourceLabel(lead.source)}</p>
+            {extra.length ? <p className="truncate text-text-tertiary">{extra.join(" · ")}</p> : null}
           </div>
         );
       },
     },
     {
-      key: "assignee",
-      header: "Ответственный",
-      render: (lead: Lead) =>
-        lead.assignee ? (
-          <span>{shortPersonName(lead.assignee)}</span>
-        ) : (
-          <span className="text-text-tertiary">Не назначен</span>
-        ),
-    },
-    {
-      key: "source",
-      header: "Источник",
-      render: (lead: Lead) => (
-        <div className="text-[12.5px]">
-          <p className="text-primary">{sourceLabel(lead.source)}</p>
-          {lead.utmSource && <p className="text-text-tertiary">{lead.utmSource}</p>}
-          {lead.quizScore !== null && lead.quizMax ? (
-            <p className="text-text-tertiary">квиз {lead.quizScore}/{lead.quizMax}</p>
-          ) : null}
-        </div>
-      ),
-    },
-    {
       key: "createdAt",
       header: "Пришла",
+      width: "112px",
       align: "right" as const,
       render: (lead: Lead) => (
-        <span className="text-[12.5px] text-text-secondary" title={formatDateTime(lead.createdAt)}>
+        <span className="text-[12.5px] tabular-nums text-text-secondary" title={formatDateTime(lead.createdAt)}>
           {formatRelative(lead.createdAt)}
         </span>
       ),
     },
   ];
 
-  const toolbar = (
+  const filterBar = (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="mezon-input-shell min-w-[220px] flex-1">
-        <Search className="mezon-input-shell__icon" />
+      <label className="mezon-input-shell min-w-[240px] !basis-full lg:!basis-0 lg:max-w-[440px]">
+        <Search className="mezon-input-shell__icon h-4 w-4" />
         <input
-          className="mezon-field"
+          className="mezon-field pr-8"
           placeholder="Имя, телефон или номер заявки"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           aria-label="Поиск заявок"
         />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-tertiary hover:text-text-primary"
+            aria-label="Очистить поиск"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </label>
-      <select className="mezon-field w-auto" value={grade} onChange={(event) => setGrade(event.target.value)} aria-label="Класс">
-        <option value="">Все классы</option>
-        {Array.from({ length: 11 }, (_, index) => index + 1).map((value) => (
-          <option key={value} value={value}>{value} класс</option>
-        ))}
-      </select>
-      <select className="mezon-field w-auto" value={assignee} onChange={(event) => setAssignee(event.target.value)} aria-label="Ответственный">
-        <option value="">Все ответственные</option>
-        <option value="me">Мои</option>
-        <option value="none">Без ответственного</option>
-        {assignees.map((item) => (
-          <option key={item.id} value={item.id}>{item.name}</option>
-        ))}
-      </select>
-      <select className="mezon-field w-auto" value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Период">
-        {PERIODS.map((item) => (
-          <option key={item.id} value={item.id}>{item.label}</option>
-        ))}
-      </select>
+      <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+        <select className="mezon-field w-[128px]" value={grade} onChange={(event) => setGrade(event.target.value)} aria-label="Класс">
+          <option value="">Все классы</option>
+          {Array.from({ length: 11 }, (_, index) => index + 1).map((value) => (
+            <option key={value} value={value}>{value} класс</option>
+          ))}
+        </select>
+        <select className="mezon-field w-[196px]" value={assignee} onChange={(event) => setAssignee(event.target.value)} aria-label="Ответственный">
+          <option value="">Все ответственные</option>
+          <option value="me">Мои заявки</option>
+          <option value="none">Без ответственного</option>
+          {assignees.length > 0 && (
+            <optgroup label="Сотрудники">
+              {assignees.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <select className="mezon-field w-[140px]" value={period} onChange={(event) => setPeriod(event.target.value)} aria-label="Период">
+          {PERIODS.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+        {(hasFilters || (view === "table" && statusFilter !== "open")) && (
+          <Button variant="ghost" onClick={resetFilters}>
+            <X className="h-4 w-4" /> Сбросить
+          </Button>
+        )}
+      </div>
     </div>
+  );
+
+  const stageChip = (id: StatusFilter, label: string, count: number | undefined, dot?: string) => (
+    <button
+      key={id}
+      type="button"
+      aria-pressed={statusFilter === id}
+      className={clsx("mezon-filter-chip", statusFilter === id && "mezon-filter-chip--active")}
+      onClick={() => {
+        updateParams({ status: id === "open" ? null : id });
+        setPage(1);
+      }}
+    >
+      {dot ? <span className={`mezon-filter-chip__dot mezon-filter-chip__dot--${dot}`} /> : null}
+      {label}
+      <span className="mezon-filter-chip__count">{count ?? 0}</span>
+    </button>
   );
 
   return (
@@ -339,43 +379,25 @@ export default function LeadsPage() {
       <PageHeader
         title="Заявки с сайта"
         description="Каждая заявка с сайта, звонок и визит — в одной воронке: кто ответственный, когда встреча, чем закончилось."
-        meta={
-          stats ? (
-            <span className="mezon-badge macos-badge-neutral">
-              {stats.open} в работе
-            </span>
-          ) : null
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="mezon-tabs" role="tablist" aria-label="Вид">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "table"}
-                className={clsx("mezon-tab", view === "table" && "mezon-tab--active")}
-                onClick={() => updateParams({ view: null })}
-              >
-                <List /> Таблица
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "board"}
-                className={clsx("mezon-tab", view === "board" && "mezon-tab--active")}
-                onClick={() => updateParams({ view: "board" })}
-              >
-                <Columns3 /> Доска
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "analytics"}
-                className={clsx("mezon-tab", view === "analytics" && "mezon-tab--active")}
-                onClick={() => updateParams({ view: "analytics" })}
-              >
-                <BarChart3 /> Аналитика
-              </button>
+              {([
+                { id: "table", label: "Таблица", icon: List },
+                { id: "board", label: "Доска", icon: Columns3 },
+                { id: "analytics", label: "Аналитика", icon: BarChart3 },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === tab.id}
+                  className={clsx("mezon-tab", view === tab.id && "mezon-tab--active")}
+                  onClick={() => updateParams({ view: tab.id === "table" ? null : tab.id })}
+                >
+                  <tab.icon /> {tab.label}
+                </button>
+              ))}
             </div>
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4" /> Новая заявка
@@ -384,115 +406,117 @@ export default function LeadsPage() {
         }
       />
 
-      {/* Ключевые метрики */}
+      {/* Что требует внимания — плитки работают как быстрые фильтры */}
       {view !== "analytics" && (
-      <dl className="mezon-stats">
-        <div className={clsx("mezon-stat", (stats?.unassignedNew ?? 0) > 0 && "mezon-stat--accent")}>
-          <dt className="mezon-stat__label">Ждут ответственного</dt>
-          <dd className="mezon-stat__value">{stats?.unassignedNew ?? "—"}</dd>
-        </div>
-        <div
-          role="button"
-          tabIndex={0}
-          className={clsx("mezon-stat cursor-pointer", (stats?.overdue ?? 0) > 0 && "mezon-stat--accent")}
-          onClick={showOverdue}
-          onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && showOverdue()}
-          title="Открытые заявки, где срок следующего шага прошёл — показать"
-        >
-          <dt className="mezon-stat__label">Просрочено шагов</dt>
-          <dd className="mezon-stat__value">{stats?.overdue ?? "—"}</dd>
-        </div>
-        <div className="mezon-stat">
-          <dt className="mezon-stat__label">Новых сегодня</dt>
-          <dd className="mezon-stat__value">{stats?.newToday ?? "—"}</dd>
-        </div>
-        <div className="mezon-stat">
-          <dt className="mezon-stat__label">Встреч сегодня</dt>
-          <dd className="mezon-stat__value">{stats?.meetingsToday ?? "—"}</dd>
-        </div>
-        <div className="mezon-stat">
-          <dt className="mezon-stat__label" title="Доля заявок за 30 дней (без спама), которые дошли до поступления">Конверсия за 30 дней</dt>
-          <dd className="mezon-stat__value">{stats ? `${stats.last30Days.conversionPercent}%` : "—"}</dd>
-        </div>
-        <div className="mezon-stat">
-          <dt className="mezon-stat__label" title="Медиана времени от заявки с сайта до первого действия сотрудника">Время до ответа</dt>
-          <dd className="mezon-stat__value">{stats ? formatMinutes(stats.last30Days.medianResponseMinutes) : "—"}</dd>
-        </div>
-      </dl>
+        <dl className="mezon-stats mezon-stats--grid !grid-cols-2 md:!grid-cols-3 xl:!grid-cols-6">
+          <StatTile
+            label="Ждут ответа"
+            value={stats?.unassignedNew}
+            hint="никто не взял"
+            tone={(stats?.unassignedNew ?? 0) > 0 ? "accent" : undefined}
+            selected={isUnansweredFilter}
+            onClick={() => quickFilter("unanswered")}
+          />
+          <StatTile
+            label="Просрочено"
+            value={stats?.overdue}
+            hint="срок шага прошёл"
+            tone={(stats?.overdue ?? 0) > 0 ? "danger" : undefined}
+            selected={statusFilter === "overdue"}
+            onClick={() => quickFilter("overdue")}
+          />
+          <StatTile
+            label="Новых сегодня"
+            value={stats?.newToday}
+            hint="с сайта и вручную"
+            selected={isTodayFilter}
+            onClick={() => quickFilter("today")}
+          />
+          <StatTile label="Встреч сегодня" value={stats?.meetingsToday} hint="семьи в школе" />
+          <StatTile
+            label="Конверсия"
+            value={stats ? `${stats.last30Days.conversionPercent}%` : undefined}
+            hint={stats ? `${stats.last30Days.enrolled} из ${stats.last30Days.total} за 30 дней` : "за 30 дней"}
+            onClick={() => updateParams({ view: "analytics" })}
+          />
+          <StatTile
+            label="Первый ответ"
+            value={stats ? formatMinutes(stats.last30Days.medianResponseMinutes) : undefined}
+            hint="медиана за 30 дней"
+            onClick={() => updateParams({ view: "analytics" })}
+          />
+        </dl>
       )}
 
-      {/* Этапы — фильтр со счётчиками (только для таблицы) */}
+      {/* Этапы — фильтр со счётчиками (на доске этапы и так видны колонками) */}
       {view === "table" && (
         <div className="mezon-filter-chips" role="group" aria-label="Этап">
-          {([
-            { id: "open", label: "В работе", count: stats?.open },
-            { id: "overdue", label: "Просрочено", count: stats?.overdue },
-            ...LEAD_STATUS_ORDER.map((status) => ({ id: status, label: LEAD_STATUS_META[status].label, count: counts?.[status] })),
-            { id: "all", label: "Все", count: stats?.total },
-          ] as Array<{ id: StatusFilter; label: string; count?: number }>).map((chip) => (
+          {statusFilter === "overdue" && (
             <button
-              key={chip.id}
               type="button"
-              aria-pressed={statusFilter === chip.id}
-              className={clsx("mezon-filter-chip", statusFilter === chip.id && "mezon-filter-chip--active")}
-              onClick={() => {
-                updateParams({ status: chip.id === "open" ? null : chip.id });
-                setPage(1);
-              }}
+              aria-pressed="true"
+              className="mezon-filter-chip mezon-filter-chip--active"
+              onClick={() => updateParams({ status: null })}
+              title="Снять фильтр"
             >
-              {chip.id !== "open" && chip.id !== "all" && chip.id !== "overdue" && (
-                <span className={`mezon-filter-chip__dot mezon-filter-chip__dot--${LEAD_STATUS_META[chip.id as LeadStatus].dot}`} />
-              )}
-              {chip.label}
-              <span className="mezon-filter-chip__count">{chip.count ?? 0}</span>
+              Просрочено
+              <span className="mezon-filter-chip__count">{stats?.overdue ?? 0}</span>
+              <X className="-ml-1 mr-0.5 h-3.5 w-3.5" />
             </button>
-          ))}
+          )}
+          {stageChip("open", "В работе", stats?.open)}
+          {OPEN_CHIPS.map((status) => stageChip(status, LEAD_STATUS_META[status].chip, counts?.[status], LEAD_STATUS_META[status].dot))}
+          <span className="mezon-filter-chips__divider" aria-hidden="true" />
+          {CLOSED_CHIPS.map((status) => stageChip(status, LEAD_STATUS_META[status].chip, counts?.[status], LEAD_STATUS_META[status].dot))}
+          <span className="mezon-filter-chips__divider" aria-hidden="true" />
+          {stageChip("all", "Все", stats?.total)}
         </div>
       )}
 
       {view === "analytics" ? (
         <LeadAnalytics />
-      ) : view === "table" ? (
-        <DataTable
-          columns={columns}
-          data={leads}
-          page={page}
-          pageSize={PAGE_SIZE}
-          total={total}
-          onPageChange={setPage}
-          onExport={exportCsv}
-          toolbar={toolbar}
-          density="compact"
-          onRowClick={(lead: Lead) => openLead(lead.id)}
-          getRowClassName={(lead: Lead) => (lead.status === "NEW" && !lead.assigneeId ? "font-medium" : undefined)}
-          emptyState={
-            loading ? (
-              <LoadingCard message="Загружаем заявки…" height={220} />
-            ) : (
-              <EmptyState
-                title={hasFilters || statusFilter !== "open" ? "Ничего не найдено" : "Все заявки разобраны"}
-                description={
-                  hasFilters || statusFilter !== "open"
-                    ? "Измените фильтры или этап."
-                    : "Новые заявки с сайта появятся здесь автоматически и придут в Telegram."
-                }
-                className="py-10"
-              />
-            )
-          }
-        />
       ) : (
         <div className="space-y-3">
-          {toolbar}
-          {loading && !leads.length ? (
+          {filterBar}
+          {view === "table" ? (
+            <DataTable
+              columns={columns}
+              data={leads}
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              onPageChange={setPage}
+              onExport={exportCsv}
+              density="compact"
+              onRowClick={(lead: Lead) => openLead(lead.id)}
+              emptyState={
+                loading ? (
+                  <LoadingCard message="Загружаем заявки…" height={220} />
+                ) : (
+                  <EmptyState
+                    title={hasFilters || statusFilter !== "open" ? "Ничего не найдено" : "Все заявки разобраны"}
+                    description={
+                      hasFilters || statusFilter !== "open"
+                        ? "Измените фильтры или этап."
+                        : "Новые заявки с сайта появятся здесь автоматически и придут в Telegram."
+                    }
+                    action={hasFilters || statusFilter !== "open" ? { label: "Сбросить фильтры", icon: X, onClick: resetFilters } : undefined}
+                    className="py-10"
+                  />
+                )
+              }
+            />
+          ) : loading && !leads.length ? (
             <LoadingCard message="Загружаем доску…" height={220} />
           ) : (
-            <LeadBoard leads={leads} onOpen={(lead) => openLead(lead.id)} onMove={moveLead} />
-          )}
-          {total > leads.length && (
-            <p className="text-[12.5px] text-text-tertiary">
-              Показаны последние {leads.length} из {total}. Уточните фильтры, чтобы увидеть остальные.
-            </p>
+            <>
+              <LeadBoard leads={leads} onOpen={(lead) => openLead(lead.id)} onMove={moveLead} />
+              {total > leads.length && (
+                <p className="text-[12.5px] text-text-tertiary">
+                  Показаны последние {leads.length} из {total}. Уточните фильтры, чтобы увидеть остальные.
+                </p>
+              )}
+            </>
           )}
         </div>
       )}
@@ -519,5 +543,47 @@ export default function LeadsPage() {
         }}
       />
     </PageStack>
+  );
+}
+
+/** Плитка показателя; с onClick — быстрый фильтр */
+function StatTile({
+  label,
+  value,
+  hint,
+  tone,
+  selected = false,
+  onClick,
+}: {
+  label: string;
+  value: number | string | undefined;
+  hint?: string;
+  tone?: "accent" | "danger";
+  selected?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <div
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-pressed={onClick ? selected : undefined}
+      className={clsx(
+        "mezon-stat",
+        tone && `mezon-stat--${tone}`,
+        onClick && "mezon-stat--interactive",
+        selected && "mezon-stat--selected"
+      )}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (onClick && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+    >
+      <dt className="mezon-stat__label">{label}</dt>
+      <dd className="mezon-stat__value">{value ?? "—"}</dd>
+      {hint ? <dd className="mezon-stat__hint">{hint}</dd> : null}
+    </div>
   );
 }

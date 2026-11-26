@@ -13,6 +13,7 @@ import {
   Pencil,
   Phone,
   RefreshCw,
+  RotateCcw,
   Send,
   Sparkles,
   Trash2,
@@ -34,10 +35,11 @@ import type {
 } from "../../types/lead";
 import {
   CONTACT_METHOD_LABELS,
+  FUNNEL_STEPS,
   NEXT_ACTION_PRESETS,
+  initials,
   isOverdue,
   LEAD_STATUS_META,
-  LEAD_STATUS_ORDER,
   QUIZ_TIER_LABELS,
   formatDateTime,
   formatPhone,
@@ -60,6 +62,19 @@ interface LeadDrawerProps {
 
 const contactLinkClass =
   "inline-flex h-8 items-center gap-2 rounded-md border border-border-field bg-surface-primary px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-bg-inset";
+const preferredContactClass = "border-[var(--accent-border)] bg-accent-tint text-accent hover:bg-[var(--accent-tint-strong)]";
+
+/** Подпись события, если у записи нет своего текста */
+const ACTIVITY_FALLBACK: Record<LeadActivity["type"], string> = {
+  CREATED: "Заявка создана",
+  STATUS_CHANGED: "Этап изменён",
+  ASSIGNED: "Назначен ответственный",
+  COMMENT: "Комментарий",
+  MEETING_SET: "Назначена встреча",
+  NEXT_ACTION: "Запланирован следующий шаг",
+  REPEAT: "Повторная заявка",
+  EDITED: "Данные изменены",
+};
 
 const ACTIVITY_ICONS = {
   CREATED: Sparkles,
@@ -232,7 +247,7 @@ export function LeadDrawer({ leadId, assignees, meta, currentEmployeeId, onClose
                 <X className="h-[18px] w-[18px]" />
               </button>
               <div className="flex items-start gap-4 pr-10">
-                <div className="mezon-drawer__avatar">{lead.parentName.slice(0, 2).toUpperCase()}</div>
+                <div className="mezon-drawer__avatar">{initials(lead.parentName)}</div>
                 <div className="min-w-0 flex-1">
                   <h2 className="mezon-drawer__name">{lead.parentName}</h2>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-text-secondary">
@@ -245,46 +260,106 @@ export function LeadDrawer({ leadId, assignees, meta, currentEmployeeId, onClose
                         <Repeat className="h-3 w-3" /> Писал(а) повторно: {lead.repeatCount}
                       </Badge>
                     ) : null}
-                    {lead.contactMethod ? (
-                      <Badge variant="neutral">Удобнее: {CONTACT_METHOD_LABELS[lead.contactMethod]}</Badge>
-                    ) : null}
                   </div>
                 </div>
               </div>
 
               {/* Быстрая связь */}
               <div className="mt-4 flex flex-wrap gap-2">
-                <a href={`tel:${lead.phone}`} className={contactLinkClass}>
-                  <Phone className="h-4 w-4" /> {formatPhone(lead.phone)}
-                </a>
-                <a href={`https://t.me/+${digits}`} target="_blank" rel="noopener noreferrer" className={contactLinkClass}>
-                  <Send className="h-4 w-4" /> Telegram
-                </a>
-                <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" className={contactLinkClass}>
-                  <MessageCircle className="h-4 w-4" /> WhatsApp
-                </a>
+                {([
+                  { method: "call", href: `tel:${lead.phone}`, icon: Phone, label: formatPhone(lead.phone), external: false },
+                  { method: "telegram", href: `https://t.me/+${digits}`, icon: Send, label: "Telegram", external: true },
+                  { method: "whatsapp", href: `https://wa.me/${digits}`, icon: MessageCircle, label: "WhatsApp", external: true },
+                ] as const).map((item) => {
+                  const preferred = lead.contactMethod === item.method;
+                  return (
+                    <a
+                      key={item.method}
+                      href={item.href}
+                      {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                      className={clsx(contactLinkClass, preferred && preferredContactClass, item.method === "call" && "tabular-nums")}
+                      title={preferred ? "Родителю так удобнее" : undefined}
+                    >
+                      <item.icon className="h-4 w-4" /> {item.label}
+                      {preferred ? <span className="text-[11.5px] font-normal opacity-80">· удобнее</span> : null}
+                    </a>
+                  );
+                })}
               </div>
             </div>
 
             <div className="flex-1 overflow-y-auto mezon-scrollbar px-6 py-5 space-y-5">
               {/* Статус */}
               <section className="space-y-2">
-                <p className="mezon-form-label">Этап</p>
-                <div className="mezon-filter-chips" role="group" aria-label="Этап заявки">
-                  {LEAD_STATUS_ORDER.map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      disabled={saving}
-                      aria-pressed={lead.status === status}
-                      title={LEAD_STATUS_META[status].hint}
-                      onClick={() => changeStatus(status)}
-                      className={clsx("mezon-filter-chip", lead.status === status && "mezon-filter-chip--active")}
-                    >
-                      <span className={`mezon-filter-chip__dot mezon-filter-chip__dot--${LEAD_STATUS_META[status].dot}`} />
-                      {LEAD_STATUS_META[status].label}
-                    </button>
-                  ))}
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="mezon-form-label mb-0">Этап</p>
+                  <p className="text-[12px] text-text-tertiary">{LEAD_STATUS_META[lead.status].hint}</p>
+                </div>
+                <ol className="grid grid-cols-5 gap-1.5" aria-label="Воронка заявки">
+                  {FUNNEL_STEPS.map((status, index) => {
+                    const current = FUNNEL_STEPS.indexOf(lead.status);
+                    const reached = current >= index;
+                    const isCurrent = lead.status === status;
+                    const enrolled = lead.status === "ENROLLED";
+                    return (
+                      <li key={status}>
+                        <button
+                          type="button"
+                          disabled={saving || isCurrent}
+                          aria-current={isCurrent ? "step" : undefined}
+                          title={isCurrent ? LEAD_STATUS_META[status].hint : `Перевести: ${LEAD_STATUS_META[status].label}`}
+                          onClick={() => changeStatus(status)}
+                          className="group block w-full rounded-md pb-1 pt-1 text-left disabled:cursor-default"
+                        >
+                          <span
+                            className={clsx(
+                              "block h-[5px] rounded-full transition-colors",
+                              reached
+                                ? enrolled
+                                  ? "bg-[var(--color-green,#1E8A5A)]"
+                                  : "bg-accent"
+                                : "bg-fill-tertiary group-hover:bg-accent/30"
+                            )}
+                          />
+                          <span
+                            className={clsx(
+                              "mt-1.5 block truncate text-[12px]",
+                              isCurrent
+                                ? "font-semibold text-primary"
+                                : reached
+                                ? "text-text-secondary"
+                                : "text-text-tertiary group-hover:text-text-secondary"
+                            )}
+                          >
+                            {LEAD_STATUS_META[status].step}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="flex flex-wrap items-center gap-2">
+                  {lead.status === "LOST" || lead.status === "SPAM" ? (
+                    <>
+                      <Badge variant={LEAD_STATUS_META[lead.status].badge}>{LEAD_STATUS_META[lead.status].label}</Badge>
+                      {lead.status === "LOST" && lead.lostReason ? (
+                        <span className="text-[13px] text-text-secondary">{lead.lostReason}</span>
+                      ) : null}
+                      <Button size="sm" variant="ghost" className="ml-auto" disabled={saving} onClick={() => changeStatus("CONTACTED")}>
+                        <RotateCcw className="h-4 w-4" /> Вернуть в работу
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[12px] text-text-tertiary">Закрыть заявку:</span>
+                      <Button size="sm" variant="ghost" disabled={saving} onClick={() => changeStatus("LOST")}>
+                        Отказ
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={saving} onClick={() => changeStatus("SPAM")}>
+                        Спам
+                      </Button>
+                    </>
+                  )}
                 </div>
 
                 {pendingStatus && (
@@ -339,9 +414,6 @@ export function LeadDrawer({ leadId, assignees, meta, currentEmployeeId, onClose
                   </div>
                 )}
 
-                {lead.status === "LOST" && lead.lostReason && !pendingStatus && (
-                  <p className="text-[13px] text-text-secondary">Причина: {lead.lostReason}</p>
-                )}
               </section>
 
               {/* Ответственный и встреча */}
@@ -545,7 +617,7 @@ export function LeadDrawer({ leadId, assignees, meta, currentEmployeeId, onClose
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className={clsx("text-[13px] text-primary", activity.type === "COMMENT" && "whitespace-pre-wrap")}>
-                            {activity.text}
+                            {activity.text || ACTIVITY_FALLBACK[activity.type]}
                           </p>
                           <p className="mt-0.5 text-[11.5px] text-text-tertiary">
                             {activity.author ? personName(activity.author) : activity.via === "SYSTEM" ? "Система" : "—"}
