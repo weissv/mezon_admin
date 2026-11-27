@@ -15,6 +15,9 @@ ENV npm_config_fetch_retries=5 \
 WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma/
+# SheetJS ships fixed releases only from its own CDN, not npm; the tarball is vendored
+# so the build does not depend on another external host.
+COPY vendor ./vendor/
 RUN --mount=type=cache,target=/root/.npm \
 	--mount=type=cache,target=/root/.cache \
 	set -eux; \
