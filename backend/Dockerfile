@@ -59,6 +59,16 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/node_modules ./node_modules
 COPY package*.json ./
+# Keep network-heavy apt-get after builder artifacts are copied.
+# This prevents BuildKit from contending with npm registry downloads in deps stage.
+# upgrade applies Debian security patches on top of the base image snapshot.
+# This must run before `prisma generate` below: the slim base has no OpenSSL,
+# and with binaryTargets = ["native"] Prisma would otherwise pick the
+# openssl-1.1.x engine, which cannot load on bookworm's OpenSSL 3.
+RUN apt-get update \
+	&& DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+	&& apt-get install -y --no-install-recommends curl openssl postgresql-client python3 python3-pip \
+	&& rm -rf /var/lib/apt/lists/*
 # The previous image copied the full install, including Vite's esbuild 0.21.5.
 # That binary is compiled with Go 1.20.12, which is the stdlib Coolify reports
 # (CVE-2023-45288, CVE-2024-24790, CVE-2025-68121, and the rest of that set).
@@ -68,19 +78,14 @@ COPY package*.json ./
 # client in case prune drops generated engine files, and refuse to ship esbuild.
 RUN npm prune --omit=dev \
 	&& npx prisma generate \
-	&& leftovers="$(find node_modules -type f -name esbuild -print)" \
-	&& if [ -n "$leftovers" ]; then \
+	&& ls node_modules/.prisma/client | grep -q 'debian-openssl-3.0.x' \
+	|| { echo "Prisma query engine for debian-openssl-3.0.x is missing"; exit 1; }
+RUN leftovers="$(find node_modules -type f -name esbuild -print)"; \
+	if [ -n "$leftovers" ]; then \
 		echo "Go esbuild binaries must not ship in the runtime image:"; \
 		printf '%s\n' "$leftovers"; \
 		exit 1; \
 	fi
-# Keep network-heavy apt-get after builder artifacts are copied.
-# This prevents BuildKit from contending with npm registry downloads in deps stage.
-# upgrade applies Debian security patches on top of the base image snapshot.
-RUN apt-get update \
-	&& DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
-	&& apt-get install -y --no-install-recommends curl postgresql-client python3 python3-pip \
-	&& rm -rf /var/lib/apt/lists/*
 # Python solver deps in their own layer: a flaky PyPI connection on the build
 # server (seen as "from versions: none") then retries without redoing apt, and
 # a successful layer is reused by later builds.
