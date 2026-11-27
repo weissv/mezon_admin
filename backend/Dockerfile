@@ -80,8 +80,13 @@ RUN npm prune --omit=dev \
 RUN apt-get update \
 	&& DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
 	&& apt-get install -y --no-install-recommends curl postgresql-client python3 python3-pip \
-	&& pip3 install --no-cache-dir --break-system-packages numpy "ortools>=9.9.0,<9.15" \
 	&& rm -rf /var/lib/apt/lists/*
+# Python solver deps in their own layer: a flaky PyPI connection on the build
+# server (seen as "from versions: none") then retries without redoing apt, and
+# a successful layer is reused by later builds.
+RUN pip3 install --no-cache-dir --break-system-packages \
+	--retries 10 --timeout 60 \
+	numpy "ortools>=9.9.0,<9.15"
 
 EXPOSE 4000
 # curl is used by the Coolify healthcheck (GET http://localhost:4000/api/health)
