@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 export const listInventorySchema = z.object({
-  query: z.record(z.any()).optional(),
+  query: z.record(z.string(), z.any()).optional(),
 });
 
 export const createInventorySchema = z.object({

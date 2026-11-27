@@ -85,7 +85,7 @@ router.delete(
 );
 
 const prefsSchema = z.object({
-  body: z.object({ prefs: z.record(z.boolean()) }),
+  body: z.object({ prefs: z.record(z.string(), z.boolean()) }),
 });
 
 // PUT /api/telegram/prefs — свои настройки уведомлений

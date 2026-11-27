@@ -80,7 +80,7 @@ export class IngredientController {
     } catch (error: any) {
       console.error('Create ingredient error:', error);
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ error: 'Ошибка валидации данных', details: error.errors });
+        return res.status(400).json({ error: 'Ошибка валидации данных', details: error.issues });
       }
       return res.status(500).json({ error: 'Внутренняя ошибка сервера при создании ингредиента' });
     }

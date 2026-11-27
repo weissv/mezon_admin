@@ -236,7 +236,8 @@ router.put("/classes/:id", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Invalid class ID" });
     }
     if (!ensureRole(req, res, ADMIN_ROLES)) return;
-    const payload = validate(classSchema.partial(), req.body, res);
+    // В zod 4 .partial() сохраняет .default(): без явного optional() обновление сбрасывало бы вместимость на 30
+    const payload = validate(classSchema.partial().extend({ capacity: z.number().int().positive().optional() }), req.body, res);
     if (!payload) return;
 
     const schoolClass = await prisma.group.update({

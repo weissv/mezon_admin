@@ -27,7 +27,8 @@ const optionalText = (max: number) =>
     .max(max)
     .optional()
     .nullable()
-    .transform((v) => (v === undefined ? undefined : v ? v : null));
+    .transform((v) => (v === undefined ? undefined : v ? v : null))
+    .optional();
 
 const optionalDate = z.preprocess(
   (v) => (v === "" || v === undefined ? undefined : v === null ? null : v),

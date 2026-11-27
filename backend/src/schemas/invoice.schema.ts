@@ -30,7 +30,7 @@ export const updateInvoiceStatusSchema = z.object({
   params: idParam,
   body: z.object({
     status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELLED"], {
-      required_error: "Статус обязателен",
+      error: (issue) => (issue.input === undefined ? "Статус обязателен" : undefined),
     }),
   }),
 });

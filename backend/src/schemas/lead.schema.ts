@@ -36,7 +36,8 @@ const contactMethodField = z
   .toLowerCase()
   .optional()
   .nullable()
-  .transform((value) => (value && (CONTACT_METHODS as readonly string[]).includes(value) ? (value as ContactMethod) : value === undefined ? undefined : null));
+  .transform((value) => (value && (CONTACT_METHODS as readonly string[]).includes(value) ? (value as ContactMethod) : value === undefined ? undefined : null))
+  .optional();
 
 const optionalText = (max: number) =>
   z
@@ -46,7 +47,8 @@ const optionalText = (max: number) =>
     .optional()
     .nullable()
     // undefined (поле не передано) остаётся undefined, пустая строка → null
-    .transform((value) => (value === undefined ? undefined : value ? value : null));
+    .transform((value) => (value === undefined ? undefined : value ? value : null))
+    .optional();
 
 const phoneField = z
   .string()
