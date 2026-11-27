@@ -4,6 +4,14 @@
 import { z } from 'zod';
 import { PAGINATION_DEFAULTS, SORT_ORDERS } from '../constants';
 
+/**
+ * Сообщения для пропущенного значения и значения неверного типа.
+ * В zod 4 оба задаются одной функцией: undefined — значит поле не передали.
+ */
+const typeErrors = (required: string, invalid?: string) => ({
+  error: (issue: { input?: unknown }) => (issue.input === undefined ? required : invalid),
+});
+
 // ============================================================================
 // БАЗОВЫЕ СХЕМЫ
 // ============================================================================
@@ -12,10 +20,7 @@ import { PAGINATION_DEFAULTS, SORT_ORDERS } from '../constants';
  * Схема для обязательной строки
  */
 export const requiredString = (fieldName: string, minLength = 1, maxLength = 255) =>
-  z.string({
-    required_error: `${fieldName} обязательно`,
-    invalid_type_error: `${fieldName} должно быть строкой`,
-  })
+  z.string(typeErrors(`${fieldName} обязательно`, `${fieldName} должно быть строкой`))
     .min(minLength, `${fieldName} должно содержать минимум ${minLength} символ(а/ов)`)
     .max(maxLength, `${fieldName} не должно превышать ${maxLength} символов`);
 
@@ -28,7 +33,7 @@ export const optionalString = () => z.string().optional().nullable();
  * Email схема
  */
 export const emailSchema = z
-  .string({ required_error: 'Email обязателен' })
+  .string(typeErrors('Email обязателен'))
   .email('Неверный формат email')
   .max(255, 'Email слишком длинный');
 
@@ -36,7 +41,7 @@ export const emailSchema = z
  * Пароль схема
  */
 export const passwordSchema = z
-  .string({ required_error: 'Пароль обязателен' })
+  .string(typeErrors('Пароль обязателен'))
   .min(6, 'Пароль должен содержать минимум 6 символов')
   .max(100, 'Пароль слишком длинный');
 
@@ -53,7 +58,7 @@ export const phoneSchema = z
  * ID схема (положительное целое)
  */
 export const idSchema = z
-  .number({ required_error: 'ID обязателен' })
+  .number(typeErrors('ID обязателен'))
   .int('ID должен быть целым числом')
   .positive('ID должен быть положительным');
 
@@ -68,37 +73,25 @@ export const idParamSchema = z.object({
  * Положительное число
  */
 export const positiveNumber = (fieldName: string) =>
-  z.number({
-    required_error: `${fieldName} обязательно`,
-    invalid_type_error: `${fieldName} должно быть числом`,
-  }).positive(`${fieldName} должно быть положительным`);
+  z.number(typeErrors(`${fieldName} обязательно`, `${fieldName} должно быть числом`)).positive(`${fieldName} должно быть положительным`);
 
 /**
  * Неотрицательное число
  */
 export const nonNegativeNumber = (fieldName: string) =>
-  z.number({
-    required_error: `${fieldName} обязательно`,
-    invalid_type_error: `${fieldName} должно быть числом`,
-  }).min(0, `${fieldName} не может быть отрицательным`);
+  z.number(typeErrors(`${fieldName} обязательно`, `${fieldName} должно быть числом`)).min(0, `${fieldName} не может быть отрицательным`);
 
 /**
  * Целое число
  */
 export const integerSchema = (fieldName: string) =>
-  z.number({
-    required_error: `${fieldName} обязательно`,
-    invalid_type_error: `${fieldName} должно быть числом`,
-  }).int(`${fieldName} должно быть целым числом`);
+  z.number(typeErrors(`${fieldName} обязательно`, `${fieldName} должно быть числом`)).int(`${fieldName} должно быть целым числом`);
 
 /**
  * Сумма денег (до 2 знаков после запятой)
  */
 export const moneySchema = (fieldName: string) =>
-  z.number({
-    required_error: `${fieldName} обязательно`,
-    invalid_type_error: `${fieldName} должно быть числом`,
-  })
+  z.number(typeErrors(`${fieldName} обязательно`, `${fieldName} должно быть числом`))
     .multipleOf(0.01, `${fieldName} может иметь максимум 2 знака после запятой`)
     .min(0, `${fieldName} не может быть отрицательной`);
 
@@ -110,7 +103,7 @@ export const moneySchema = (fieldName: string) =>
  * Дата в ISO формате
  */
 export const dateStringSchema = z
-  .string({ required_error: 'Дата обязательна' })
+  .string(typeErrors('Дата обязательна'))
   .datetime({ message: 'Неверный формат даты' });
 
 /**
@@ -130,10 +123,7 @@ export const timeSchema = z
 /**
  * Преобразование строки в Date
  */
-export const coerceDate = z.coerce.date({
-  required_error: 'Дата обязательна',
-  invalid_type_error: 'Неверный формат даты',
-});
+export const coerceDate = z.coerce.date(typeErrors('Дата обязательна', 'Неверный формат даты'));
 
 /**
  * Опциональная дата
@@ -152,40 +142,19 @@ export const roleSchema = z.enum([
   'TEACHER',
   'ACCOUNTANT',
   'ZAVHOZ',
-], { 
-  required_error: 'Роль обязательна',
-  invalid_type_error: 'Неверная роль' 
-});
+], typeErrors('Роль обязательна', 'Неверная роль'));
 
-export const childStatusSchema = z.enum(['ACTIVE', 'LEFT'], {
-  required_error: 'Статус обязателен',
-  invalid_type_error: 'Неверный статус',
-});
+export const childStatusSchema = z.enum(['ACTIVE', 'LEFT'], typeErrors('Статус обязателен', 'Неверный статус'));
 
-export const maintenanceStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'DONE'], {
-  required_error: 'Статус обязателен',
-  invalid_type_error: 'Неверный статус',
-});
+export const maintenanceStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED', 'IN_PROGRESS', 'DONE'], typeErrors('Статус обязателен', 'Неверный статус'));
 
-export const financeTypeSchema = z.enum(['INCOME', 'EXPENSE'], {
-  required_error: 'Тип обязателен',
-  invalid_type_error: 'Неверный тип',
-});
+export const financeTypeSchema = z.enum(['INCOME', 'EXPENSE'], typeErrors('Тип обязателен', 'Неверный тип'));
 
-export const ageGroupSchema = z.enum(['INFANT', 'PRESCHOOL', 'ELEMENTARY'], {
-  required_error: 'Возрастная группа обязательна',
-  invalid_type_error: 'Неверная возрастная группа',
-});
+export const ageGroupSchema = z.enum(['INFANT', 'PRESCHOOL', 'ELEMENTARY'], typeErrors('Возрастная группа обязательна', 'Неверная возрастная группа'));
 
-export const gradeTypeSchema = z.enum(['regular', 'test', 'exam', 'quarterly'], {
-  required_error: 'Тип оценки обязателен',
-  invalid_type_error: 'Неверный тип оценки',
-});
+export const gradeTypeSchema = z.enum(['regular', 'test', 'exam', 'quarterly'], typeErrors('Тип оценки обязателен', 'Неверный тип оценки'));
 
-export const lmsAttendanceStatusSchema = z.enum(['present', 'absent', 'late', 'excused'], {
-  required_error: 'Статус посещения обязателен',
-  invalid_type_error: 'Неверный статус посещения',
-});
+export const lmsAttendanceStatusSchema = z.enum(['present', 'absent', 'late', 'excused'], typeErrors('Статус посещения обязателен', 'Неверный статус посещения'));
 
 // ============================================================================
 // ПАГИНАЦИЯ И СОРТИРОВКА
@@ -311,7 +280,7 @@ export function createRequestSchema<
 export function formatZodErrors(error: z.ZodError): Record<string, string> {
   const messages: Record<string, string> = {};
   
-  error.errors.forEach((err) => {
+  error.issues.forEach((err) => {
     const path = err.path.join('.');
     if (!messages[path]) {
       messages[path] = err.message;
@@ -393,7 +362,8 @@ export const createChildSchema = z.object({
 /**
  * Схема обновления ребенка
  */
-export const updateChildSchema = createChildSchema.partial();
+// В zod 4 .partial() сохраняет .default(), поэтому статус переопределяем: иначе обновление без статуса возвращало бы ученика в ACTIVE
+export const updateChildSchema = createChildSchema.partial().extend({ status: childStatusSchema.optional() });
 
 /**
  * Схема создания группы

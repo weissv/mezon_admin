@@ -32,11 +32,8 @@ export default defineConfig({
     hookTimeout: 10000,
     teardownTimeout: 5000,
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
-    },
+    // Vitest 4 убрал poolOptions.forks.singleFork: файлы по-прежнему идут по одному, каждый в своём окружении
+    maxWorkers: 1,
   },
   resolve: {
     alias: {
