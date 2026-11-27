@@ -1,6 +1,9 @@
 # backend/Dockerfile
 # Этап 1: Установка зависимостей
-FROM node:20 AS deps
+# Node 20 is end-of-life (2026-04-30) and no longer receives security patches.
+# Node 22 is a supported Maintenance LTS line. bookworm matches the OS the
+# previous node:20 images used, so apt packages (python, postgres client) stay put.
+FROM node:22-bookworm AS deps
 ENV npm_config_fetch_retries=5 \
 	npm_config_fetch_retry_mintimeout=20000 \
 	npm_config_fetch_retry_maxtimeout=120000 \
@@ -38,7 +41,7 @@ RUN --mount=type=cache,target=/root/.npm \
 	done
 
 # Этап 2: Сборка приложения
-FROM node:20 AS builder
+FROM node:22-bookworm AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -48,7 +51,7 @@ RUN npm run build
 RUN mkdir -p dist/scripts && cp src/scripts/*.py dist/scripts/ 2>/dev/null || true
 
 # Этап 3: Запуск в продакшене
-FROM node:20-slim AS runner
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 # Копируем только то, что нужно для запуска
@@ -56,9 +59,26 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/node_modules ./node_modules
 COPY package*.json ./
+# The previous image copied the full install, including Vite's esbuild 0.21.5.
+# That binary is compiled with Go 1.20.12, which is the stdlib Coolify reports
+# (CVE-2023-45288, CVE-2024-24790, CVE-2025-68121, and the rest of that set).
+# tsx pulls a second esbuild (0.25.x) that is also short of the current Go patches.
+# The API process is plain Node and does not execute esbuild. Keep production
+# dependencies only (prisma stays, it runs `migrate deploy`), regenerate the
+# client in case prune drops generated engine files, and refuse to ship esbuild.
+RUN npm prune --omit=dev \
+	&& npx prisma generate \
+	&& leftovers="$(find node_modules -type f -name esbuild -print)" \
+	&& if [ -n "$leftovers" ]; then \
+		echo "Go esbuild binaries must not ship in the runtime image:"; \
+		printf '%s\n' "$leftovers"; \
+		exit 1; \
+	fi
 # Keep network-heavy apt-get after builder artifacts are copied.
 # This prevents BuildKit from contending with npm registry downloads in deps stage.
+# upgrade applies Debian security patches on top of the base image snapshot.
 RUN apt-get update \
+	&& DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
 	&& apt-get install -y --no-install-recommends curl postgresql-client python3 python3-pip \
 	&& pip3 install --no-cache-dir --break-system-packages numpy "ortools>=9.9.0,<9.15" \
 	&& rm -rf /var/lib/apt/lists/*
