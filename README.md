@@ -1,9 +1,9 @@
 # 🏫 Mezon Admin — Educational ERP & LMS Platform
 
-[![React](https://img.shields.io/badge/Frontend-React_18_%7C_Vite_%7C_TypeScript-61DAFB?logo=react)](file:///c:/Users/ruzie/Documents/GitHub/mezon_admin/frontend)
-[![Node.js](https://img.shields.io/badge/Backend-Node.js_20_%7C_Express_%7C_Prisma-339933?logo=nodedotjs)](file:///c:/Users/ruzie/Documents/GitHub/mezon_admin/backend)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_17_%2B_pgvector-4169E1?logo=postgresql)](file:///c:/Users/ruzie/Documents/GitHub/mezon_admin/backend/prisma)
-[![Tailwind CSS](https://img.shields.io/badge/Styling-TailwindCSS_3.4-38B2AC?logo=tailwindcss)](file:///c:/Users/ruzie/Documents/GitHub/mezon_admin/frontend)
+[![React](https://img.shields.io/badge/Frontend-React_18_%7C_Vite_%7C_TypeScript-61DAFB?logo=react)](frontend)
+[![Node.js](https://img.shields.io/badge/Backend-Node.js_22_%7C_Express_%7C_Prisma-339933?logo=nodedotjs)](backend)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_17_%2B_pgvector-4169E1?logo=postgresql)](backend/prisma)
+[![Tailwind CSS](https://img.shields.io/badge/Styling-TailwindCSS_3.4-38B2AC?logo=tailwindcss)](frontend)
 
 **Mezon Admin** — полнофункциональная экосистема для автоматизации всех операционных, финансовых, кадровых и учебных процессов образовательных учреждений (школы, детские сады, учебные центры).
 
@@ -106,12 +106,12 @@ VITE_ENABLE_FIGMA_CAPTURE=true
 - **Локализация:** `i18next`, `react-i18next`
 
 ### Backend (REST API & RAG Gateway)
-- **Core:** Node.js 20+, Express.js, TypeScript
+- **Core:** Node.js 22, Express.js, TypeScript
 - **База данных:** PostgreSQL 17 с расширением `pgvector`
 - **ORM:** Prisma ORM (v6) с 30+ связанными таблицами
-- **Безопасность & Авторизация:** JWT (RBAC ролевая модель), `bcryptjs`, CORS, Zod validation
+- **Безопасность & Авторизация:** JWT (RBAC ролевая модель), `bcryptjs`, CORS, Zod 4 validation
 - **ИИ Службы:** Google Gemini Embeddings (`@google/generative-ai`), Groq LLM Inference (`openai` SDK for Groq)
-- **Интеграции:** Telegraf (Telegram Bot), node-cron, mammoth (DOCX parsing), xlsx
+- **Интеграции:** Telegraf (Telegram Bot), node-cron, mammoth (DOCX parsing), SheetJS 0.20 (`backend/vendor`)
 
 ---
 
