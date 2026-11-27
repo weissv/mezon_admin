@@ -170,6 +170,8 @@ createServer(async (request, response) => {
       response.destroy();
     }
   }
-}).listen(port, "0.0.0.0", () => {
+// Без явного хоста Node слушает "::" в двойном стеке (IPv6 и IPv4), а если IPv6 нет, то 0.0.0.0.
+// В Alpine busybox wget резолвит localhost в ::1: при "0.0.0.0" healthcheck Coolify получал Connection refused.
+}).listen(port, () => {
   console.log(`[server] Serving frontend dist on port ${port}`);
 });
