@@ -1,6 +1,7 @@
 # Multi-stage build for production
 
-FROM node:20 AS deps
+# Node 20 is end-of-life; build on the same Node 22 LTS line as the backend.
+FROM node:22-bookworm AS deps
 ENV npm_config_fetch_retries=5 \
 	npm_config_fetch_retry_mintimeout=20000 \
 	npm_config_fetch_retry_maxtimeout=120000 \
@@ -61,7 +62,17 @@ COPY . .
 RUN npm run build
 
 # Stage 3: Production image
-FROM node:20 AS production
+# The runtime only runs scripts/serve-dist.mjs, which uses Node built-ins alone.
+# The full node:20 image shipped Node 20 (EOL) plus a whole Debian toolchain and
+# -dev libraries (MariaDB, OpenEXR, libevent, curl...) that the scanner flagged.
+# Alpine keeps busybox wget, which Coolify's HTTP healthcheck falls back to when
+# curl is missing, so nothing has to be fetched from the network here.
+FROM node:22-alpine AS production
+
+# npm, npx, corepack and yarn are not used at runtime; drop them with their deps.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+	/usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+	/usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 
 WORKDIR /app
 ENV NODE_ENV=production \
