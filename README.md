@@ -1,13 +1,42 @@
-# 🏫 Mezon Admin — Educational ERP & LMS Platform
+# Mezon Admin — School ERP & LMS
 
 [![React](https://img.shields.io/badge/Frontend-React_18_%7C_Vite_%7C_TypeScript-61DAFB?logo=react)](frontend)
 [![Node.js](https://img.shields.io/badge/Backend-Node.js_22_%7C_Express_%7C_Prisma-339933?logo=nodedotjs)](backend)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_17_%2B_pgvector-4169E1?logo=postgresql)](backend/prisma)
 [![Tailwind CSS](https://img.shields.io/badge/Styling-TailwindCSS_3.4-38B2AC?logo=tailwindcss)](frontend)
 
-**Mezon Admin** — полнофункциональная экосистема для автоматизации всех операционных, финансовых, кадровых и учебных процессов образовательных учреждений (школы, детские сады, учебные центры).
+Mezon Admin is the operational platform I build and maintain for Mezon Inspiring School in Tashkent. It brings school administration and learning workflows into a React and TypeScript application backed by an Express API and PostgreSQL.
 
-Проект состоит из более чем 300+ UI компонентов и 68,000+ строк кода TypeScript. Объединяет полноценную **ERP-систему**, **LMS-платформу онлайн-обучения**, **модуль проверочных/контрольных работ с AI-оценкой**, **базу знаний с RAG по Google Drive**, а также двустороннюю интеграцию с **1С:Предприятие** и **Telegram Bot**.
+My work spans requirements with school staff, frontend implementation, API and data-model changes, deployment, and production support. I use AI-assisted development tools; the repository history retains contributor and co-author attribution.
+
+## Frontend overview
+
+- **Operational interfaces:** student and employee records, attendance, finance, inventory, maintenance and procurement workflows.
+- **Learning and assessment:** course, lesson and assignment screens, with an exams workflow and AI-assisted assessment features.
+- **Interaction design:** shared navigation, forms, tables, filters, dashboards and responsive layouts; React Hook Form and Zod for form validation.
+- **End-to-end context:** role-based access, typed API integration, Prisma/PostgreSQL models and Docker deployment.
+
+## Explore the implementation
+
+| Area | Source |
+|---|---|
+| React screens and workflows | [frontend/src/pages](https://github.com/weissv/mezon_admin/tree/main/frontend/src/pages) |
+| Shared components and forms | [frontend/src/components](https://github.com/weissv/mezon_admin/tree/main/frontend/src/components) |
+| Layouts and navigation | [frontend/src/layouts](https://github.com/weissv/mezon_admin/tree/main/frontend/src/layouts) |
+| Authentication and permissions state | [frontend/src/contexts](https://github.com/weissv/mezon_admin/tree/main/frontend/src/contexts) |
+| API clients and utilities | [frontend/src/lib](https://github.com/weissv/mezon_admin/tree/main/frontend/src/lib) |
+| Test setup and browser tests | [frontend/src/test](https://github.com/weissv/mezon_admin/tree/main/frontend/src/test) · [frontend/cypress](https://github.com/weissv/mezon_admin/tree/main/frontend/cypress) |
+
+Two concrete changes to review:
+
+- [Unified frontend design system](https://github.com/weissv/mezon_admin/commit/357852fe06e6fb7513540736dbdfd5a927ed013a): common page structure, navigation, attendance interactions and responsive tables.
+- [Lead-management UI refinement](https://github.com/weissv/mezon_admin/commit/c52821c39f9fa101fa13811d25b3a75e5d85f0eb): shared filters, table/board workflows, lead details and analytics.
+
+For code review, follow a screen through its components, API client and permission checks. For local validation, use an isolated database with synthetic data and the scripts below. See frontend/package.json and backend/package.json for the available build, lint and test commands.
+
+## Documentation / Документация
+
+The detailed setup and module reference below is in Russian.
 
 ---
 
