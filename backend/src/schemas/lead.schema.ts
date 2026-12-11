@@ -189,3 +189,107 @@ export const leadCommentRequestSchema = z.object({ params: idParamSchema, body: 
 export const leadIdRequestSchema = z.object({ params: idParamSchema });
 export const listLeadsRequestSchema = z.object({ query: listLeadsQuerySchema });
 export const analyticsRequestSchema = z.object({ query: analyticsQuerySchema });
+
+/** Календарный день или момент. `plain` — дата без времени, сутки по UTC. */
+export type ExportDateBound = { date: Date; plain: boolean };
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATETIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+export function parseExportDate(value: string): ExportDateBound | null {
+  const plain = ISO_DATE.exec(value);
+  if (plain) {
+    const year = Number(plain[1]);
+    const month = Number(plain[2]);
+    const day = Number(plain[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return { date, plain: true };
+  }
+  const normalized = value.endsWith("z") ? `${value.slice(0, -1)}Z` : value;
+  if (!ISO_DATETIME.test(normalized)) return null;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return null;
+  return { date, plain: false };
+}
+
+const exportDateField = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined || value === "") return undefined;
+    const parsed = parseExportDate(value);
+    if (!parsed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Ожидается дата ISO: YYYY-MM-DD или YYYY-MM-DDTHH:mm:ssZ",
+      });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+const exportChannelField = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined || value === "") return "WEBSITE" as const;
+    if (value.toLowerCase() === "all") return "all" as const;
+    const normalized = value.toUpperCase();
+    if (normalized === "WEBSITE" || normalized === "MANUAL") return normalized;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "channel: WEBSITE, MANUAL или all" });
+    return z.NEVER;
+  });
+
+const exportStatusField = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined || value === "") return undefined;
+    const normalized = value.toUpperCase();
+    if ((LEAD_STATUSES as readonly string[]).includes(normalized)) return normalized as LeadStatusValue;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Неизвестный статус заявки" });
+    return z.NEVER;
+  });
+
+const exportFormatField = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined || value === "") return "json" as const;
+    const normalized = value.toLowerCase();
+    if (normalized === "json" || normalized === "csv") return normalized;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "format: json или csv" });
+    return z.NEVER;
+  });
+
+/** Read-only выгрузка заявок. Все параметры необязательны. */
+export const leadsExportQuerySchema = z
+  .object({
+    from: exportDateField,
+    to: exportDateField,
+    status: exportStatusField,
+    channel: exportChannelField,
+    updatedSince: exportDateField,
+    limit: z.coerce.number().int().min(1).max(5000).default(1000),
+    cursor: z.string().trim().min(1).max(512).optional(),
+    offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+    format: exportFormatField,
+  })
+  .refine(
+    (data) => {
+      if (!data.from || !data.to) return true;
+      if (data.to.plain) return data.from.date.getTime() < data.to.date.getTime() + 86_400_000;
+      return data.from.date.getTime() <= data.to.date.getTime();
+    },
+    { message: "from позже to", path: ["from"] }
+  );
+
+export type LeadsExportQuery = z.infer<typeof leadsExportQuerySchema>;
+
+export const leadsExportRequestSchema = z.object({ query: leadsExportQuerySchema });
