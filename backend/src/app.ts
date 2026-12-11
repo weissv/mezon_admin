@@ -103,7 +103,8 @@ app.get("/api/health", (_req, res) => {
 // Публичные роуты
 app.use("/api/auth", authRoutes);
 app.use("/api/public/exams", publicExamsRoutes); // Публичный доступ к контрольным для студентов
-app.use("/api/public/leads", publicLeadsRoutes); // Приём заявок с лендинга (сервер-сервер, по ключу)
+// Приём заявок и read-only выгрузка. Оба маршрута со своими ключами, до JWT.
+app.use("/api/public/leads", publicLeadsRoutes);
 app.post(WEBHOOK_PATH, telegramWebhookMiddleware); // Вебхук Telegram (проверка secret_token внутри)
 
 // Статика для загруженных файлов с защитными заголовками (поддерживаем /uploads и /api/uploads)
