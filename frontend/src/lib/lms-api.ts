@@ -6,6 +6,7 @@ import type {
   LmsSchoolStudent,
   LmsSubject,
   LmsScheduleItem,
+  LmsSchedulePeriod,
   LmsGrade,
   LmsHomework,
   LmsHomeworkSubmission,
@@ -84,6 +85,11 @@ export const lmsApi = {
     if (params?.dayOfWeek) searchParams.set("dayOfWeek", String(params.dayOfWeek));
     const query = searchParams.toString();
     return api.get(`${LMS_BASE}/school/schedule${query ? `?${query}` : ""}`);
+  },
+
+  /** Звонки, действующие для класса (у 1–4 и 5–11 классов обед в разное время) */
+  async getSchedulePeriods(classId?: number): Promise<LmsSchedulePeriod[]> {
+    return api.get(`${LMS_BASE}/school/schedule/periods${classId ? `?classId=${classId}` : ""}`);
   },
 
   async createScheduleItem(data: ScheduleItemFormData): Promise<LmsScheduleItem> {

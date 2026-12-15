@@ -4,6 +4,14 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../prisma";
 import { ScheduleImportExportService } from "../services/ScheduleImportExportService";
+import {
+  gradeOfGroup,
+  gradeRangeLabel,
+  lessonNumberForGrade,
+  periodAppliesToGrade,
+  periodsForGrade,
+} from "../services/schedulePeriods";
+import { FULL_ACCESS_ROLES } from "../constants";
 
 const router = Router();
 
@@ -94,7 +102,9 @@ const validate = <T>(schema: z.Schema<T>, payload: unknown, res: Response): T | 
 };
 
 const ensureRole = (req: Request, res: Response, roles: readonly string[]) => {
-  if (!roles.includes(req.user?.role || "")) {
+  const role = req.user?.role || "";
+  // DEVELOPER и DIRECTOR имеют полный доступ, как и в checkRole
+  if (!roles.includes(role) && !(FULL_ACCESS_ROLES as readonly string[]).includes(role)) {
     res.status(403).json({ error: "Not authorized" });
     return false;
   }
@@ -572,6 +582,76 @@ router.put("/subjects/:id", async (req: Request, res: Response) => {
 // РАСПИСАНИЕ (синхронизировано с ERP ScheduleSlot)
 // ============================================================================
 
+/** Урок ERP в формате LMS */
+function toLmsScheduleItem(
+  slot: any,
+  extras: { teacher?: any; group?: any; lessonNumber?: number | null } = {}
+) {
+  return {
+    id: String(slot.id), // LMS использует string id
+    classId: slot.groupId,
+    subjectId: String(slot.subjectId),
+    teacherId: slot.teacherId,
+    dayOfWeek: slot.dayOfWeek,
+    timeSlotId: slot.timeSlotId,
+    lessonNumber: extras.lessonNumber ?? null,
+    startTime: slot.timeSlot.startTime,
+    endTime: slot.timeSlot.endTime,
+    room: slot.room?.name || null,
+    notes: slot.notes || null,
+    class: extras.group || null,
+    subject: slot.subject ? { id: String(slot.subject.id), name: slot.subject.name, color: slot.subject.color } : null,
+    teacher: extras.teacher || null,
+    createdAt: slot.createdAt.toISOString(),
+    updatedAt: slot.updatedAt.toISOString(),
+  };
+}
+
+/** ERP-предмет по id из LMS: число (ERP id) или CUID LmsSubject */
+async function resolveErpSubjectId(subjectId: unknown): Promise<number | null> {
+  if (subjectId === undefined || subjectId === null || subjectId === "") return null;
+  const raw = String(subjectId);
+  if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+  const lms = await prisma.lmsSubject.findUnique({ where: { id: raw } });
+  return lms?.erpSubjectId ?? null;
+}
+
+/** Звонок по id или по времени начала. Новые звонки из LMS не создаются: их настраивают в ERP. */
+async function resolveTimeSlot(body: { timeSlotId?: unknown; startTime?: unknown }) {
+  if (body.timeSlotId) {
+    return prisma.timeSlot.findUnique({ where: { id: Number(body.timeSlotId) } });
+  }
+  if (typeof body.startTime === "string" && body.startTime) {
+    return prisma.timeSlot.findFirst({ where: { startTime: body.startTime } });
+  }
+  return null;
+}
+
+// Звонки для класса: только те, что действуют для его параллели, с номером урока у этого класса
+router.get("/schedule/periods", async (req: Request, res: Response) => {
+  try {
+    const classId = req.query.classId ? parseInt(req.query.classId as string, 10) : null;
+    const [timeSlots, group] = await Promise.all([
+      prisma.timeSlot.findMany({ orderBy: [{ startTime: "asc" }, { number: "asc" }] }),
+      classId ? prisma.group.findUnique({ where: { id: classId }, select: { id: true, name: true, grade: true } }) : null,
+    ]);
+    const grade = gradeOfGroup(group);
+    const periods = periodsForGrade(timeSlots, grade).map((ts, idx) => ({
+      id: ts.id,
+      number: ts.number,
+      lessonNumber: idx + 1,
+      startTime: ts.startTime,
+      endTime: ts.endTime,
+      minGrade: ts.minGrade,
+      maxGrade: ts.maxGrade,
+    }));
+    res.json(periods);
+  } catch (error) {
+    console.error("Error fetching periods:", error);
+    res.status(500).json({ error: "Failed to fetch periods" });
+  }
+});
+
 // Получить расписание класса (из ERP)
 router.get("/schedule", async (req: Request, res: Response) => {
   try {
@@ -582,49 +662,37 @@ router.get("/schedule", async (req: Request, res: Response) => {
     if (teacherId) where.teacherId = parseInt(teacherId as string);
     if (dayOfWeek) where.dayOfWeek = parseInt(dayOfWeek as string);
 
-    // Используем ERP ScheduleSlot
-    const erpSchedule = await prisma.scheduleSlot.findMany({
-      where,
-      include: {
-        timeSlot: true,
-        subject: true,
-        room: true,
-      },
-      orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
-    });
+    const [erpSchedule, timeSlots] = await Promise.all([
+      prisma.scheduleSlot.findMany({
+        where,
+        include: { timeSlot: true, subject: true, room: true },
+        orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
+      }),
+      prisma.timeSlot.findMany(),
+    ]);
 
-    // Получаем информацию об учителях (только существующие teacherId)
     const teacherIds = [...new Set(erpSchedule.map((s) => s.teacherId).filter((id): id is number => typeof id === "number"))];
     const teachers = teacherIds.length > 0 ? await prisma.employee.findMany({
       where: { id: { in: teacherIds } },
       select: { id: true, firstName: true, lastName: true },
     }) : [];
-    const teacherMap = Object.fromEntries(teachers.map((t) => [t.id, t]));
+    const teacherMap = new Map(teachers.map((t) => [t.id, t]));
 
-    // Получаем информацию о классах
     const groupIds = [...new Set(erpSchedule.map((s) => s.groupId))];
     const groups = groupIds.length > 0 ? await prisma.group.findMany({
       where: { id: { in: groupIds } },
       select: { id: true, name: true, grade: true },
     }) : [];
-    const groupMap = Object.fromEntries(groups.map((g) => [g.id, g]));
+    const groupMap = new Map(groups.map((g) => [g.id, g]));
 
-    // Конвертируем в формат LMS
-    const schedule = erpSchedule.map(slot => ({
-      id: String(slot.id), // LMS использует string id
-      classId: slot.groupId,
-      subjectId: String(slot.subjectId),
-      teacherId: slot.teacherId,
-      dayOfWeek: slot.dayOfWeek,
-      startTime: slot.timeSlot.startTime,
-      endTime: slot.timeSlot.endTime,
-      room: slot.room?.name || null,
-      class: groupMap[slot.groupId] || null,
-      subject: slot.subject ? { id: String(slot.subject.id), name: slot.subject.name } : null,
-      teacher: slot.teacherId ? teacherMap[slot.teacherId] || null : null,
-      createdAt: slot.createdAt.toISOString(),
-      updatedAt: slot.updatedAt.toISOString(),
-    }));
+    const schedule = erpSchedule.map((slot) => {
+      const group = groupMap.get(slot.groupId) || null;
+      return toLmsScheduleItem(slot, {
+        group,
+        teacher: slot.teacherId ? teacherMap.get(slot.teacherId) || null : null,
+        lessonNumber: lessonNumberForGrade(timeSlots, gradeOfGroup(group), slot.timeSlot.number),
+      });
+    });
 
     res.json(schedule);
   } catch (error) {
@@ -633,93 +701,69 @@ router.get("/schedule", async (req: Request, res: Response) => {
   }
 });
 
-// Создать элемент расписания (в ERP ScheduleSlot)
+// Создать урок (в ERP ScheduleSlot)
 router.post("/schedule", async (req: Request, res: Response) => {
   try {
     if (!ensureRole(req, res, ADMIN_ROLES)) return;
-    
-    const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } = req.body;
-    
-    if (!classId || !subjectId || !dayOfWeek || !startTime) {
-      return res.status(400).json({ error: "Missing required fields" });
+
+    const { classId, subjectId, teacherId, dayOfWeek, room } = req.body;
+    if (!classId || !subjectId || !dayOfWeek || !(req.body.timeSlotId || req.body.startTime)) {
+      return res.status(400).json({ error: "Укажите класс, предмет, день и урок" });
     }
 
-    // Найдём или создадим TimeSlot
-    let timeSlot = await prisma.timeSlot.findFirst({
-      where: { startTime, endTime: endTime || startTime }
+    const erpSubjectId = await resolveErpSubjectId(subjectId);
+    if (!erpSubjectId) return res.status(400).json({ error: "Предмет не найден" });
+
+    const timeSlot = await resolveTimeSlot(req.body);
+    if (!timeSlot) return res.status(400).json({ error: "Такого звонка нет. Звонки настраиваются в ERP → Расписание → Звонки" });
+
+    const group = await prisma.group.findUnique({ where: { id: Number(classId) }, select: { id: true, name: true, grade: true } });
+    if (!group) return res.status(404).json({ error: "Класс не найден" });
+    if (!periodAppliesToGrade(timeSlot, gradeOfGroup(group))) {
+      return res.status(409).json({ error: `У ${group.name} в ${timeSlot.startTime} нет урока (${gradeRangeLabel(timeSlot)})` });
+    }
+
+    const busy = await prisma.scheduleSlot.findUnique({
+      where: { dayOfWeek_timeSlotId_groupId: { dayOfWeek: Number(dayOfWeek), timeSlotId: timeSlot.id, groupId: group.id } },
     });
-    
-    if (!timeSlot) {
-      const maxNumber = await prisma.timeSlot.aggregate({ _max: { number: true } });
-      timeSlot = await prisma.timeSlot.create({
-        data: {
-          number: (maxNumber._max.number || 0) + 1,
-          startTime,
-          endTime: endTime || startTime
-        }
-      });
-    }
+    if (busy) return res.status(409).json({ error: "У класса уже есть урок в это время" });
 
-    // Найдём или создадим Room
     let roomRecord = null;
-    if (room) {
-      roomRecord = await prisma.room.findFirst({ where: { name: room } });
-      if (!roomRecord) {
-        roomRecord = await prisma.room.create({ data: { name: room } });
-      }
+    if (room && String(room).trim()) {
+      const roomName = String(room).trim();
+      roomRecord = (await prisma.room.findFirst({ where: { name: roomName } })) || (await prisma.room.create({ data: { name: roomName } }));
     }
 
-    // Создаём ScheduleSlot в ERP
     const scheduleSlot = await prisma.scheduleSlot.create({
       data: {
-        dayOfWeek,
+        dayOfWeek: Number(dayOfWeek),
         timeSlotId: timeSlot.id,
-        groupId: classId,
-        subjectId: parseInt(subjectId),
-        teacherId: teacherId || 0,
+        groupId: group.id,
+        subjectId: erpSubjectId,
+        teacherId: teacherId ? Number(teacherId) : null,
         roomId: roomRecord?.id || null,
       },
-      include: {
-        timeSlot: true,
-        subject: true,
-        room: true,
-      },
+      include: { timeSlot: true, subject: true, room: true },
     });
 
-    // Получаем учителя
-    const teacher = teacherId ? await prisma.employee.findUnique({
-      where: { id: teacherId },
-      select: { id: true, firstName: true, lastName: true }
-    }) : null;
-
-    // Получаем класс
-    const group = await prisma.group.findUnique({
-      where: { id: classId },
-      select: { id: true, name: true, grade: true }
-    });
-
-    res.status(201).json({
-      id: String(scheduleSlot.id),
-      classId: scheduleSlot.groupId,
-      subjectId: String(scheduleSlot.subjectId),
-      teacherId: scheduleSlot.teacherId,
-      dayOfWeek: scheduleSlot.dayOfWeek,
-      startTime: scheduleSlot.timeSlot.startTime,
-      endTime: scheduleSlot.timeSlot.endTime,
-      room: scheduleSlot.room?.name || null,
-      class: group,
-      subject: scheduleSlot.subject ? { id: String(scheduleSlot.subject.id), name: scheduleSlot.subject.name } : null,
-      teacher,
-      createdAt: scheduleSlot.createdAt.toISOString(),
-      updatedAt: scheduleSlot.updatedAt.toISOString(),
-    });
+    const teacher = scheduleSlot.teacherId
+      ? await prisma.employee.findUnique({ where: { id: scheduleSlot.teacherId }, select: { id: true, firstName: true, lastName: true } })
+      : null;
+    const timeSlots = await prisma.timeSlot.findMany();
+    res.status(201).json(
+      toLmsScheduleItem(scheduleSlot, {
+        group,
+        teacher,
+        lessonNumber: lessonNumberForGrade(timeSlots, gradeOfGroup(group), scheduleSlot.timeSlot.number),
+      })
+    );
   } catch (error) {
     console.error("Error creating schedule item:", error);
     res.status(500).json({ error: "Failed to create schedule item" });
   }
 });
 
-// Обновить элемент расписания (в ERP ScheduleSlot)
+// Обновить урок (в ERP ScheduleSlot)
 router.put("/schedule/:id", async (req: Request, res: Response) => {
   try {
     const itemId = parseInt(req.params.id);
@@ -727,40 +771,42 @@ router.put("/schedule/:id", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Invalid schedule item ID" });
     }
     if (!ensureRole(req, res, ADMIN_ROLES)) return;
-    
-    const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } = req.body;
 
+    const current = await prisma.scheduleSlot.findUnique({ where: { id: itemId } });
+    if (!current) return res.status(404).json({ error: "Урок не найден" });
+
+    const { classId, subjectId, teacherId, dayOfWeek, room } = req.body;
     const updateData: any = {};
-    if (classId) updateData.groupId = classId;
-    if (subjectId) updateData.subjectId = parseInt(subjectId);
-    if (teacherId !== undefined) updateData.teacherId = teacherId;
-    if (dayOfWeek) updateData.dayOfWeek = dayOfWeek;
+    if (classId) updateData.groupId = Number(classId);
+    if (subjectId) {
+      const erpSubjectId = await resolveErpSubjectId(subjectId);
+      if (!erpSubjectId) return res.status(400).json({ error: "Предмет не найден" });
+      updateData.subjectId = erpSubjectId;
+    }
+    if (teacherId !== undefined) updateData.teacherId = teacherId ? Number(teacherId) : null;
+    if (dayOfWeek) updateData.dayOfWeek = Number(dayOfWeek);
 
-    // Обновляем TimeSlot если нужно
-    if (startTime || endTime) {
-      let timeSlot = await prisma.timeSlot.findFirst({
-        where: { startTime: startTime || "", endTime: endTime || startTime || "" }
-      });
-      if (!timeSlot) {
-        const maxNumber = await prisma.timeSlot.aggregate({ _max: { number: true } });
-        timeSlot = await prisma.timeSlot.create({
-          data: {
-            number: (maxNumber._max.number || 0) + 1,
-            startTime: startTime || "",
-            endTime: endTime || startTime || ""
-          }
-        });
-      }
+    if (req.body.timeSlotId || req.body.startTime) {
+      const timeSlot = await resolveTimeSlot(req.body);
+      if (!timeSlot) return res.status(400).json({ error: "Такого звонка нет" });
       updateData.timeSlotId = timeSlot.id;
     }
 
-    // Обновляем Room если нужно
+    const groupId = updateData.groupId ?? current.groupId;
+    const timeSlotId = updateData.timeSlotId ?? current.timeSlotId;
+    const [group, timeSlot] = await Promise.all([
+      prisma.group.findUnique({ where: { id: groupId }, select: { id: true, name: true, grade: true } }),
+      prisma.timeSlot.findUnique({ where: { id: timeSlotId } }),
+    ]);
+    if (group && timeSlot && !periodAppliesToGrade(timeSlot, gradeOfGroup(group))) {
+      return res.status(409).json({ error: `У ${group.name} в ${timeSlot.startTime} нет урока (${gradeRangeLabel(timeSlot)})` });
+    }
+
     if (room !== undefined) {
-      if (room) {
-        let roomRecord = await prisma.room.findFirst({ where: { name: room } });
-        if (!roomRecord) {
-          roomRecord = await prisma.room.create({ data: { name: room } });
-        }
+      if (room && String(room).trim()) {
+        const roomName = String(room).trim();
+        const roomRecord =
+          (await prisma.room.findFirst({ where: { name: roomName } })) || (await prisma.room.create({ data: { name: roomName } }));
         updateData.roomId = roomRecord.id;
       } else {
         updateData.roomId = null;
@@ -770,46 +816,31 @@ router.put("/schedule/:id", async (req: Request, res: Response) => {
     const scheduleSlot = await prisma.scheduleSlot.update({
       where: { id: itemId },
       data: updateData,
-      include: {
-        timeSlot: true,
-        subject: true,
-        room: true,
-      }
+      include: { timeSlot: true, subject: true, room: true },
     });
-
-    res.json({
-      id: String(scheduleSlot.id),
-      classId: scheduleSlot.groupId,
-      subjectId: String(scheduleSlot.subjectId),
-      teacherId: scheduleSlot.teacherId,
-      dayOfWeek: scheduleSlot.dayOfWeek,
-      startTime: scheduleSlot.timeSlot.startTime,
-      endTime: scheduleSlot.timeSlot.endTime,
-      room: scheduleSlot.room?.name || null,
-    });
-  } catch (error) {
+    res.json(toLmsScheduleItem(scheduleSlot, { group }));
+  } catch (error: any) {
+    if (error?.code === "P2002") {
+      return res.status(409).json({ error: "У класса уже есть урок в это время" });
+    }
     console.error("Error updating schedule item:", error);
     res.status(500).json({ error: "Failed to update schedule item" });
   }
 });
 
-// Удалить элемент расписания
+// Удалить урок
 router.delete("/schedule/:id", async (req: Request, res: Response) => {
   try {
     const itemId = parseInt(req.params.id);
     if (isNaN(itemId)) {
       return res.status(400).json({ error: "Invalid schedule item ID" });
     }
-    const userRole = req.user?.role;
+    if (!ensureRole(req, res, ADMIN_ROLES)) return;
 
-    if (!["ADMIN", "DIRECTOR", "DEPUTY"].includes(userRole || "")) {
-      return res.status(403).json({ error: "Not authorized" });
-    }
-
-    // Удаляем из ERP ScheduleSlot
     await prisma.scheduleSlot.delete({ where: { id: itemId } });
     res.json({ success: true });
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === "P2025") return res.status(404).json({ error: "Урок не найден" });
     console.error("Error deleting schedule item:", error);
     res.status(500).json({ error: "Failed to delete schedule item" });
   }

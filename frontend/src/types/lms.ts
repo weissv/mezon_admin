@@ -68,11 +68,16 @@ export interface LmsScheduleItem {
   subjectId: string;
   teacherId?: number;
   dayOfWeek: number;
+  /** id звонка ERP */
+  timeSlotId?: number;
+  /** Номер урока у этого класса (у 1–4 и 5–11 классов звонки различаются) */
+  lessonNumber?: number | null;
   startTime: string;
   endTime: string;
   room?: string;
+  notes?: string | null;
   class?: { id: number; name: string; grade?: number | null };
-  subject?: { id: string; name: string };
+  subject?: { id: string; name: string; color?: string | null };
   teacher?: {
     id: number;
     firstName: string;
@@ -238,11 +243,24 @@ export interface HomeworkFormData {
 export interface ScheduleItemFormData {
   classId: number; // Group id (Int)
   subjectId: string;
-  teacherId?: number;
+  teacherId?: number | null;
   dayOfWeek: number;
+  /** id звонка ERP; если не указан — ищется по startTime */
+  timeSlotId?: number;
+  startTime?: string;
+  endTime?: string;
+  room?: string;
+}
+
+/** Звонок, действующий для класса, с номером урока у этого класса */
+export interface LmsSchedulePeriod {
+  id: number;
+  number: number;
+  lessonNumber: number;
   startTime: string;
   endTime: string;
-  room?: string;
+  minGrade?: number | null;
+  maxGrade?: number | null;
 }
 
 export interface AttendanceRecord {

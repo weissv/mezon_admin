@@ -1,12 +1,18 @@
 import { describe, it, expect } from "vitest";
-import * as fs from "fs";
+import * as XLSX from "xlsx";
 import {
   ScheduleImportExportService,
-  ParsedSlot,
   resolveCanonicalSubject,
   getSubjectColor,
-  CANONICAL_SUBJECT_PROFILES,
+  matchEmployeeByHint,
 } from "../services/ScheduleImportExportService";
+import {
+  planPeriodsFromLessons,
+  lessonNumberForGrade,
+  gradeOfGroup,
+  gradeRangeLabel,
+  isJointLesson,
+} from "../services/schedulePeriods";
 
 describe("ScheduleImportExportService", () => {
   describe("parseTimeRange", () => {
@@ -235,67 +241,192 @@ describe("ScheduleImportExportService", () => {
       expect(mon1A_1?.subjectName).toBe("Келажак соати");
 
       const tue1A_2 = slots.find((s) => s.dayOfWeek === 2 && s.groupName === "1-А" && s.timeSlotNumber === 2);
-      expect(tue1A_2?.subjectName).toBe("Плавание/СР");
+      expect(tue1A_2?.subjectName).toBe("Плавание");
+      expect(tue1A_2?.notes).toBe("Плавание/СР");
 
       const wed1A_2 = slots.find((s) => s.dayOfWeek === 3 && s.groupName === "1-А" && s.timeSlotNumber === 2);
       expect(wed1A_2?.subjectName).toBe("Мезоновская среда");
     });
 
-    it("should accurately parse the real 2026 Elementary and Middle/High Excel workbooks when available locally", () => {
-      const elemPath =
-        "/Users/somi/.gemini/antigravity/brain/21db7a97-8787-404b-8852-6a694b029302/.user_uploaded/media_1793102495172_cb341950.xlsx";
-      if (fs.existsSync(elemPath)) {
-        const buf = fs.readFileSync(elemPath);
-        const sheetInfo = ScheduleImportExportService.getAvailableSheets(buf);
-        expect(sheetInfo.defaultSheet).toBe("Расписание 1 полугодие 2026 (н)");
+    it("should keep the two bell tracks apart: 12:45 only for 5–9, 13:25 only for 1–4", () => {
+      // Структура листа «Расписание 1 полугодие II четв.»: у 1–4 обед 12:35–13:25, у 5–9 — 13:25–14:05
+      const aoa = [
+        ["Понедельник", "", "", "", "", "", "Вторник", ""],
+        ["Время", "1-А", "4-А", "Время", "5-А", "9-А", "Время", "1-А"],
+        ["08:30-9:10", "Келажак соати", "Келажак соати", "08:30-9:10", "Келажак соати - Дебаты", "Келажак соати - Дебаты", "08:30-9:10", "Математика"],
+        ["09:10-9:20", "Перемена", "", "09:10-9:20", "Завтрак", "Перемена", "09:10-9:20", "Перемена"],
+        ["11-55-12-35", "Букварь", "Английский язык 1/2", "11-55-12-35", "Узбекский язык Хулькар", "Геометрия", "11-55-12-35", "СР"],
+        ["12:35-12:45", "Обед + свободное время", "", "12:35-12:45", "Перемена", "", "12:35-12:45", "Обед + свободное время"],
+        ["12:45-13:25", "", "", "12:45-13:25", "Математика", "Георгафия/Основы экономических знаний", "12:45-13:25", ""],
+        ["13:25-14:05", "Письмо", "Родной язык", "13:25-14:05", "Обед + свободное время", "", "13:25-14:05", "Логика"],
+        ["14:05-14:10", "Перемена", "", "14:05-14:10", "", "", "14:05-14:10", "Перемена"],
+        ["14:10-14:50", "СР", "Физкультура", "14:10-14:50", "СР", "Биология", "14:10-14:50", "Актёрское мастерство"],
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws["!merges"] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+        { s: { r: 3, c: 1 }, e: { r: 3, c: 2 } },
+        { s: { r: 5, c: 1 }, e: { r: 6, c: 2 } }, // обед 1–4 на две строки
+        { s: { r: 5, c: 4 }, e: { r: 5, c: 5 } },
+        { s: { r: 7, c: 4 }, e: { r: 8, c: 5 } }, // обед 5–9 на две строки
+        { s: { r: 8, c: 1 }, e: { r: 8, c: 2 } },
+        { s: { r: 5, c: 7 }, e: { r: 6, c: 7 } },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Расписание 1 полугодие II четв.");
+      const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 
-        const grid = ScheduleImportExportService.fileToGrid(buf, "elem.xlsx");
-        const slots = ScheduleImportExportService.parseGrid(grid);
-        expect(slots.length).toBe(300);
+      const slots = ScheduleImportExportService.parseGrid(ScheduleImportExportService.fileToGrid(buf, "x.xlsx"));
+      const at = (group: string, start: string) =>
+        slots.find((s) => s.dayOfWeek === 1 && s.groupName === group && s.startTime === start);
 
-        const mon1A = slots
-          .filter((s) => s.groupName === "1-А" && s.dayOfWeek === 1)
-          .sort((a, b) => (a.timeSlotNumber || 0) - (b.timeSlotNumber || 0));
-        expect(mon1A.map((s) => s.subjectName)).toEqual([
-          "Келажак соати",
-          "Математика",
-          "Русский язык",
-          "Литературное чтение",
-          "Узбекский язык",
-          "Музыка",
-          "СР",
-          "Английский язык",
-          "Таэквондо/ОФП",
-          "СР",
-        ]);
+      expect(slots.length).toBe(20);
+      expect(slots.find((s) => s.dayOfWeek === 2 && s.startTime === "13:25")?.subjectName).toBe("Логика");
+      expect(at("5-А", "12:45")?.subjectName).toBe("Математика");
+      expect(at("1-А", "12:45")).toBeUndefined();
+      expect(at("1-А", "13:25")?.subjectName).toBe("Письмо");
+      expect(at("9-А", "13:25")).toBeUndefined();
+      expect(at("5-А", "11:55")?.teacherName).toBe("Хулькар");
+      expect(at("9-А", "12:45")?.subjectName).toBe("География");
+      expect(at("4-А", "11:55")?.roomName).toBe("1/2");
 
-        // Проверяем раскрытие горизонтального объединения (!merges) для 1-Б (Speaking club 7/3 во Вторник 4 урок)
-        const tue1B_4 = slots.find(
-          (s) => s.groupName === "1-Б" && s.dayOfWeek === 2 && s.timeSlotNumber === 4
-        );
-        expect(tue1B_4?.subjectName).toBe("Speaking club");
-        expect(tue1B_4?.roomName).toBe("7/3");
+      const plan = planPeriodsFromLessons(slots, [1, 4, 5, 9]);
+      expect(plan.coversAllGrades).toBe(true);
+      expect(plan.periods.map((p) => [p.startTime, p.minGrade, p.maxGrade])).toEqual([
+        ["08:30", null, null],
+        ["11:55", null, null],
+        ["12:45", 5, null],
+        ["13:25", null, 4],
+        ["14:10", null, null],
+      ]);
 
-        // Проверяем 10 урок в Среду ("Мезоновская среда")
-        const wed1A_10 = slots.find(
-          (s) => s.groupName === "1-А" && s.dayOfWeek === 3 && s.timeSlotNumber === 10
-        );
-        expect(wed1A_10?.subjectName).toBe("Мезоновская среда");
-        expect(wed1A_10?.startTime).toBe("16:40");
-        expect(wed1A_10?.endTime).toBe("17:20");
-      }
+      // Было 4 звонка без 12:45 — станет 5, 13:25 получит ограничение «только 1–4»
+      const bell = ScheduleImportExportService.mergeBellSchedule(
+        [
+          { number: 1, startTime: "08:30", endTime: "09:10", minGrade: null, maxGrade: null },
+          { number: 2, startTime: "11:55", endTime: "12:35", minGrade: null, maxGrade: null },
+          { number: 3, startTime: "13:25", endTime: "14:05", minGrade: null, maxGrade: null },
+          { number: 4, startTime: "14:10", endTime: "14:50", minGrade: null, maxGrade: null },
+        ],
+        plan.periods,
+        plan.coversAllGrades
+      );
+      expect(bell.periods.map((p) => [p.number, p.startTime, p.status])).toEqual([
+        [1, "08:30", "SAME"],
+        [2, "11:55", "SAME"],
+        [3, "12:45", "NEW"],
+        [4, "13:25", "CHANGED"],
+        [5, "14:10", "CHANGED"],
+      ]);
+      expect(bell.periods[3].maxGrade).toBe(4);
+    });
 
-      const highPath =
-        "/Users/somi/.gemini/antigravity/brain/21db7a97-8787-404b-8852-6a694b029302/.user_uploaded/media_1793102495172_09ac8ff5.xlsx";
-      if (fs.existsSync(highPath)) {
-        const buf = fs.readFileSync(highPath);
-        const sheetInfo = ScheduleImportExportService.getAvailableSheets(buf);
-        expect(sheetInfo.defaultSheet).toBe("Расписание 1 полугодие 2026 (с)");
+    it("should not touch grade ranges when the file has only part of the school", () => {
+      const lessons = [
+        { startTime: "08:30", endTime: "09:10", groupName: "1-А" },
+        { startTime: "13:25", endTime: "14:05", groupName: "1-А" },
+      ];
+      const plan = planPeriodsFromLessons(lessons, [1, 4, 5, 9]);
+      expect(plan.coversAllGrades).toBe(false);
+      const bell = ScheduleImportExportService.mergeBellSchedule(
+        [
+          { number: 1, startTime: "08:30", endTime: "09:10", minGrade: null, maxGrade: null },
+          { number: 2, startTime: "12:45", endTime: "13:25", minGrade: 5, maxGrade: null },
+          { number: 3, startTime: "13:25", endTime: "14:05", minGrade: null, maxGrade: 4 },
+        ],
+        plan.periods,
+        plan.coversAllGrades
+      );
+      expect(bell.periods.every((p) => p.status === "SAME" || p.status === "KEPT")).toBe(true);
+      expect(bell.periods.find((p) => p.startTime === "12:45")?.minGrade).toBe(5);
+    });
+  });
 
-        const grid = ScheduleImportExportService.fileToGrid(buf, "high.xlsx");
-        const slots = ScheduleImportExportService.parseGrid(grid);
-        expect(slots.length).toBe(250);
-      }
+  describe("parseLessonCell — cells of the II quarter sheet", () => {
+    it("splits teacher initials and names from the subject", () => {
+      expect(ScheduleImportExportService.parseLessonCell("Алгебра Ф.К.")).toMatchObject({ subjectName: "Алгебра", teacherName: "Ф.К." });
+      expect(ScheduleImportExportService.parseLessonCell("Математика В.П.")).toMatchObject({ subjectName: "Математика", teacherName: "В.П." });
+      expect(ScheduleImportExportService.parseLessonCell("История Всемирная Е.В.")).toMatchObject({
+        subjectName: "История",
+        teacherName: "Е.В.",
+        notes: "История Всемирная Е.В.",
+      });
+      expect(ScheduleImportExportService.parseLessonCell("История Узбекистана Е.В.")).toMatchObject({
+        subjectName: "История Узбекистана",
+        teacherName: "Е.В.",
+      });
+      expect(ScheduleImportExportService.parseLessonCell("Узбекский язык Хулькар")).toMatchObject({
+        subjectName: "Узбекский язык",
+        teacherName: "Хулькар",
+      });
+    });
+
+    it("keeps rooms, notes and special lessons", () => {
+      expect(ScheduleImportExportService.parseLessonCell("Английский язык 3/мини зал.")).toEqual({
+        subjectName: "Английский язык",
+        roomName: "3/мини зал",
+      });
+      expect(ScheduleImportExportService.parseLessonCell("Узбекский язык каб.техн./СР")).toMatchObject({
+        subjectName: "Узбекский язык",
+        roomName: "каб.техн./СР",
+      });
+      expect(ScheduleImportExportService.parseLessonCell("Химия - мой урок")).toEqual({
+        subjectName: "Химия",
+        notes: "Химия - мой урок",
+      });
+      expect(ScheduleImportExportService.parseLessonCell("подготовка к олимпиаде по Биологии").subjectName).toBe(
+        "Подготовка к олимпиаде"
+      );
+      expect(ScheduleImportExportService.parseLessonCell("Занимательная химия").subjectName).toBe("Занимательная химия");
+      expect(ScheduleImportExportService.parseLessonCell("Физической воспитани")).toEqual({
+        subjectName: "Физкультура",
+        notes: "Физическое воспитание",
+      });
+      expect(ScheduleImportExportService.parseLessonCell("Математика")).toEqual({ subjectName: "Математика" });
+    });
+  });
+
+  describe("matchEmployeeByHint", () => {
+    const staff = [
+      { id: 1, lastName: "Эшонов", firstName: "Баходур", middleName: null },
+      { id: 2, lastName: "Пак", firstName: "Елена", middleName: "Викторовна" },
+      { id: 3, lastName: "Дарманова", firstName: "Хулкарой", middleName: null },
+      { id: 4, lastName: "Бурова", firstName: "Елена", middleName: null },
+      { id: 5, lastName: "Бурова", firstName: "Елена", middleName: null },
+      { id: 6, lastName: "Уволенная", firstName: "Елена", middleName: "Викторовна", fireDate: new Date() },
+    ];
+    it("finds a single match by initials, names and full names", () => {
+      expect(matchEmployeeByHint("Е.В.", staff)?.id).toBe(2);
+      expect(matchEmployeeByHint("Хулькар", staff)?.id).toBe(3);
+      expect(matchEmployeeByHint("Эшонов Баходур", staff)?.id).toBe(1);
+      expect(matchEmployeeByHint("Пак Е.", staff)?.id).toBe(2);
+    });
+    it("returns null when the hint is ambiguous or unknown", () => {
+      expect(matchEmployeeByHint("Бурова Елена", staff)).toBeNull();
+      expect(matchEmployeeByHint("Ф.К.", staff)).toBeNull();
+    });
+  });
+
+  describe("schedule periods", () => {
+    const periods = [
+      { number: 5, startTime: "11:55", endTime: "12:35" },
+      { number: 6, startTime: "12:45", endTime: "13:25", minGrade: 5 },
+      { number: 7, startTime: "13:25", endTime: "14:05", maxGrade: 4 },
+      { number: 8, startTime: "14:10", endTime: "14:50" },
+    ];
+    it("numbers lessons per class", () => {
+      expect(lessonNumberForGrade(periods, 2, 7)).toBe(2);
+      expect(lessonNumberForGrade(periods, 7, 6)).toBe(2);
+      expect(lessonNumberForGrade(periods, 7, 8)).toBe(3);
+      expect(lessonNumberForGrade(periods, 2, 6)).toBeNull();
+      expect(gradeOfGroup({ name: "10-Б" })).toBe(10);
+      expect(gradeRangeLabel(periods[2])).toBe("только 1–4 кл.");
+    });
+    it("treats same-subject same-room lessons of one stage as joint", () => {
+      expect(isJointLesson({ groupGrade: 1, subjectId: 1, roomId: 7 }, { groupGrade: 1, subjectId: 1, roomId: 7 })).toBe(true);
+      expect(isJointLesson({ groupGrade: 8, subjectId: 2, roomId: null }, { groupGrade: 9, subjectId: 2, roomId: null })).toBe(true);
+      expect(isJointLesson({ groupGrade: 4, subjectId: 3, roomId: null }, { groupGrade: 7, subjectId: 3, roomId: null })).toBe(false);
+      expect(isJointLesson({ groupGrade: 1, subjectId: 1, roomId: 7 }, { groupGrade: 1, subjectId: 2, roomId: 7 })).toBe(false);
     });
   });
 });

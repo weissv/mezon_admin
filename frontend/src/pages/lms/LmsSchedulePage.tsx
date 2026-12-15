@@ -8,7 +8,7 @@ import {
 } from"lucide-react";
 import { lmsApi} from"../../lib/lms-api";
 import { useAuth} from"../../hooks/useAuth";
-import type { LmsSchoolClass, LmsSubject, LmsScheduleItem} from"../../types/lms";
+import type { LmsSubject, LmsSchedulePeriod} from"../../types/lms";
 import { toast} from"sonner";
 import { useLmsClasses} from"../../hooks/lms/useLmsClasses";
 import { useLmsSubjects} from"../../hooks/lms/useLmsSubjects";
@@ -17,18 +17,10 @@ import { EmptyListState } from "../../components/ui/EmptyState";
 import { LoadingCard } from "../../components/ui/LoadingState";
 import { PageHeader, PageSection, PageStack, PageToolbar } from "../../components/ui/page";
 import { Button } from "../../components/ui/button";
+import { lessonCaption } from "../../lib/schedulePeriods";
 
 const DAYS = ["Понедельник","Вторник","Среда","Четверг","Пятница"];
-const TIME_SLOTS = [
- { start:"08:30", end:"09:15"},
- { start:"09:25", end:"10:10"},
- { start:"10:30", end:"11:15"},
- { start:"11:25", end:"12:10"},
- { start:"12:30", end:"13:15"},
- { start:"13:25", end:"14:10"},
- { start:"14:20", end:"15:05"},
- { start:"15:15", end:"16:00"},
-];
+const ADMIN_ROLES = ["DEVELOPER","DIRECTOR","DEPUTY","ADMIN"];
 
 export default function LmsSchedulePage() {
  const { user} = useAuth();
@@ -37,9 +29,27 @@ export default function LmsSchedulePage() {
  const [selectedClass, setSelectedClass] = useState<number | null>(null);
  const { schedule, loading: scheduleLoading, error: scheduleError, refetch: refetchSchedule} = useLmsSchedule(selectedClass);
  const [showAddModal, setShowAddModal] = useState(false);
- const [selectedSlot, setSelectedSlot] = useState<{ day: number; time: string} | null>(null);
+ const [selectedSlot, setSelectedSlot] = useState<{ day: number; timeSlotId: number} | null>(null);
+ // Звонки берутся из ERP: у 1–4 и 5–11 классов обед в разное время
+ const [periods, setPeriods] = useState<LmsSchedulePeriod[]>([]);
+ const [periodsLoading, setPeriodsLoading] = useState(false);
 
- const isAdmin = user && ["DIRECTOR","DEPUTY","ADMIN"].includes(user.role);
+ const isAdmin = Boolean(user && ADMIN_ROLES.includes(user.role));
+
+ useEffect(() => {
+ if (!selectedClass) return;
+ let cancelled = false;
+ setPeriodsLoading(true);
+ lmsApi
+ .getSchedulePeriods(selectedClass)
+ .then((data) => { if (!cancelled) setPeriods(data); })
+ .catch((err) => {
+ console.error("Failed to load periods:", err);
+ if (!cancelled) toast.error("Не удалось загрузить звонки");
+})
+ .finally(() => { if (!cancelled) setPeriodsLoading(false); });
+ return () => { cancelled = true; };
+}, [selectedClass]);
 
  useEffect(() => {
  if (classes.length > 0 && !selectedClass) {
@@ -55,9 +65,9 @@ export default function LmsSchedulePage() {
 }
 }, [classesError, subjectsError, scheduleError]);
 
- const getScheduleForSlot = (dayOfWeek: number, startTime: string) => {
+ const getScheduleForSlot = (dayOfWeek: number, period: LmsSchedulePeriod) => {
  return schedule.find(
- (s) => s.dayOfWeek === dayOfWeek && s.startTime === startTime
+ (s) => s.dayOfWeek === dayOfWeek && (s.timeSlotId ? s.timeSlotId === period.id : s.startTime === period.startTime)
  );
 };
 
@@ -72,7 +82,7 @@ export default function LmsSchedulePage() {
 }
 };
 
- const loading = classesLoading || subjectsLoading || (selectedClass ? scheduleLoading : false);
+ const loading = classesLoading || subjectsLoading || (selectedClass ? scheduleLoading || periodsLoading : false);
 
   if (loading) {
   return (
@@ -129,14 +139,21 @@ export default function LmsSchedulePage() {
  </tr>
  </thead>
  <tbody className="divide-y divide-gray-100">
- {TIME_SLOTS.map((slot) => (
- <tr key={slot.start} className="hover:bg-fill-quaternary">
+ {periods.length === 0 && (
+ <tr>
+ <td colSpan={DAYS.length + 1} className="px-4 py-8 text-center text-sm text-tertiary">
+ Звонки не настроены. Их настраивают в ERP → Расписание → Звонки.
+ </td>
+ </tr>
+ )}
+ {periods.map((slot) => (
+ <tr key={slot.id} className="hover:bg-fill-quaternary">
  <td className="px-4 py-3 text-sm text-secondary">
- <div className="font-medium">{slot.start}</div>
- <div className="text-xs text-tertiary">{slot.end}</div>
+ <div className="font-medium">{slot.lessonNumber} урок</div>
+ <div className="text-xs text-tertiary">{slot.startTime}–{slot.endTime}</div>
  </td>
  {DAYS.map((_, dayIdx) => {
- const item = getScheduleForSlot(dayIdx + 1, slot.start);
+ const item = getScheduleForSlot(dayIdx + 1, slot);
  return (
  <td key={dayIdx} className="px-2 py-2">
  {item ? (
@@ -147,6 +164,11 @@ export default function LmsSchedulePage() {
  <div className="font-medium text-primary truncate">
  {item.subject?.name ||"Предмет"}
  </div>
+ {lessonCaption({ subject: item.subject, room: item.room ? { name: item.room } : null, notes: item.notes }) && (
+ <div className="text-xs text-secondary truncate" title={item.notes || undefined}>
+ {lessonCaption({ subject: item.subject, room: item.room ? { name: item.room } : null, notes: item.notes })}
+ </div>
+ )}
  {item.room && (
  <div className="text-xs text-secondary flex items-center gap-1 mt-1">
  <MapPin className="h-3 w-3"/>
@@ -163,7 +185,7 @@ export default function LmsSchedulePage() {
  isAdmin && (
  <button
  onClick={() => {
- setSelectedSlot({ day: dayIdx + 1, time: slot.start});
+ setSelectedSlot({ day: dayIdx + 1, timeSlotId: slot.id});
  setShowAddModal(true);
 }}
  className="w-full h-full min-h-[60px] rounded-lg border-2 border-dashed border-[rgba(0,0,0,0.08)] hover:border-teal-500 hover:bg-tint-blue macos-transition flex items-center justify-center"
@@ -192,8 +214,8 @@ export default function LmsSchedulePage() {
  classId={selectedClass}
  subjects={subjects}
  defaultDay={selectedSlot?.day}
- defaultTime={selectedSlot?.time}
- timeSlots={TIME_SLOTS}
+ defaultTimeSlotId={selectedSlot?.timeSlotId}
+ periods={periods}
  onClose={() => {
  setShowAddModal(false);
  setSelectedSlot(null);
@@ -213,26 +235,23 @@ function AddScheduleModal({
  classId,
  subjects,
  defaultDay,
- defaultTime,
- timeSlots,
+ defaultTimeSlotId,
+ periods,
  onClose,
  onCreated,
 }: {
  classId: number;
  subjects: LmsSubject[];
  defaultDay?: number;
- defaultTime?: string;
- timeSlots: { start: string; end: string}[];
+ defaultTimeSlotId?: number;
+ periods: LmsSchedulePeriod[];
  onClose: () => void;
  onCreated: () => void;
 }) {
- const { user} = useAuth();
  const [formData, setFormData] = useState({
  subjectId: subjects[0]?.id ||"",
- teacherId: user?.id || 0,
  dayOfWeek: defaultDay || 1,
- startTime: defaultTime || timeSlots[0].start,
- endTime: timeSlots.find(t => t.start === defaultTime)?.end || timeSlots[0].end,
+ timeSlotId: defaultTimeSlotId || periods[0]?.id || 0,
  room:"",
 });
  const [loading, setLoading] = useState(false);
@@ -241,19 +260,19 @@ function AddScheduleModal({
  e.preventDefault();
  setLoading(true);
  try {
+ // Учителя назначают в ERP: здесь урок создаётся без учителя
  await lmsApi.createScheduleItem({
  classId,
  subjectId: formData.subjectId,
- teacherId: formData.teacherId,
+ teacherId: null,
  dayOfWeek: formData.dayOfWeek,
- startTime: formData.startTime,
- endTime: formData.endTime,
+ timeSlotId: formData.timeSlotId,
  room: formData.room,
 });
  toast.success("Урок добавлен в расписание");
  onCreated();
-} catch (error) {
- toast.error("Не удалось добавить урок");
+} catch (error: any) {
+ toast.error("Не удалось добавить урок", { description: error?.message });
 } finally {
  setLoading(false);
 }
@@ -302,20 +321,13 @@ function AddScheduleModal({
  Время
  </label>
  <select
- value={formData.startTime}
- onChange={(e) => {
- const slot = timeSlots.find(t => t.start === e.target.value);
- setFormData({ 
- ...formData, 
- startTime: e.target.value,
- endTime: slot?.end || e.target.value,
-});
-}}
+ value={formData.timeSlotId}
+ onChange={(e) => setFormData({ ...formData, timeSlotId: Number(e.target.value)})}
  className="w-full px-3 py-2 mezon-field rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-macos-blue/30"
  >
- {timeSlots.map((slot) => (
- <option key={slot.start} value={slot.start}>
- {slot.start} - {slot.end}
+ {periods.map((slot) => (
+ <option key={slot.id} value={slot.id}>
+ {slot.lessonNumber}-й ({slot.startTime}–{slot.endTime})
  </option>
  ))}
  </select>
