@@ -1955,18 +1955,37 @@ export class ScheduleImportExportService {
 
     // --- 3. Учителя ---
     const subjectKey = (name: string) => resolveCanonicalSubject(name).canonicalName.trim().toLowerCase();
-    // Текущие назначения: класс + предмет → учителя (по частоте)
-    const currentTeachers = new Map<string, Map<number, number>>();
+    // Раздел урока из заметки: «Естествознание (Биология)» → {биология}, «История Всемирная» → {всемирная}.
+    // У одного предмета класса разные разделы могут вести разные учителя.
+    const noteTopics = (notes: string | null | undefined, subjectName: string) => {
+      const skip = new Set(looseName(subjectName).split(" "));
+      return new Set(
+        looseName(notes || "")
+          .split(" ")
+          .filter((w) => w.length >= 4 && !skip.has(w))
+      );
+    };
+    const sharesTopic = (a: Set<string>, b: Set<string>) => [...a].some((w) => b.has(w));
+
+    // Текущие назначения: класс + предмет → уроки с учителем и разделом
+    const currentTeachers = new Map<string, Array<{ teacherId: number; topics: Set<string> }>>();
     for (const slot of existingSlots) {
       if (!slot.teacherId) continue;
       const gName = groupById.get(slot.groupId)?.norm || "";
       const key = `${gName}|${subjectKey(slot.subject.name)}`;
-      const counts = currentTeachers.get(key) || new Map<number, number>();
-      counts.set(slot.teacherId, (counts.get(slot.teacherId) || 0) + 1);
-      currentTeachers.set(key, counts);
+      const list = currentTeachers.get(key) || [];
+      list.push({ teacherId: slot.teacherId, topics: noteTopics(slot.notes, slot.subject.name) });
+      currentTeachers.set(key, list);
     }
-    const topTeacher = (counts?: Map<number, number>) =>
-      counts && counts.size > 0 ? [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0] : null;
+    // Самый частый учитель; если у урока есть раздел — сначала среди уроков того же раздела
+    const topTeacher = (list: Array<{ teacherId: number; topics: Set<string> }> | undefined, topics: Set<string>) => {
+      if (!list || list.length === 0) return null;
+      const sameTopic = topics.size > 0 ? list.filter((x) => sharesTopic(x.topics, topics)) : [];
+      const pool = sameTopic.length > 0 ? sameTopic : list;
+      const counts = new Map<number, number>();
+      for (const x of pool) counts.set(x.teacherId, (counts.get(x.teacherId) || 0) + 1);
+      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    };
 
     // Учителя, найденные по подсказкам в самом файле: класс + предмет → учитель
     const hintCache = new Map<string, number | null>();
@@ -2000,10 +2019,15 @@ export class ScheduleImportExportService {
       }
       const fromFile = fileTeachers.get(key);
       if (fromFile && fromFile.size === 1) return { teacherId: [...fromFile][0], source: "file" };
+      const topics = noteTopics(slot.notes, slot.subjectName);
       if (existing?.teacherId && subjectKey(existing.subject.name) === subjectKey(slot.subjectName)) {
-        return { teacherId: existing.teacherId, source: "current" };
+        // Тот же предмет в той же ячейке: учитель остаётся, если раздел не сменился (Физика → Биология)
+        const existingTopics = noteTopics(existing.notes, existing.subject.name);
+        if (topics.size === 0 || existingTopics.size === 0 || sharesTopic(topics, existingTopics)) {
+          return { teacherId: existing.teacherId, source: "current" };
+        }
       }
-      const current = topTeacher(currentTeachers.get(key));
+      const current = topTeacher(currentTeachers.get(key), topics);
       if (current) return { teacherId: current, source: "current" };
       return { teacherId: null, source: "none" };
     };
