@@ -3,8 +3,10 @@ import { Router } from "express";
 import multer from "multer";
 import { prisma } from "../prisma";
 import { checkRole } from "../middleware/checkRole";
+import { asyncHandler } from "../middleware/errorHandler";
 import { scheduleSolverService } from "../services/ScheduleSolverService";
 import { ScheduleImportExportService } from "../services/ScheduleImportExportService";
+import { gradeOfGroup, gradeRangeLabel, isJointLesson, periodAppliesToGrade } from "../services/schedulePeriods";
 
 const router = Router();
 const memoryUpload = multer({
@@ -12,186 +14,216 @@ const memoryUpload = multer({
   limits: { fileSize: 15 * 1024 * 1024 },
 });
 
+const EDITORS = ["DIRECTOR", "DEPUTY", "ADMIN"];
+const VIEWERS = ["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"];
+
+const toNumberOrNull = (value: unknown): number | null => {
+  if (value === undefined || value === null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const isTime = (value: unknown): value is string => typeof value === "string" && /^\d{2}:\d{2}$/.test(value);
+
 // =====================
 // ПРЕДМЕТЫ (Subjects)
 // =====================
 
-// GET /api/schedule/subjects
-router.get("/subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (_req, res) => {
-  const subjects = await prisma.subject.findMany({
-    orderBy: { name: "asc" },
-  });
+router.get("/subjects", checkRole(VIEWERS), asyncHandler(async (_req, res) => {
+  const subjects = await prisma.subject.findMany({ orderBy: { name: "asc" } });
   return res.json(subjects);
-});
+}));
 
-// POST /api/schedule/subjects
-router.post("/subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
+router.post("/subjects", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { name, shortName, color } = req.body;
-  if (!name) {
+  if (!name || !String(name).trim()) {
     return res.status(400).json({ error: "Название предмета обязательно" });
   }
   const subject = await prisma.subject.create({
-    data: { name, shortName, color },
+    data: { name: String(name).trim(), shortName, color },
   });
   return res.status(201).json(subject);
-});
+}));
 
-// PUT /api/schedule/subjects/:id
-router.put("/subjects/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
+router.put("/subjects/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { name, shortName, color } = req.body;
   const subject = await prisma.subject.update({
-    where: { id: Number(id) },
-    data: { name, shortName, color },
+    where: { id: Number(req.params.id) },
+    data: { name: name !== undefined ? String(name).trim() : undefined, shortName, color },
   });
   return res.json(subject);
-});
+}));
 
-// DELETE /api/schedule/subjects/:id
-router.delete("/subjects/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  
-  // Проверяем использование в расписании
-  const slotsCount = await prisma.scheduleSlot.count({
-    where: { subjectId: Number(id) },
-  });
+router.delete("/subjects/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const slotsCount = await prisma.scheduleSlot.count({ where: { subjectId: id } });
   if (slotsCount > 0) {
     return res.status(400).json({
-      error: `Предмет используется в ${slotsCount} слотах расписания. Сначала удалите их.`,
+      error: `Предмет используется в ${slotsCount} уроках расписания. Сначала удалите их.`,
     });
   }
-  
-  await prisma.subject.delete({ where: { id: Number(id) } });
+  await prisma.teacherSubject.deleteMany({ where: { subjectId: id } });
+  await prisma.subject.delete({ where: { id } });
   return res.status(204).send();
-});
+}));
 
 // POST /api/schedule/consolidate-subjects
 // Объединяет дубликаты предметов, назначает Баходура Эшонова на Логику Б, раздает концептуальные цвета и чистит неиспользуемые
-router.post("/consolidate-subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (_req, res) => {
-  try {
-    const result = await ScheduleImportExportService.consolidateSubjects();
-    return res.json({
-      success: true,
-      message: "Предметы успешно приведены в порядок",
-      result,
-    });
-  } catch (error: any) {
-    console.error("Consolidate subjects error:", error);
-    return res.status(500).json({ error: error.message || "Ошибка при объединении предметов" });
-  }
-});
+router.post("/consolidate-subjects", checkRole(EDITORS), asyncHandler(async (_req, res) => {
+  const result = await ScheduleImportExportService.consolidateSubjects();
+  return res.json({
+    success: true,
+    message: "Предметы успешно приведены в порядок",
+    result,
+  });
+}));
 
 // =====================
 // КАБИНЕТЫ (Rooms)
 // =====================
 
-// GET /api/schedule/rooms
-router.get("/rooms", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (_req, res) => {
-  const rooms = await prisma.room.findMany({
-    orderBy: { name: "asc" },
-  });
+router.get("/rooms", checkRole(VIEWERS), asyncHandler(async (_req, res) => {
+  const rooms = await prisma.room.findMany({ orderBy: { name: "asc" } });
   return res.json(rooms);
-});
+}));
 
-// POST /api/schedule/rooms
-router.post("/rooms", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
+router.post("/rooms", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { name, capacity } = req.body;
-  if (!name) {
+  if (!name || !String(name).trim()) {
     return res.status(400).json({ error: "Название кабинета обязательно" });
   }
   const room = await prisma.room.create({
-    data: { name, capacity: capacity ? Number(capacity) : null },
+    data: { name: String(name).trim(), capacity: toNumberOrNull(capacity) },
   });
   return res.status(201).json(room);
-});
+}));
 
-// PUT /api/schedule/rooms/:id
-router.put("/rooms/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
+router.put("/rooms/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { name, capacity } = req.body;
   const room = await prisma.room.update({
-    where: { id: Number(id) },
-    data: { name, capacity: capacity !== undefined ? Number(capacity) : undefined },
-  });
-  return res.json(room);
-});
-
-// DELETE /api/schedule/rooms/:id
-router.delete("/rooms/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  await prisma.room.delete({ where: { id: Number(id) } });
-  return res.status(204).send();
-});
-
-// =====================
-// ВРЕМЕННЫЕ СЛОТЫ (TimeSlots)
-// =====================
-
-// GET /api/schedule/timeslots
-router.get("/timeslots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (_req, res) => {
-  const slots = await prisma.timeSlot.findMany({
-    orderBy: { number: "asc" },
-  });
-  return res.json(slots);
-});
-
-// POST /api/schedule/timeslots
-router.post("/timeslots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { number, startTime, endTime } = req.body;
-  if (!number || !startTime || !endTime) {
-    return res.status(400).json({ error: "Номер урока, время начала и окончания обязательны" });
-  }
-  const slot = await prisma.timeSlot.create({
-    data: { number: Number(number), startTime, endTime },
-  });
-  return res.status(201).json(slot);
-});
-
-// PUT /api/schedule/timeslots/:id
-router.put("/timeslots/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  const { number, startTime, endTime } = req.body;
-  const slot = await prisma.timeSlot.update({
-    where: { id: Number(id) },
+    where: { id: Number(req.params.id) },
     data: {
-      ...(number !== undefined && { number: Number(number) }),
-      ...(startTime && { startTime }),
-      ...(endTime && { endTime }),
+      name: name !== undefined ? String(name).trim() : undefined,
+      capacity: capacity !== undefined ? toNumberOrNull(capacity) : undefined,
     },
   });
-  return res.json(slot);
-});
+  return res.json(room);
+}));
 
-// DELETE /api/schedule/timeslots/:id
-router.delete("/timeslots/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  await prisma.timeSlot.delete({ where: { id: Number(id) } });
+router.delete("/rooms/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  // Уроки в этом кабинете остаются, просто без кабинета
+  await prisma.scheduleSlot.updateMany({ where: { roomId: id }, data: { roomId: null } });
+  await prisma.room.delete({ where: { id } });
   return res.status(204).send();
-});
+}));
+
+// =====================
+// ЗВОНКИ (TimeSlots)
+// =====================
+
+/** Перенумеровывает звонки по времени начала (number уникален, поэтому в две фазы). */
+async function renumberTimeSlots() {
+  const all = await prisma.timeSlot.findMany({ orderBy: [{ startTime: "asc" }, { id: "asc" }] });
+  await prisma.$transaction([
+    ...all.map((ts) => prisma.timeSlot.update({ where: { id: ts.id }, data: { number: -ts.id } })),
+    ...all.map((ts, i) => prisma.timeSlot.update({ where: { id: ts.id }, data: { number: i + 1 } })),
+  ]);
+}
+
+function validateTimeSlotBody(body: any, partial: boolean): string | null {
+  const { startTime, endTime } = body;
+  if (!partial && (!isTime(startTime) || !isTime(endTime))) {
+    return "Время начала и окончания обязательны (ЧЧ:ММ)";
+  }
+  if (startTime !== undefined && !isTime(startTime)) return "Время начала в формате ЧЧ:ММ";
+  if (endTime !== undefined && !isTime(endTime)) return "Время окончания в формате ЧЧ:ММ";
+  if (isTime(startTime) && isTime(endTime) && startTime >= endTime) {
+    return "Урок должен заканчиваться позже, чем начинается";
+  }
+  const minGrade = toNumberOrNull(body.minGrade);
+  const maxGrade = toNumberOrNull(body.maxGrade);
+  if (minGrade !== null && (minGrade < 1 || minGrade > 12)) return "Класс «с» — от 1 до 12";
+  if (maxGrade !== null && (maxGrade < 1 || maxGrade > 12)) return "Класс «по» — от 1 до 12";
+  if (minGrade !== null && maxGrade !== null && minGrade > maxGrade) return "Класс «с» больше класса «по»";
+  return null;
+}
+
+router.get("/timeslots", checkRole(VIEWERS), asyncHandler(async (_req, res) => {
+  const slots = await prisma.timeSlot.findMany({ orderBy: [{ startTime: "asc" }, { number: "asc" }] });
+  return res.json(slots.map((ts) => ({ ...ts, gradeLabel: gradeRangeLabel(ts) })));
+}));
+
+router.post("/timeslots", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const error = validateTimeSlotBody(req.body, false);
+  if (error) return res.status(400).json({ error });
+  const { startTime, endTime } = req.body;
+  const exists = await prisma.timeSlot.findFirst({ where: { startTime } });
+  if (exists) return res.status(409).json({ error: `Звонок в ${startTime} уже есть` });
+  const maxNumber = await prisma.timeSlot.aggregate({ _max: { number: true } });
+  const slot = await prisma.timeSlot.create({
+    data: {
+      number: (maxNumber._max.number || 0) + 1,
+      startTime,
+      endTime,
+      minGrade: toNumberOrNull(req.body.minGrade),
+      maxGrade: toNumberOrNull(req.body.maxGrade),
+    },
+  });
+  await renumberTimeSlots();
+  return res.status(201).json(await prisma.timeSlot.findUnique({ where: { id: slot.id } }));
+}));
+
+router.put("/timeslots/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const error = validateTimeSlotBody(req.body, true);
+  if (error) return res.status(400).json({ error });
+  const id = Number(req.params.id);
+  const { startTime, endTime } = req.body;
+  if (startTime) {
+    const clash = await prisma.timeSlot.findFirst({ where: { startTime, id: { not: id } } });
+    if (clash) return res.status(409).json({ error: `Звонок в ${startTime} уже есть` });
+  }
+  await prisma.timeSlot.update({
+    where: { id },
+    data: {
+      ...(startTime && { startTime }),
+      ...(endTime && { endTime }),
+      ...(req.body.minGrade !== undefined && { minGrade: toNumberOrNull(req.body.minGrade) }),
+      ...(req.body.maxGrade !== undefined && { maxGrade: toNumberOrNull(req.body.maxGrade) }),
+    },
+  });
+  await renumberTimeSlots();
+  return res.json(await prisma.timeSlot.findUnique({ where: { id } }));
+}));
+
+router.delete("/timeslots/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const used = await prisma.scheduleSlot.count({ where: { timeSlotId: id } });
+  if (used > 0) {
+    return res.status(400).json({ error: `На этом звонке стоят ${used} уроков. Сначала перенесите или удалите их.` });
+  }
+  await prisma.timeSlot.delete({ where: { id } });
+  await renumberTimeSlots();
+  return res.status(204).send();
+}));
 
 // =====================
 // ПРИВЯЗКА УЧИТЕЛЬ-ПРЕДМЕТ (TeacherSubjects)
 // =====================
 
-// GET /api/schedule/teacher-subjects
-router.get("/teacher-subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (_req, res) => {
+router.get("/teacher-subjects", checkRole(EDITORS), asyncHandler(async (_req, res) => {
+  const links = await prisma.teacherSubject.findMany({ orderBy: { employeeId: "asc" } });
+  return res.json(links);
+}));
+
+router.get("/teacher-subjects/:employeeId", checkRole(VIEWERS), asyncHandler(async (req, res) => {
   const links = await prisma.teacherSubject.findMany({
-    orderBy: { employeeId: "asc" },
+    where: { employeeId: Number(req.params.employeeId) },
   });
   return res.json(links);
-});
+}));
 
-// GET /api/schedule/teacher-subjects/:employeeId
-router.get("/teacher-subjects/:employeeId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
-  const { employeeId } = req.params;
-  const links = await prisma.teacherSubject.findMany({
-    where: { employeeId: Number(employeeId) },
-  });
-  return res.json(links);
-});
-
-// POST /api/schedule/teacher-subjects
-router.post("/teacher-subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
+router.post("/teacher-subjects", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { employeeId, subjectId, isPrimary } = req.body;
   if (!employeeId || !subjectId) {
     return res.status(400).json({ error: "ID сотрудника и предмета обязательны" });
@@ -204,23 +236,22 @@ router.post("/teacher-subjects", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), asy
     },
   });
   return res.status(201).json(link);
-});
+}));
 
-// DELETE /api/schedule/teacher-subjects/:id
-router.delete("/teacher-subjects/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  await prisma.teacherSubject.delete({ where: { id: Number(id) } });
+router.delete("/teacher-subjects/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  await prisma.teacherSubject.delete({ where: { id: Number(req.params.id) } });
   return res.status(204).send();
-});
+}));
 
 // =====================
-// СЛОТЫ РАСПИСАНИЯ (ScheduleSlots)
+// УРОКИ (ScheduleSlots)
 // =====================
 
-// GET /api/schedule/slots - все слоты с фильтрами
-router.get("/slots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
+const slotInclude = { timeSlot: true, subject: true, room: true } as const;
+
+// GET /api/schedule/slots - все уроки с фильтрами
+router.get("/slots", checkRole(VIEWERS), asyncHandler(async (req, res) => {
   const { groupId, teacherId, dayOfWeek } = req.query;
-
   const where: any = { isActive: true };
   if (groupId) where.groupId = Number(groupId);
   if (teacherId) where.teacherId = Number(teacherId);
@@ -228,275 +259,106 @@ router.get("/slots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), asyn
 
   const slots = await prisma.scheduleSlot.findMany({
     where,
-    include: {
-      timeSlot: true,
-      subject: true,
-      room: true,
-    },
-    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
+    include: slotInclude,
+    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
   });
   return res.json(slots);
-});
+}));
 
-// GET /api/schedule/grid/:groupId - расписание для класса в виде сетки
-router.get("/grid/:groupId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
-  const { groupId } = req.params;
+const teacherShortName = (t: { firstName: string; lastName: string }) =>
+  `${t.lastName} ${t.firstName ? `${t.firstName[0]}.` : ""}`.trim();
 
+// GET /api/schedule/grid/:groupId - расписание класса: день (1..5) → номер звонка → урок
+router.get("/grid/:groupId", checkRole(VIEWERS), asyncHandler(async (req, res) => {
   const slots = await prisma.scheduleSlot.findMany({
-    where: { groupId: Number(groupId), isActive: true, dayOfWeek: { lte: 5 } },
-    include: {
-      timeSlot: true,
-      subject: true,
-      room: true,
-    },
-    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
+    where: { groupId: Number(req.params.groupId), isActive: true, dayOfWeek: { lte: 5 } },
+    include: slotInclude,
+    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
   });
 
-  // Получаем информацию об учителях (только если teacherId задан)
   const teacherIds = [...new Set(slots.map((s) => s.teacherId).filter((id): id is number => typeof id === "number"))];
-  const teachers = teacherIds.length > 0 ? await prisma.employee.findMany({
-    where: { id: { in: teacherIds } },
-    select: { id: true, firstName: true, lastName: true },
-  }) : [];
-  const teacherMap = Object.fromEntries(teachers.map((t) => [t.id, t]));
+  const teachers = teacherIds.length
+    ? await prisma.employee.findMany({
+        where: { id: { in: teacherIds } },
+        select: { id: true, firstName: true, lastName: true },
+      })
+    : [];
+  const teacherMap = new Map(teachers.map((t) => [t.id, t]));
 
-  // Формируем сетку: dayOfWeek (1..5 Пн-Пт) -> timeSlotNumber -> slot
-  const grid: Record<number, Record<number, any>> = {};
-  for (let day = 1; day <= 5; day++) {
-    grid[day] = {};
-  }
-
+  const grid: Record<number, Record<number, any>> = { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} };
   for (const slot of slots) {
-    if (!grid[slot.dayOfWeek]) continue;
-    const teacher = slot.teacherId ? teacherMap[slot.teacherId] : null;
+    const teacher = slot.teacherId ? teacherMap.get(slot.teacherId) : null;
     grid[slot.dayOfWeek][slot.timeSlot.number] = {
       ...slot,
-      teacherName: teacher ? `${teacher.lastName} ${teacher.firstName[0]}.` : "",
+      teacherName: teacher ? teacherShortName(teacher) : "",
     };
   }
-
   return res.json(grid);
-});
+}));
 
-// GET /api/schedule/teachers - список всех учителей и сотрудников, назначенных на уроки/предметы
-router.get("/teachers", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
-  try {
-    // 1. Собираем ID всех сотрудников, которые назначены в расписании (ScheduleSlot)
-    const slotTeachers = await prisma.scheduleSlot.findMany({
-      where: { teacherId: { not: null } },
-      select: { teacherId: true },
-      distinct: ["teacherId"],
-    });
+// GET /api/schedule/teachers - учителя и сотрудники, назначенные на уроки/предметы
+router.get("/teachers", checkRole(VIEWERS), asyncHandler(async (_req, res) => {
+  const [slotTeachers, subjectTeachers, groupTeachers] = await Promise.all([
+    prisma.scheduleSlot.findMany({ where: { teacherId: { not: null } }, select: { teacherId: true }, distinct: ["teacherId"] }),
+    prisma.teacherSubject.findMany({ select: { employeeId: true }, distinct: ["employeeId"] }),
+    prisma.group.findMany({ where: { teacherId: { not: null } }, select: { teacherId: true }, distinct: ["teacherId"] }),
+  ]);
 
-    // 2. Собираем ID всех сотрудников, привязанных к предметам (TeacherSubject)
-    const subjectTeachers = await prisma.teacherSubject.findMany({
-      select: { employeeId: true },
-      distinct: ["employeeId"],
-    });
+  const assignedIds = [
+    ...new Set([
+      ...slotTeachers.map((s) => s.teacherId!).filter(Boolean),
+      ...subjectTeachers.map((s) => s.employeeId).filter(Boolean),
+      ...groupTeachers.map((g) => g.teacherId!).filter(Boolean),
+    ]),
+  ];
 
-    // 3. Собираем ID всех сотрудников, назначенных классными руководителями (Group)
-    const groupTeachers = await prisma.group.findMany({
-      where: { teacherId: { not: null } },
-      select: { teacherId: true },
-      distinct: ["teacherId"],
-    });
+  // Учителя по должности/роли плюс все, кто уже назначен в расписании, даже с другой должностью
+  const teachers = await prisma.employee.findMany({
+    where: {
+      status: { not: "ARCHIVED" },
+      fireDate: null,
+      OR: [
+        { user: { role: "TEACHER" } },
+        { position: { contains: "учитель", mode: "insensitive" } },
+        { position: { contains: "педагог", mode: "insensitive" } },
+        { position: { contains: "преподаватель", mode: "insensitive" } },
+        ...(assignedIds.length > 0 ? [{ id: { in: assignedIds } }] : []),
+      ],
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      middleName: true,
+      position: true,
+      user: { select: { role: true } },
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
 
-    const assignedIds = [
-      ...new Set([
-        ...slotTeachers.map((s) => s.teacherId!).filter(Boolean),
-        ...subjectTeachers.map((s) => s.employeeId).filter(Boolean),
-        ...groupTeachers.map((g) => g.teacherId!).filter(Boolean),
-      ]),
-    ];
+  return res.json(teachers);
+}));
 
-    // 4. Запрашиваем всех сотрудников:
-    // - учителей по должности или роли TEACHER
-    // - ПЛЮС всех сотрудников, назначенных учителями в расписании/предметах/классах (даже если у них другая должность, напр. Директор)
-    const teachers = await prisma.employee.findMany({
-      where: {
-        status: { not: "ARCHIVED" },
-        fireDate: null,
-        OR: [
-          { user: { role: "TEACHER" } },
-          { position: { contains: "учитель", mode: "insensitive" } },
-          { position: { contains: "педагог", mode: "insensitive" } },
-          { position: { contains: "преподаватель", mode: "insensitive" } },
-          ...(assignedIds.length > 0 ? [{ id: { in: assignedIds } }] : []),
-        ],
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        middleName: true,
-        position: true,
-        user: {
-          select: { role: true },
-        },
-      },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-    });
-
-    return res.json(teachers);
-  } catch (error) {
-    console.error("Error fetching schedule teachers:", error);
-    return res.status(500).json({ error: "Failed to fetch schedule teachers" });
-  }
-});
-
-// GET /api/schedule/teacher-grid/:teacherId - расписание для учителя
-router.get("/teacher-grid/:teacherId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
-  const { teacherId } = req.params;
-
+// GET /api/schedule/teacher-grid/:teacherId - расписание учителя
+router.get("/teacher-grid/:teacherId", checkRole(VIEWERS), asyncHandler(async (req, res) => {
   const slots = await prisma.scheduleSlot.findMany({
-    where: { teacherId: Number(teacherId), isActive: true, dayOfWeek: { lte: 5 } },
-    include: {
-      timeSlot: true,
-      subject: true,
-      room: true,
-    },
-    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
+    where: { teacherId: Number(req.params.teacherId), isActive: true, dayOfWeek: { lte: 5 } },
+    include: slotInclude,
+    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
   });
 
-  // Получаем информацию о классах
   const groupIds = [...new Set(slots.map((s) => s.groupId))];
-  const groups = await prisma.group.findMany({
-    where: { id: { in: groupIds } },
-    select: { id: true, name: true },
-  });
-  const groupMap = Object.fromEntries(groups.map((g) => [g.id, g]));
+  const groups = await prisma.group.findMany({ where: { id: { in: groupIds } }, select: { id: true, name: true } });
+  const groupMap = new Map(groups.map((g) => [g.id, g]));
 
-  // Формируем сетку (1..5 Пн-Пт)
-  const grid: Record<number, Record<number, any>> = {};
-  for (let day = 1; day <= 5; day++) {
-    grid[day] = {};
-  }
-
+  const grid: Record<number, Record<number, any[]>> = { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} };
   for (const slot of slots) {
-    if (!grid[slot.dayOfWeek]) continue;
-    const group = groupMap[slot.groupId];
     const key = slot.timeSlot.number;
-    
-    // Учитель может вести несколько уроков в один слот (разные классы)
-    if (!grid[slot.dayOfWeek][key]) {
-      grid[slot.dayOfWeek][key] = [];
-    }
-    grid[slot.dayOfWeek][key].push({
-      ...slot,
-      groupName: group ? group.name : "—",
-    });
+    // Учитель может вести совместный урок у нескольких классов в одно время
+    (grid[slot.dayOfWeek][key] ||= []).push({ ...slot, groupName: groupMap.get(slot.groupId)?.name || "—" });
   }
-
   return res.json(grid);
-});
-
-// POST /api/schedule/slots - создать слот
-router.post("/slots", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, notes } = req.body;
-
-  if (!dayOfWeek || !timeSlotId || !groupId || !subjectId) {
-    return res.status(400).json({
-      error: "День недели, урок, класс и предмет обязательны",
-    });
-  }
-
-  // Проверка конфликтов (только если учитель указан)
-  const conflicts = await checkConflicts({
-    dayOfWeek: Number(dayOfWeek),
-    timeSlotId: Number(timeSlotId),
-    groupId: Number(groupId),
-    teacherId: teacherId ? Number(teacherId) : undefined,
-    roomId: roomId ? Number(roomId) : undefined,
-  });
-
-  if (conflicts.length > 0) {
-    return res.status(409).json({
-      error: "Обнаружены конфликты в расписании",
-      conflicts,
-    });
-  }
-
-  const slot = await prisma.scheduleSlot.create({
-    data: {
-      dayOfWeek: Number(dayOfWeek),
-      timeSlotId: Number(timeSlotId),
-      groupId: Number(groupId),
-      subjectId: Number(subjectId),
-      teacherId: teacherId ? Number(teacherId) : null,
-      roomId: roomId ? Number(roomId) : null,
-      notes,
-    },
-    include: {
-      timeSlot: true,
-      subject: true,
-      room: true,
-    },
-  });
-
-  return res.status(201).json(slot);
-});
-
-// PUT /api/schedule/slots/:id
-router.put("/slots/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, notes, isActive } = req.body;
-
-  // Проверка конфликтов (исключая текущий слот)
-  if (dayOfWeek || timeSlotId || teacherId || roomId) {
-    const currentSlot = await prisma.scheduleSlot.findUnique({ where: { id: Number(id) } });
-    if (!currentSlot) {
-      return res.status(404).json({ error: "Слот не найден" });
-    }
-
-    const tId = teacherId !== undefined ? (teacherId ? Number(teacherId) : undefined) : currentSlot.teacherId ?? undefined;
-
-    const conflicts = await checkConflicts(
-      {
-        dayOfWeek: Number(dayOfWeek ?? currentSlot.dayOfWeek),
-        timeSlotId: Number(timeSlotId ?? currentSlot.timeSlotId),
-        groupId: Number(groupId ?? currentSlot.groupId),
-        teacherId: tId,
-        roomId: roomId !== undefined ? (roomId ? Number(roomId) : undefined) : currentSlot.roomId ?? undefined,
-      },
-      Number(id)
-    );
-
-  if (conflicts.length > 0) {
-    return res.status(409).json({
-      error: "Обнаружены конфликты в расписании",
-      conflicts,
-    });
-  }
-}
-
-  const slot = await prisma.scheduleSlot.update({
-    where: { id: Number(id) },
-    data: {
-      ...(dayOfWeek !== undefined && { dayOfWeek: Number(dayOfWeek) }),
-      ...(timeSlotId !== undefined && { timeSlotId: Number(timeSlotId) }),
-      ...(groupId !== undefined && { groupId: Number(groupId) }),
-      ...(subjectId !== undefined && { subjectId: Number(subjectId) }),
-      ...(teacherId !== undefined && { teacherId: teacherId ? Number(teacherId) : null }),
-      ...(roomId !== undefined && { roomId: roomId ? Number(roomId) : null }),
-      ...(notes !== undefined && { notes }),
-      ...(isActive !== undefined && { isActive }),
-    },
-    include: {
-      timeSlot: true,
-      subject: true,
-      room: true,
-    },
-  });
-
-  return res.json(slot);
-});
-
-// DELETE /api/schedule/slots/:id
-router.delete("/slots/:id", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { id } = req.params;
-  await prisma.scheduleSlot.delete({ where: { id: Number(id) } });
-  return res.status(204).send();
-});
+}));
 
 // =====================
 // ПРОВЕРКА КОНФЛИКТОВ
@@ -506,52 +368,59 @@ interface ConflictCheckParams {
   dayOfWeek: number;
   timeSlotId: number;
   groupId: number;
+  subjectId?: number | null;
   teacherId?: number | null;
-  roomId?: number;
+  roomId?: number | null;
 }
 
 interface Conflict {
-  type: "teacher" | "room" | "group";
+  type: "teacher" | "room" | "group" | "period";
   message: string;
   slotId: number;
 }
 
 async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: number): Promise<Conflict[]> {
-  const { dayOfWeek, timeSlotId, groupId, teacherId, roomId } = params;
+  const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId } = params;
   const conflicts: Conflict[] = [];
 
-  const baseWhere = {
-    dayOfWeek,
-    timeSlotId,
-    isActive: true,
-    ...(excludeSlotId && { id: { not: excludeSlotId } }),
-  };
+  const [group, timeSlot] = await Promise.all([
+    prisma.group.findUnique({ where: { id: groupId }, select: { id: true, name: true, grade: true } }),
+    prisma.timeSlot.findUnique({ where: { id: timeSlotId } }),
+  ]);
+  const grade = gradeOfGroup(group);
 
-  // 1. Проверка: учитель уже занят в это время (если учитель указан)
-  if (teacherId) {
-    const teacherConflict = await prisma.scheduleSlot.findFirst({
-      where: { ...baseWhere, teacherId },
-      include: { subject: true, room: true },
+  // 0. Звонок не действует для этого класса (например 12:45 у 1–4 классов — обед)
+  if (timeSlot && !periodAppliesToGrade(timeSlot, grade)) {
+    conflicts.push({
+      type: "period",
+      message: `Звонок ${timeSlot.startTime}–${timeSlot.endTime} ${gradeRangeLabel(timeSlot)}: у ${group?.name || "класса"} в это время перерыв`,
+      slotId: 0,
     });
-    if (teacherConflict) {
-      const teacher = await prisma.employee.findUnique({
-        where: { id: teacherId },
-        select: { firstName: true, lastName: true },
-      });
-      const group = await prisma.group.findUnique({ where: { id: teacherConflict.groupId } });
-      conflicts.push({
-        type: "teacher",
-        message: `Учитель ${teacher?.lastName} ${teacher?.firstName} уже ведёт урок в классе ${group?.name || teacherConflict.groupId}`,
-        slotId: teacherConflict.id,
-      });
-    }
   }
 
-  // 2. Проверка: класс уже занят в это время
-  const groupConflict = await prisma.scheduleSlot.findFirst({
-    where: { ...baseWhere, groupId },
+  const sameTime = await prisma.scheduleSlot.findMany({
+    where: {
+      dayOfWeek,
+      timeSlotId,
+      isActive: true,
+      ...(excludeSlotId && { id: { not: excludeSlotId } }),
+    },
     include: { subject: true },
   });
+  const otherGroups = await prisma.group.findMany({
+    where: { id: { in: [...new Set(sameTime.map((s) => s.groupId))] } },
+    select: { id: true, name: true, grade: true },
+  });
+  const groupById = new Map(otherGroups.map((g) => [g.id, g]));
+  const joint = (other: (typeof sameTime)[0]) =>
+    subjectId != null &&
+    isJointLesson(
+      { groupGrade: grade, subjectId, roomId: roomId ?? null },
+      { groupGrade: gradeOfGroup(groupById.get(other.groupId)), subjectId: other.subjectId, roomId: other.roomId }
+    );
+
+  // 1. Класс уже занят в это время
+  const groupConflict = sameTime.find((s) => s.groupId === groupId);
   if (groupConflict) {
     conflicts.push({
       type: "group",
@@ -560,18 +429,30 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
     });
   }
 
-  // 3. Проверка: кабинет занят (если указан)
+  // 2. Учитель уже ведёт другой урок (совместный урок — не конфликт)
+  if (teacherId) {
+    const teacherConflict = sameTime.find((s) => s.teacherId === teacherId && s.groupId !== groupId && !joint(s));
+    if (teacherConflict) {
+      const teacher = await prisma.employee.findUnique({
+        where: { id: teacherId },
+        select: { firstName: true, lastName: true },
+      });
+      conflicts.push({
+        type: "teacher",
+        message: `Учитель ${teacher?.lastName ?? ""} ${teacher?.firstName ?? ""} уже ведёт ${teacherConflict.subject.name} в классе ${groupById.get(teacherConflict.groupId)?.name || teacherConflict.groupId}`.replace(/\s+/g, " "),
+        slotId: teacherConflict.id,
+      });
+    }
+  }
+
+  // 3. Кабинет занят другим уроком (совместный урок — не конфликт)
   if (roomId) {
-    const roomConflict = await prisma.scheduleSlot.findFirst({
-      where: { ...baseWhere, roomId },
-      include: { subject: true },
-    });
+    const roomConflict = sameTime.find((s) => s.roomId === roomId && s.groupId !== groupId && !joint(s));
     if (roomConflict) {
       const room = await prisma.room.findUnique({ where: { id: roomId } });
-      const group = await prisma.group.findUnique({ where: { id: roomConflict.groupId } });
       conflicts.push({
         type: "room",
-        message: `Кабинет ${room?.name || roomId} занят классом ${group?.name || roomConflict.groupId}`,
+        message: `Кабинет ${room?.name || roomId} занят классом ${groupById.get(roomConflict.groupId)?.name || roomConflict.groupId}`,
         slotId: roomConflict.id,
       });
     }
@@ -580,162 +461,246 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
   return conflicts;
 }
 
-// GET /api/schedule/check-conflicts - проверить конфликты без сохранения
-router.post("/check-conflicts", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { dayOfWeek, timeSlotId, groupId, teacherId, roomId, excludeSlotId } = req.body;
+// POST /api/schedule/slots - создать урок
+router.post("/slots", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, notes } = req.body;
+  if (!dayOfWeek || !timeSlotId || !groupId || !subjectId) {
+    return res.status(400).json({ error: "День недели, урок, класс и предмет обязательны" });
+  }
 
+  const conflicts = await checkConflicts({
+    dayOfWeek: Number(dayOfWeek),
+    timeSlotId: Number(timeSlotId),
+    groupId: Number(groupId),
+    subjectId: Number(subjectId),
+    teacherId: toNumberOrNull(teacherId),
+    roomId: toNumberOrNull(roomId),
+  });
+  if (conflicts.length > 0) {
+    return res.status(409).json({ error: "Обнаружены конфликты в расписании", conflicts });
+  }
+
+  const slot = await prisma.scheduleSlot.create({
+    data: {
+      dayOfWeek: Number(dayOfWeek),
+      timeSlotId: Number(timeSlotId),
+      groupId: Number(groupId),
+      subjectId: Number(subjectId),
+      teacherId: toNumberOrNull(teacherId),
+      roomId: toNumberOrNull(roomId),
+      notes: notes ? String(notes).trim() || null : null,
+    },
+    include: slotInclude,
+  });
+  return res.status(201).json(slot);
+}));
+
+// PUT /api/schedule/slots/:id
+router.put("/slots/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, notes, isActive } = req.body;
+
+  const currentSlot = await prisma.scheduleSlot.findUnique({ where: { id } });
+  if (!currentSlot) {
+    return res.status(404).json({ error: "Урок не найден" });
+  }
+
+  const conflicts = await checkConflicts(
+    {
+      dayOfWeek: Number(dayOfWeek ?? currentSlot.dayOfWeek),
+      timeSlotId: Number(timeSlotId ?? currentSlot.timeSlotId),
+      groupId: Number(groupId ?? currentSlot.groupId),
+      subjectId: Number(subjectId ?? currentSlot.subjectId),
+      teacherId: teacherId !== undefined ? toNumberOrNull(teacherId) : currentSlot.teacherId,
+      roomId: roomId !== undefined ? toNumberOrNull(roomId) : currentSlot.roomId,
+    },
+    id
+  );
+  if (conflicts.length > 0) {
+    return res.status(409).json({ error: "Обнаружены конфликты в расписании", conflicts });
+  }
+
+  const slot = await prisma.scheduleSlot.update({
+    where: { id },
+    data: {
+      ...(dayOfWeek !== undefined && { dayOfWeek: Number(dayOfWeek) }),
+      ...(timeSlotId !== undefined && { timeSlotId: Number(timeSlotId) }),
+      ...(groupId !== undefined && { groupId: Number(groupId) }),
+      ...(subjectId !== undefined && { subjectId: Number(subjectId) }),
+      ...(teacherId !== undefined && { teacherId: toNumberOrNull(teacherId) }),
+      ...(roomId !== undefined && { roomId: toNumberOrNull(roomId) }),
+      ...(notes !== undefined && { notes: notes ? String(notes).trim() || null : null }),
+      ...(isActive !== undefined && { isActive: Boolean(isActive) }),
+    },
+    include: slotInclude,
+  });
+  return res.json(slot);
+}));
+
+// DELETE /api/schedule/slots/:id
+router.delete("/slots/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  await prisma.scheduleSlot.delete({ where: { id: Number(req.params.id) } });
+  return res.status(204).send();
+}));
+
+// POST /api/schedule/check-conflicts - проверить конфликты без сохранения
+router.post("/check-conflicts", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, excludeSlotId } = req.body;
   const conflicts = await checkConflicts(
     {
       dayOfWeek: Number(dayOfWeek),
       timeSlotId: Number(timeSlotId),
       groupId: Number(groupId),
-      teacherId: teacherId ? Number(teacherId) : undefined,
-      roomId: roomId ? Number(roomId) : undefined,
+      subjectId: toNumberOrNull(subjectId),
+      teacherId: toNumberOrNull(teacherId),
+      roomId: toNumberOrNull(roomId),
     },
     excludeSlotId ? Number(excludeSlotId) : undefined
   );
-
   return res.json({ conflicts, hasConflicts: conflicts.length > 0 });
-});
+}));
 
-// GET /api/schedule/all-conflicts - найти все конфликты в расписании
-router.get("/all-conflicts", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (_req, res) => {
-  const allSlots = await prisma.scheduleSlot.findMany({
-    where: { isActive: true },
-    include: { timeSlot: true, subject: true, room: true },
-    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { number: "asc" } }],
-  });
+// GET /api/schedule/all-conflicts - все конфликты в расписании
+router.get("/all-conflicts", checkRole(EDITORS), asyncHandler(async (_req, res) => {
+  const [allSlots, groups, employees, rooms] = await Promise.all([
+    prisma.scheduleSlot.findMany({
+      where: { isActive: true },
+      include: { timeSlot: true, subject: true },
+      orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
+    }),
+    prisma.group.findMany({ select: { id: true, name: true, grade: true } }),
+    prisma.employee.findMany({ select: { id: true, firstName: true, lastName: true } }),
+    prisma.room.findMany({ select: { id: true, name: true } }),
+  ]);
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  const employeeById = new Map(employees.map((e) => [e.id, e]));
+  const roomById = new Map(rooms.map((r) => [r.id, r]));
+  type SlotRow = (typeof allSlots)[0];
 
   const conflicts: Array<{
     type: string;
     dayOfWeek: number;
     timeSlot: number;
+    timeRange: string;
     slots: number[];
     message: string;
   }> = [];
 
-  // Группируем по день+слот
-  const grouped: Record<string, typeof allSlots> = {};
+  // Урок на звонке, который не действует для класса (например у 1–4 в 12:45)
+  for (const slot of allSlots) {
+    const group = groupById.get(slot.groupId);
+    if (!periodAppliesToGrade(slot.timeSlot, gradeOfGroup(group))) {
+      conflicts.push({
+        type: "period",
+        dayOfWeek: slot.dayOfWeek,
+        timeSlot: slot.timeSlot.number,
+        timeRange: `${slot.timeSlot.startTime}–${slot.timeSlot.endTime}`,
+        slots: [slot.id],
+        message: `${group?.name}: урок «${slot.subject.name}» стоит на звонке ${gradeRangeLabel(slot.timeSlot)} — у класса в это время перерыв`,
+      });
+    }
+  }
+
+  const grouped = new Map<string, SlotRow[]>();
   for (const slot of allSlots) {
     const key = `${slot.dayOfWeek}-${slot.timeSlotId}`;
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(slot);
+    grouped.set(key, [...(grouped.get(key) || []), slot]);
   }
 
-  // Проверяем каждую группу на конфликты
-  for (const [key, slots] of Object.entries(grouped)) {
-    const [dayOfWeek, timeSlotId] = key.split("-").map(Number);
-
-    // Проверка учителей
-    const teacherGroups: Record<number, typeof allSlots> = {};
+  // Делит уроки на группы совместных уроков; конфликт — если групп больше одной
+  const splitByJoint = (slots: SlotRow[]) => {
+    const clusters: SlotRow[][] = [];
     for (const slot of slots) {
-      if (!slot.teacherId) continue;
-      if (!teacherGroups[slot.teacherId]) teacherGroups[slot.teacherId] = [];
-      teacherGroups[slot.teacherId].push(slot);
+      const lesson = { groupGrade: gradeOfGroup(groupById.get(slot.groupId)), subjectId: slot.subjectId, roomId: slot.roomId };
+      const cluster = clusters.find((c) =>
+        isJointLesson(lesson, { groupGrade: gradeOfGroup(groupById.get(c[0].groupId)), subjectId: c[0].subjectId, roomId: c[0].roomId })
+      );
+      if (cluster) cluster.push(slot);
+      else clusters.push([slot]);
     }
-    for (const [teacherId, teacherSlots] of Object.entries(teacherGroups)) {
-      if (teacherSlots.length > 1) {
-        const teacher = await prisma.employee.findUnique({
-          where: { id: Number(teacherId) },
-          select: { firstName: true, lastName: true },
-        });
-        const groups = await prisma.group.findMany({
-          where: { id: { in: teacherSlots.map((s) => s.groupId) } },
-        });
+    return clusters;
+  };
+  const names = (slots: SlotRow[]) => slots.map((s) => groupById.get(s.groupId)?.name || s.groupId).join(", ");
+
+  for (const slots of grouped.values()) {
+    const { dayOfWeek, timeSlot } = slots[0];
+    const base = {
+      dayOfWeek,
+      timeSlot: timeSlot.number,
+      timeRange: `${timeSlot.startTime}–${timeSlot.endTime}`,
+    };
+
+    const byTeacher = new Map<number, SlotRow[]>();
+    const byRoom = new Map<number, SlotRow[]>();
+    for (const slot of slots) {
+      if (slot.teacherId) byTeacher.set(slot.teacherId, [...(byTeacher.get(slot.teacherId) || []), slot]);
+      if (slot.roomId) byRoom.set(slot.roomId, [...(byRoom.get(slot.roomId) || []), slot]);
+    }
+
+    for (const [teacherId, teacherSlots] of byTeacher) {
+      if (splitByJoint(teacherSlots).length > 1) {
+        const t = employeeById.get(teacherId);
         conflicts.push({
+          ...base,
           type: "teacher",
-          dayOfWeek,
-          timeSlot: slots[0].timeSlot.number,
           slots: teacherSlots.map((s) => s.id),
-          message: `${teacher?.lastName} ${teacher?.firstName} назначен(а) в ${teacherSlots.length} классах одновременно: ${groups.map((g) => g.name).join(", ")}`,
+          message: `${t?.lastName ?? ""} ${t?.firstName ?? ""} назначен(а) на разные уроки одновременно: ${names(teacherSlots)}`.trim(),
         });
       }
     }
-
-    // Проверка кабинетов
-    const roomGroups: Record<number, typeof allSlots> = {};
-    for (const slot of slots) {
-      if (slot.roomId) {
-        if (!roomGroups[slot.roomId]) roomGroups[slot.roomId] = [];
-        roomGroups[slot.roomId].push(slot);
-      }
-    }
-    for (const [roomId, roomSlots] of Object.entries(roomGroups)) {
-      if (roomSlots.length > 1) {
-        const room = await prisma.room.findUnique({ where: { id: Number(roomId) } });
-        const groups = await prisma.group.findMany({
-          where: { id: { in: roomSlots.map((s) => s.groupId) } },
-        });
+    for (const [roomId, roomSlots] of byRoom) {
+      if (splitByJoint(roomSlots).length > 1) {
         conflicts.push({
+          ...base,
           type: "room",
-          dayOfWeek,
-          timeSlot: slots[0].timeSlot.number,
           slots: roomSlots.map((s) => s.id),
-          message: `Кабинет ${room?.name} назначен ${roomSlots.length} классам одновременно: ${groups.map((g) => g.name).join(", ")}`,
+          message: `Кабинет ${roomById.get(roomId)?.name ?? roomId} занят разными уроками одновременно: ${names(roomSlots)}`,
         });
       }
     }
   }
 
+  conflicts.sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.timeRange.localeCompare(b.timeRange));
   return res.json(conflicts);
-});
+}));
 
 // GET /api/schedule/teacher-load/:teacherId - нагрузка учителя
-router.get("/teacher-load/:teacherId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  const { teacherId } = req.params;
-
+router.get("/teacher-load/:teacherId", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const slots = await prisma.scheduleSlot.findMany({
-    where: { teacherId: Number(teacherId), isActive: true },
+    where: { teacherId: Number(req.params.teacherId), isActive: true },
     include: { timeSlot: true, subject: true },
   });
 
-  // Подсчёт уроков по предметам
   const bySubject: Record<string, number> = {};
-  for (const slot of slots) {
-    bySubject[slot.subject.name] = (bySubject[slot.subject.name] || 0) + 1;
-  }
-
-  // Подсчёт уроков по дням
   const byDay: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
   for (const slot of slots) {
-    byDay[slot.dayOfWeek]++;
+    bySubject[slot.subject.name] = (bySubject[slot.subject.name] || 0) + 1;
+    byDay[slot.dayOfWeek] = (byDay[slot.dayOfWeek] || 0) + 1;
   }
 
-  return res.json({
-    totalLessons: slots.length,
-    bySubject,
-    byDay,
-    lessonsPerWeek: slots.length,
-  });
-});
+  return res.json({ totalLessons: slots.length, bySubject, byDay, lessonsPerWeek: slots.length });
+}));
 
 // ====================================================
 // АВТОМАТИЧЕСКАЯ ГЕНЕРАЦИЯ РАСПИСАНИЯ (CP-SAT Solver API)
 // ====================================================
 
 // 1. POST /api/schedule/generate - Запуск асинхронной задачи генерации
-router.post("/generate", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
-  try {
-    const jobId = await scheduleSolverService.startGenerateJob(req.body);
-    return res.status(202).json({
-      jobId,
-      status: "PENDING",
-      message: "Задача автоматической генерации расписания через CP-SAT Solver успешно запущена.",
-    });
-  } catch (error: any) {
-    return res.status(500).json({ error: error.message || "Ошибка при запуске генерации расписания" });
-  }
-});
+router.post("/generate", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const jobId = await scheduleSolverService.startGenerateJob(req.body);
+  return res.status(202).json({
+    jobId,
+    status: "PENDING",
+    message: "Задача автоматической генерации расписания через CP-SAT Solver успешно запущена.",
+  });
+}));
 
 // 2. GET /api/schedule/jobs/:jobId - Получение статуса и результатов задачи
-router.get("/jobs/:jobId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
-  const { jobId } = req.params;
-  const job = scheduleSolverService.getJob(jobId);
-
+router.get("/jobs/:jobId", checkRole(VIEWERS), asyncHandler(async (req, res) => {
+  const job = scheduleSolverService.getJob(req.params.jobId);
   if (!job) {
-    return res.status(404).json({ error: `Задача с ID '${jobId}' не найдена` });
+    return res.status(404).json({ error: `Задача с ID '${req.params.jobId}' не найдена` });
   }
-
   return res.json({
     jobId: job.id,
     status: job.status,
@@ -747,163 +712,135 @@ router.get("/jobs/:jobId", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"])
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   });
-});
+}));
 
 // 3. POST /api/schedule/apply - Применение сгенерированного черновика в рабочую БД
-router.post("/apply", checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]), async (req, res) => {
+router.post("/apply", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { jobId, solution } = req.body;
   try {
     const result = await scheduleSolverService.applySchedule(jobId, solution);
     return res.json({
       success: true,
       appliedCount: result.appliedCount,
-      message: `Успешно сохранено ${result.appliedCount} слотов расписания в базу данных ERP.`,
+      message: `Успешно сохранено ${result.appliedCount} уроков расписания в базу данных ERP.`,
     });
   } catch (error: any) {
     return res.status(400).json({ error: error.message || "Ошибка при применении расписания" });
   }
-});
+}));
 
 // 4. POST /api/schedule/validate-move - Мгновенная онлайн-проверка Drag-and-Drop перетаскивания
-router.post("/validate-move", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
+router.post("/validate-move", checkRole(VIEWERS), asyncHandler(async (req, res) => {
   const { slotId, groupId, teacherId, roomId, dayOfWeek, timeSlotId, teacherAvailability, roomAvailability } = req.body;
-
   if (!groupId || !teacherId || !dayOfWeek || !timeSlotId) {
     return res.status(400).json({
       error: "Параметры groupId, teacherId, dayOfWeek и timeSlotId являются обязательными",
     });
   }
-
-  try {
-    const validation = await scheduleSolverService.validateMove({
-      slotId,
-      groupId: Number(groupId),
-      teacherId: Number(teacherId),
-      roomId: roomId ? Number(roomId) : null,
-      dayOfWeek: Number(dayOfWeek),
-      timeSlotId: Number(timeSlotId),
-      teacherAvailability,
-      roomAvailability,
-    });
-
-    return res.json(validation);
-  } catch (error: any) {
-    return res.status(500).json({ error: error.message || "Ошибка при валидации перемещения" });
-  }
-});
+  const validation = await scheduleSolverService.validateMove({
+    slotId,
+    groupId: Number(groupId),
+    teacherId: Number(teacherId),
+    roomId: roomId ? Number(roomId) : null,
+    dayOfWeek: Number(dayOfWeek),
+    timeSlotId: Number(timeSlotId),
+    teacherAvailability,
+    roomAvailability,
+  });
+  return res.json(validation);
+}));
 
 // =====================
 // ИМПОРТ И ЭКСПОРТ РАСПИСАНИЯ
 // =====================
 
 // GET /api/schedule/export - Экспорт всей сетки расписания (Excel или CSV)
-router.get("/export", checkRole(["DIRECTOR", "DEPUTY", "ADMIN", "TEACHER"]), async (req, res) => {
-  try {
-    const format = (req.query.format as string)?.toLowerCase() || "xlsx";
-    const dateStr = new Date().toISOString().split("T")[0];
+router.get("/export", checkRole(VIEWERS), asyncHandler(async (req, res) => {
+  const format = (req.query.format as string)?.toLowerCase() || "xlsx";
+  const dateStr = new Date().toISOString().split("T")[0];
 
-    if (format === "csv") {
-      const csvData = await ScheduleImportExportService.exportToCsv();
-      res.setHeader("Content-Type", "text/csv; charset=utf-8");
-      res.setHeader("Content-Disposition", `attachment; filename="mezon-schedule-${dateStr}.csv"`);
-      return res.send("\uFEFF" + csvData); // BOM для корректного открытия кириллицы в Excel
-    }
-
-    const excelBuffer = await ScheduleImportExportService.exportToExcel();
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", `attachment; filename="mezon-schedule-${dateStr}.xlsx"`);
-    return res.send(excelBuffer);
-  } catch (error: any) {
-    console.error("Schedule export error:", error);
-    return res.status(500).json({ error: error.message || "Ошибка при экспорте расписания" });
+  if (format === "csv") {
+    const csvData = await ScheduleImportExportService.exportToCsv();
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="mezon-schedule-${dateStr}.csv"`);
+    return res.send("﻿" + csvData); // BOM для корректного открытия кириллицы в Excel
   }
-});
 
-// POST /api/schedule/import/preview - Загрузка и расчет Diff изменений (ТОЛЬКО ЗАВУЧ И ВЫШЕ)
+  const excelBuffer = await ScheduleImportExportService.exportToExcel();
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="mezon-schedule-${dateStr}.xlsx"`);
+  return res.send(excelBuffer);
+}));
+
+// POST /api/schedule/import/preview - Загрузка файла и сравнение с текущим расписанием (завуч и выше)
 router.post(
   "/import/preview",
-  checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]),
+  checkRole(EDITORS),
   memoryUpload.single("file"),
-  async (req, res) => {
+  asyncHandler(async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "Файл расписания не был передан" });
       }
 
-      const isXlsx =
-        req.file.originalname.toLowerCase().endsWith(".xlsx") ||
-        req.file.originalname.toLowerCase().endsWith(".xls");
+      const lowerName = req.file.originalname.toLowerCase();
+      const isXlsx = lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls");
       let availableSheets: string[] = [];
+      let hiddenSheets: string[] = [];
       let defaultSheet = "";
       if (isXlsx) {
         const sheetInfo = ScheduleImportExportService.getAvailableSheets(req.file.buffer);
         availableSheets = sheetInfo.sheets;
+        hiddenSheets = sheetInfo.hiddenSheets;
         defaultSheet = sheetInfo.defaultSheet;
       }
 
-      const requestedSheet =
-        (req.body?.sheetName as string) || (req.query?.sheetName as string) || defaultSheet;
-
-      // Парсим файл в 2D сетку
-      const grid = ScheduleImportExportService.fileToGrid(
-        req.file.buffer,
-        req.file.originalname,
-        requestedSheet
-      );
-      // Извлекаем уроки
+      const requestedSheet = (req.body?.sheetName as string) || (req.query?.sheetName as string) || defaultSheet;
+      const grid = ScheduleImportExportService.fileToGrid(req.file.buffer, req.file.originalname, requestedSheet);
       const parsedSlots = ScheduleImportExportService.parseGrid(grid);
 
       if (parsedSlots.length === 0) {
         return res.status(400).json({
           error: "В файле (или выбранном листе) не найдено корректных уроков. Проверьте заголовки дней и классов.",
           availableSheets,
+          hiddenSheets,
           selectedSheet: requestedSheet,
         });
       }
 
-      // Вычисляем Diff с текущей БД
       const diffResult = await ScheduleImportExportService.computeDiff(parsedSlots);
-      return res.json({
-        ...diffResult,
-        availableSheets,
-        selectedSheet: requestedSheet,
-      });
+      return res.json({ ...diffResult, availableSheets, hiddenSheets, selectedSheet: requestedSheet });
     } catch (error: any) {
       console.error("Schedule import preview error:", error);
       return res.status(400).json({ error: error.message || "Ошибка при разборе файла расписания" });
     }
-  }
+  })
 );
 
-// POST /api/schedule/import/apply - Подтверждение и применение Diff изменений (ТОЛЬКО ЗАВУЧ И ВЫШЕ)
+// POST /api/schedule/import/apply - Применение импорта (завуч и выше)
 router.post(
   "/import/apply",
-  checkRole(["DIRECTOR", "DEPUTY", "ADMIN"]),
-  async (req, res) => {
-    try {
-      const { diffItems, applyDays } = req.body;
-
-      if (!Array.isArray(diffItems) || diffItems.length === 0) {
-        return res.status(400).json({ error: "Список изменений пуст или некорректен" });
-      }
-
-      const result = await ScheduleImportExportService.applyDiff(
-        diffItems,
-        { applyDays: Array.isArray(applyDays) ? applyDays : undefined },
-        req.user?.id
-      );
-
-      return res.json({
-        success: true,
-        message: `Успешно применено ${result.appliedCount} изменений`,
-        appliedCount: result.appliedCount,
-        affectedDays: result.affectedDays,
-      });
-    } catch (error: any) {
-      console.error("Schedule import apply error:", error);
-      return res.status(500).json({ error: error.message || "Ошибка при сохранении расписания" });
+  checkRole(EDITORS),
+  asyncHandler(async (req, res) => {
+    const { diffItems, applyDays } = req.body;
+    if (!Array.isArray(diffItems) || diffItems.length === 0) {
+      return res.status(400).json({ error: "Список изменений пуст или некорректен" });
     }
-  }
+
+    const result = await ScheduleImportExportService.applyDiff(
+      diffItems,
+      { applyDays: Array.isArray(applyDays) ? applyDays : undefined },
+      req.user?.id
+    );
+
+    return res.json({
+      success: true,
+      message: `Применено изменений: ${result.appliedCount}${result.bellChangedCount ? `, звонков обновлено: ${result.bellChangedCount}` : ""}`,
+      appliedCount: result.appliedCount,
+      bellChangedCount: result.bellChangedCount,
+      affectedDays: result.affectedDays,
+    });
+  })
 );
 
 export default router;

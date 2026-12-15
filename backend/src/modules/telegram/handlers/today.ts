@@ -22,7 +22,7 @@ async function lessonsToday(user: DigestUser, now: Date): Promise<Section | null
   const slots = await prisma.scheduleSlot.findMany({
     where: { teacherId: user.employeeId, dayOfWeek: schoolDayOfWeek(now), isActive: true },
     include: { timeSlot: true, subject: { select: { name: true } }, room: { select: { name: true } } },
-    orderBy: { timeSlot: { number: "asc" } },
+    orderBy: { timeSlot: { startTime: "asc" } },
   });
   if (!slots.length) return null;
 
@@ -36,7 +36,7 @@ async function lessonsToday(user: DigestUser, now: Date): Promise<Section | null
     title: `📚 Уроки (${slots.length})`,
     rows: slots.map(
       (slot) =>
-        `${slot.timeSlot.number}. ${slot.timeSlot.startTime}–${slot.timeSlot.endTime} · ${esc(slot.subject.name)} · ${esc(groupName.get(slot.groupId) ?? "")}${slot.room ? ` · ${esc(slot.room.name)}` : ""}`
+        `${slot.timeSlot.startTime}–${slot.timeSlot.endTime} · ${esc(slot.subject.name)} · ${esc(groupName.get(slot.groupId) ?? "")}${slot.room ? ` · ${esc(slot.room.name)}` : ""}`
     ),
   };
 }

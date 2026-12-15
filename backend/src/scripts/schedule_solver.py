@@ -25,6 +25,7 @@ def solve_schedule(input_data: Dict[str, Any]) -> Dict[str, Any]:
     curriculum = input_data.get("curriculum", [])  # [{"id": 1, "class_id": 1, "subject_id": 10, "teacher_id": 2, "room_id": 101, "hours_per_week": 4}]
     
     teacher_availability = input_data.get("teacher_availability", {})  # "teacherId_day_slot": 0 or 1
+    class_availability = input_data.get("class_availability", {})      # "classId_slot": 0 — звонок не для этого класса
     room_availability = input_data.get("room_availability", {})        # "roomId_day_slot": 0 or 1
     teacher_room_spec = input_data.get("teacher_room_spec", {})        # "teacherId_roomId": 0 or 1
     
@@ -126,6 +127,9 @@ def solve_schedule(input_data: Dict[str, Any]) -> Dict[str, Any]:
             for ts in time_slots:
                 # Check teacher availability mask
                 if teacher_availability.get(f"{t_id}_{d}_{ts}", 1) == 0:
+                    continue
+                # Звонок не действует для класса (например обед у начальной школы)
+                if class_availability.get(f"{item['class_id']}_{ts}", 1) == 0:
                     continue
 
                 for r_id in target_rooms:

@@ -16,6 +16,8 @@ import {
   Layers,
   Sparkles,
   ChevronDown,
+  Clock,
+  UserCheck,
 } from "lucide-react";
 
 export interface DiffItem {
@@ -26,18 +28,37 @@ export interface DiffItem {
   timeRange: string;
   groupName: string;
   status: "ADDED" | "MODIFIED" | "REMOVED" | "UNCHANGED";
+  existingSlotId?: number;
   oldValue?: {
     subjectName: string;
     teacherName?: string;
+    teacherId?: number | null;
     roomName?: string;
+    notes?: string;
   };
   newValue?: {
     subjectName: string;
     teacherName?: string;
+    teacherId?: number | null;
+    teacherSource?: "file" | "current" | "none";
+    teacherHint?: string;
     roomName?: string;
     notes?: string;
   };
 }
+
+export interface BellPeriodChange {
+  number: number;
+  startTime: string;
+  endTime: string;
+  minGrade: number | null;
+  maxGrade: number | null;
+  status: "NEW" | "CHANGED" | "SAME" | "KEPT";
+  old?: { startTime: string; endTime: string; minGrade: number | null; maxGrade: number | null };
+}
+
+const gradeRange = (p: { minGrade: number | null; maxGrade: number | null }) =>
+  p.minGrade == null && p.maxGrade == null ? "все классы" : `${p.minGrade ?? 1}–${p.maxGrade ?? 11} кл.`;
 
 export interface ScheduleDiffResult {
   stats: {
@@ -48,6 +69,13 @@ export interface ScheduleDiffResult {
     unchangedCount: number;
     affectedDays: number[];
     isSingleDay: boolean;
+    bellChangedCount?: number;
+    teachers?: {
+      fromFile: number;
+      fromCurrent: number;
+      missing: number;
+      unmatchedHints: string[];
+    };
   };
   daySummaries: Array<{
     dayOfWeek: number;
@@ -56,7 +84,12 @@ export interface ScheduleDiffResult {
     totalCount: number;
   }>;
   diffItems: DiffItem[];
+  bellSchedule?: {
+    coversAllGrades: boolean;
+    periods: BellPeriodChange[];
+  };
   availableSheets?: string[];
+  hiddenSheets?: string[];
   selectedSheet?: string;
 }
 
@@ -109,7 +142,10 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
   if (!diffResult) return null;
 
   const { stats, daySummaries } = diffResult;
-  const totalChanged = stats.addedCount + stats.modifiedCount + stats.removedCount;
+  const lessonChanges = stats.addedCount + stats.modifiedCount + stats.removedCount;
+  const bellChanges = stats.bellChangedCount ?? 0;
+  const totalChanged = lessonChanges + bellChanges;
+  const hiddenSheets = new Set(diffResult.hiddenSheets || []);
 
   // Названия затронутых дней
   const affectedDayNames = stats.affectedDays
@@ -130,7 +166,7 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
         payload
       );
 
-      toast.success("Расписание успешно обновлено!", {
+      toast.success("Расписание обновлено", {
         description: res.message || `Применено ${res.appliedCount} изменений`,
       });
 
@@ -179,7 +215,7 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
               >
                 {diffResult.availableSheets.map((sh) => (
                   <option key={sh} value={sh}>
-                    {sh}
+                    {hiddenSheets.has(sh) ? `${sh} (скрытый лист)` : sh}
                   </option>
                 ))}
               </select>
@@ -227,8 +263,77 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
           </div>
         </div>
 
+        {diffResult.selectedSheet && hiddenSheets.has(diffResult.selectedSheet) && (
+          <div className="p-3 rounded-xl bg-macos-orange/10 border border-macos-orange/30 text-[12px] text-text-primary flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-macos-orange shrink-0 mt-0.5" />
+            Выбран скрытый лист — обычно это старый черновик. Действующее расписание — видимый лист книги.
+          </div>
+        )}
+
+        {/* 1.1 Звонки после импорта */}
+        {diffResult.bellSchedule && diffResult.bellSchedule.periods.length > 0 && (
+          <details className="rounded-xl border border-[var(--separator)] bg-fill-quaternary" open={bellChanges > 0}>
+            <summary className="px-3 py-2 cursor-pointer text-[12px] font-semibold text-text-primary flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-macos-blue" />
+              Звонки после импорта: {diffResult.bellSchedule.periods.length}
+              {bellChanges > 0 ? (
+                <span className="text-macos-orange font-medium">· изменится {bellChanges}</span>
+              ) : (
+                <span className="text-text-tertiary font-normal">· без изменений</span>
+              )}
+            </summary>
+            <div className="px-3 pb-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 text-[11px]">
+              {diffResult.bellSchedule.periods.map((p) => (
+                <div
+                  key={p.startTime}
+                  className={`px-2 py-1.5 rounded-lg border ${
+                    p.status === "NEW"
+                      ? "border-macos-green/40 bg-macos-green/10"
+                      : p.status === "CHANGED"
+                      ? "border-macos-orange/40 bg-macos-orange/10"
+                      : "border-[var(--separator)] bg-surface-primary"
+                  }`}
+                >
+                  <div className="font-semibold text-text-primary">
+                    {p.number}. {p.startTime}–{p.endTime}
+                  </div>
+                  <div className="text-text-tertiary">
+                    {gradeRange(p)}
+                    {p.status === "NEW" && " · новый"}
+                    {p.status === "KEPT" && " · не в файле"}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {!diffResult.bellSchedule.coversAllGrades && (
+              <p className="px-3 pb-3 text-[11px] text-text-tertiary">
+                В файле не все классы школы, поэтому ограничения звонков по классам не меняются.
+              </p>
+            )}
+          </details>
+        )}
+
+        {/* 1.2 Учителя */}
+        {stats.teachers && (
+          <div className="p-3 rounded-xl border border-[var(--separator)] bg-fill-quaternary text-[12px] flex flex-col gap-1">
+            <div className="flex items-center gap-2 font-semibold text-text-primary">
+              <UserCheck className="w-3.5 h-3.5 text-macos-blue" /> Учителя
+            </div>
+            <div className="text-text-secondary">
+              Из файла: <strong>{stats.teachers.fromFile}</strong> · сохранены из текущего расписания:{" "}
+              <strong>{stats.teachers.fromCurrent}</strong> · без учителя: <strong>{stats.teachers.missing}</strong>
+            </div>
+            {stats.teachers.unmatchedHints.length > 0 && (
+              <div className="text-macos-orange">
+                Не нашли сотрудников по пометкам в файле: {stats.teachers.unmatchedHints.join(", ")}. Эти уроки будут
+                без учителя — назначьте их вручную или заполните отчество в карточке сотрудника.
+              </div>
+            )}
+          </div>
+        )}
+
         {/* 2. Умное уведомление о затронутых днях (Single day / Selective update) */}
-        {totalChanged > 0 && stats.affectedDays.length > 0 && (
+        {lessonChanges > 0 && stats.affectedDays.length > 0 && (
           <div className="p-3.5 rounded-xl bg-tint-blue/10 border border-macos-blue/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <div className="p-1.5 rounded-lg bg-macos-blue/15 text-macos-blue mt-0.5">
@@ -275,7 +380,7 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
 
         {totalChanged === 0 && (
           <div className="p-3 rounded-xl bg-fill-quaternary border border-[var(--separator)] text-center text-text-secondary text-[13px]">
-            Расписание в файле полностью совпадает с базой данных. Изменений не требуется.
+            Расписание и звонки в файле полностью совпадают с текущими. Изменений не требуется.
           </div>
         )}
 
@@ -459,10 +564,19 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-text-tertiary">
-                        {item.newValue?.teacherName && (
-                          <div className="text-text-secondary font-medium">{item.newValue.teacherName}</div>
-                        )}
-                        <div>{item.newValue?.roomName || item.oldValue?.roomName || item.newValue?.notes || "—"}</div>
+                        {item.newValue?.teacherName ? (
+                          <div
+                            className="text-text-secondary font-medium"
+                            title={item.newValue.teacherSource === "file" ? "Учитель указан в файле" : "Учитель сохранён из текущего расписания"}
+                          >
+                            {item.newValue.teacherName}
+                            {item.newValue.teacherSource === "file" && " · файл"}
+                          </div>
+                        ) : item.newValue?.teacherHint ? (
+                          <div className="text-macos-orange">«{item.newValue.teacherHint}» не найден</div>
+                        ) : null}
+                        <div>{item.newValue?.roomName || item.oldValue?.roomName || "—"}</div>
+                        {item.newValue?.notes && <div className="truncate max-w-[180px]" title={item.newValue.notes}>{item.newValue.notes}</div>}
                       </td>
                     </tr>
                   );
@@ -476,10 +590,13 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
         <div className="flex items-center justify-between pt-2 border-t border-[var(--separator)]">
           <span className="text-[12px] text-text-tertiary">
             Будет применено:{" "}
-            <strong className="text-text-primary font-semibold">
-              {applyScope === "AFFECTED_ONLY" ? totalChanged : totalChanged} изменений
-            </strong>{" "}
-            для {applyScope === "AFFECTED_ONLY" ? affectedDayNames : "всей недели"}
+            <strong className="text-text-primary font-semibold">{lessonChanges} уроков</strong>
+            {bellChanges > 0 && (
+              <>
+                {" "}и <strong className="text-text-primary font-semibold">{bellChanges} звонков</strong>
+              </>
+            )}
+            {lessonChanges > 0 && <> для {applyScope === "AFFECTED_ONLY" ? affectedDayNames : "всей недели"}</>}
           </span>
 
           <div className="flex items-center gap-2">

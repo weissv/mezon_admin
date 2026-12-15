@@ -36,6 +36,13 @@ import { PageHeader, PageSection, PageStack, PageToolbar } from "../components/u
 import { useAuth } from "../hooks/useAuth";
 import { ScheduleImportModal } from "../components/schedule/ScheduleImportModal";
 import { ScheduleDiffModal, type ScheduleDiffResult } from "../components/schedule/ScheduleDiffModal";
+import {
+ gradeOfGroup,
+ gradeRangeLabel,
+ lessonCaption,
+ periodsForGrade,
+ sortPeriods,
+} from "../lib/schedulePeriods";
 
 // ========== TYPES ==========
 
@@ -57,11 +64,14 @@ interface TimeSlot {
  number: number;
  startTime: string;
  endTime: string;
+ minGrade?: number | null;
+ maxGrade?: number | null;
 }
 
 interface Group {
  id: number;
  name: string;
+ grade?: number | null;
 }
 
 interface Employee {
@@ -88,7 +98,7 @@ interface ScheduleSlot {
 }
 
 interface Conflict {
- type:"teacher"|"room"|"group";
+ type:"teacher"|"room"|"group"|"period";
  message: string;
  slotId: number;
 }
@@ -97,6 +107,7 @@ interface AllConflict {
  type: string;
  dayOfWeek: number;
  timeSlot: number;
+ timeRange?: string;
  slots: number[];
  message: string;
 }
@@ -207,7 +218,7 @@ export default function SchedulePage() {
 
  const [isTimeSlotModalOpen, setIsTimeSlotModalOpen] = useState(false);
  const [editingTimeSlot, setEditingTimeSlot] = useState<TimeSlot | null>(null);
- const [timeSlotForm, setTimeSlotForm] = useState({ number:"", startTime:"", endTime:""});
+ const [timeSlotForm, setTimeSlotForm] = useState({ startTime:"", endTime:"", minGrade:"", maxGrade:""});
 
  // ========== DATA LOADING ==========
 
@@ -385,6 +396,7 @@ export default function SchedulePage() {
  dayOfWeek: slotForm.dayOfWeek,
  timeSlotId: slotForm.timeSlotId,
  groupId: selectedGroupId,
+ subjectId: slotForm.subjectId || undefined,
  teacherId: slotForm.teacherId ? Number(slotForm.teacherId) : undefined,
  roomId: slotForm.roomId || undefined,
  excludeSlotId: editingSlot?.id,
@@ -399,7 +411,7 @@ export default function SchedulePage() {
  if (isSlotModalOpen && slotForm.timeSlotId) {
  checkSlotConflicts();
 }
-}, [slotForm.dayOfWeek, slotForm.timeSlotId, slotForm.teacherId, slotForm.roomId]);
+}, [slotForm.dayOfWeek, slotForm.timeSlotId, slotForm.subjectId, slotForm.teacherId, slotForm.roomId]);
 
  const handleSaveSlot = async (e: React.FormEvent) => {
  e.preventDefault();
@@ -586,42 +598,43 @@ export default function SchedulePage() {
 
  const handleCreateTimeSlot = () => {
  setEditingTimeSlot(null);
- const nextNumber = timeSlots.length > 0 ? Math.max(...timeSlots.map((s) => s.number)) + 1 : 1;
- setTimeSlotForm({ number: nextNumber.toString(), startTime:"", endTime:""});
+ setTimeSlotForm({ startTime:"", endTime:"", minGrade:"", maxGrade:""});
  setIsTimeSlotModalOpen(true);
 };
 
  const handleEditTimeSlot = (slot: TimeSlot) => {
  setEditingTimeSlot(slot);
  setTimeSlotForm({
- number: slot.number.toString(),
  startTime: slot.startTime,
  endTime: slot.endTime,
+ minGrade: slot.minGrade ? String(slot.minGrade) :"",
+ maxGrade: slot.maxGrade ? String(slot.maxGrade) :"",
 });
  setIsTimeSlotModalOpen(true);
 };
 
  const handleSaveTimeSlot = async (e: React.FormEvent) => {
  e.preventDefault();
- if (!timeSlotForm.number || !timeSlotForm.startTime || !timeSlotForm.endTime) {
- toast.error("Заполните все поля");
+ if (!timeSlotForm.startTime || !timeSlotForm.endTime) {
+ toast.error("Укажите время начала и окончания");
  return;
 }
 
  setIsSaving(true);
  try {
  const payload = {
- number: parseInt(timeSlotForm.number),
  startTime: timeSlotForm.startTime,
  endTime: timeSlotForm.endTime,
+ minGrade: timeSlotForm.minGrade ? Number(timeSlotForm.minGrade) : null,
+ maxGrade: timeSlotForm.maxGrade ? Number(timeSlotForm.maxGrade) : null,
 };
 
  if (editingTimeSlot) {
  await api.put(`/api/schedule/timeslots/${editingTimeSlot.id}`, payload);
- toast.success("Урок обновлён");
+ toast.success("Звонок обновлён");
 } else {
  await api.post("/api/schedule/timeslots", payload);
- toast.success("Урок добавлен");
+ toast.success("Звонок добавлен");
 }
  setIsTimeSlotModalOpen(false);
  loadAllData();
@@ -633,10 +646,10 @@ export default function SchedulePage() {
 };
 
  const handleDeleteTimeSlot = async (slot: TimeSlot) => {
- if (!confirm(`Удалить ${slot.number}-й урок?`)) return;
+ if (!confirm(`Удалить звонок ${slot.startTime}–${slot.endTime}?`)) return;
  try {
  await api.delete(`/api/schedule/timeslots/${slot.id}`);
- toast.success("Урок удалён");
+ toast.success("Звонок удалён");
  loadAllData();
 } catch (error: any) {
  toast.error("Ошибка удаления", { description: error?.message});
@@ -652,22 +665,24 @@ export default function SchedulePage() {
 }
 
  const group = groups.find((g) => g.id === selectedGroupId);
- const sortedSlots = timeSlots.sort((a, b) => a.number - b.number);
+ const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
  let csv = `Расписание для ${group?.name}\n\n`;
  csv += `Урок,${Object.values(DAY_NAMES).join(",")}\n`;
 
- for (const ts of sortedSlots) {
- const row = [`${ts.number}. ${ts.startTime}-${ts.endTime}`];
+ for (const ts of periodsForGrade(timeSlots, gradeOfGroup(group))) {
+ const row = [`${ts.lessonNumber}. ${ts.startTime}-${ts.endTime}`];
  for (let day = 1; day <= 5; day++) {
  const slot = scheduleGrid[day]?.[ts.number];
  if (slot) {
- row.push(`${slot.subject.name} (${slot.teacherName ||"—"})`);
+ const caption = lessonCaption(slot);
+ const room = slot.room?.name ? `, каб. ${slot.room.name}` :"";
+ row.push(`${slot.subject.name}${caption ? ` — ${caption}` :""} (${slot.teacherName ||"—"}${room})`);
 } else {
  row.push("—");
 }
 }
- csv += row.join(",") +"\n";
+ csv += row.map(esc).join(",") +"\n";
 }
 
  const blob = new Blob(["\ufeff"+ csv], { type:"text/csv;charset=utf-8"});
@@ -682,17 +697,8 @@ export default function SchedulePage() {
  const handleDownloadSchedule = async (format: "xlsx" | "csv") => {
   setIsExportMenuOpen(false);
   try {
-    const token = localStorage.getItem("auth_token");
-    const res = await fetch(`/api/schedule/export?format=${format}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: "include",
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData?.error || "Ошибка при экспорте файла");
-    }
-
-    const blob = await res.blob();
+    // API живёт на отдельном домене: относительный /api/... уходил на фронтенд
+    const blob = await api.download(`/api/schedule/export?format=${format}`);
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -703,11 +709,7 @@ export default function SchedulePage() {
     window.URL.revokeObjectURL(url);
     document.body.removeChild(a);
 
-    toast.success(
-      format === "xlsx"
-        ? "Расписание в красивом Excel (.xlsx) успешно скачано!"
-        : "Расписание в CSV успешно выгружено!"
-    );
+    toast.success(format === "xlsx" ? "Расписание скачано в Excel" : "Расписание выгружено в CSV");
   } catch (err: any) {
     toast.error("Не удалось экспортировать расписание", { description: err?.message });
   }
@@ -722,6 +724,15 @@ export default function SchedulePage() {
 }
 
  const currentSelector = viewMode ==="group"? selectedGroupId : selectedTeacherId;
+ const selectedGroup = groups.find((g) => g.id === selectedGroupId) || null;
+ const selectedGrade = gradeOfGroup(selectedGroup);
+ // У класса — только звонки его ступени, с его собственным номером урока.
+ // У учителя — весь ряд звонков школы.
+ const gridPeriods: Array<TimeSlot & { lessonNumber: number | null }> =
+ viewMode ==="group"
+ ? periodsForGrade(timeSlots, selectedGrade)
+ : sortPeriods(timeSlots).map((ts) => ({ ...ts, lessonNumber: null }));
+ const modalPeriods = periodsForGrade(timeSlots, selectedGrade);
  const currentList = viewMode ==="group"? groups : teachers;
  const currentIndex = currentList.findIndex((item) => item.id === currentSelector);
  const canPrev = currentIndex > 0;
@@ -971,14 +982,14 @@ export default function SchedulePage() {
  </tr>
  </thead>
  <tbody>
- {timeSlots
- .sort((a, b) => a.number - b.number)
- .map((ts) => (
+ {gridPeriods.map((ts) => (
  <tr key={ts.id} className="border-b border-[var(--separator)] hover:bg-[rgba(154,63,124,0.03)]">
  <td className="p-2 text-sm">
- <div className="font-medium">{ts.number} урок</div>
+ <div className="font-medium">
+ {ts.lessonNumber ? `${ts.lessonNumber} урок` : `${ts.startTime} – ${ts.endTime}`}
+ </div>
  <div className="text-xs text-tertiary">
- {ts.startTime} – {ts.endTime}
+ {ts.lessonNumber ? `${ts.startTime} – ${ts.endTime}` : gradeRangeLabel(ts) || `${ts.number}-й звонок`}
  </div>
  </td>
  {[1, 2, 3, 4, 5].map((day) => {
@@ -1001,6 +1012,11 @@ export default function SchedulePage() {
  <div className="font-medium truncate">
  {slot.subject.name}
  </div>
+ {lessonCaption(slot) && (
+ <div className="text-[11px] opacity-90 truncate" title={slot.notes || undefined}>
+ {lessonCaption(slot)}
+ </div>
+ )}
  {viewMode === "group" ? (
    slot.teacherName && slot.teacherName !== "—" ? (
      <div className="text-[11px] opacity-90 truncate">{slot.teacherName}</div>
@@ -1173,6 +1189,9 @@ export default function SchedulePage() {
  <Clock className="h-5 w-5"/>
  Расписание звонков ({timeSlots.length})
  </h2>
+ <p className="text-xs text-tertiary hidden md:block">
+ У начальной и средней школы обед в разное время — у таких звонков указано, для каких классов они действуют.
+ </p>
  <Button size="sm"onClick={handleCreateTimeSlot}>
  <PlusCircle className="h-4 w-4 mr-2"/>
  Добавить
@@ -1183,9 +1202,7 @@ export default function SchedulePage() {
  <p className="text-tertiary text-center py-8">Звонки не настроены</p>
  ) : (
  <div className="space-y-2">
- {timeSlots
- .sort((a, b) => a.number - b.number)
- .map((slot) => (
+ {sortPeriods(timeSlots).map((slot) => (
  <div
  key={slot.id}
  className="flex items-center justify-between p-3 rounded-[var(--radius-md)] border border-[var(--separator)]"
@@ -1195,9 +1212,9 @@ export default function SchedulePage() {
  {slot.number}
  </div>
  <div>
- <p className="font-medium">{slot.number}-й урок</p>
+ <p className="font-medium">{slot.startTime} – {slot.endTime}</p>
  <p className="text-sm text-tertiary">
- {slot.startTime} – {slot.endTime}
+ {gradeRangeLabel(slot) ||"для всех классов"}
  </p>
  </div>
  </div>
@@ -1246,7 +1263,7 @@ export default function SchedulePage() {
  <div
  key={idx}
  className={`p-4 rounded-[var(--radius-md)] border-l-4 ${
- conflict.type ==="teacher"
+ conflict.type ==="teacher"|| conflict.type ==="period"
  ?"border-macos-red bg-[rgba(204,58,47,0.05)]"
  : conflict.type ==="room"
  ?"border-macos-orange bg-[rgba(196,111,0,0.05)]"
@@ -1266,7 +1283,7 @@ export default function SchedulePage() {
  <div className="flex-1">
  <p className="font-medium text-primary">{conflict.message}</p>
  <p className="text-sm text-secondary mt-1">
- {DAY_NAMES[conflict.dayOfWeek]}, {conflict.timeSlot}-й урок
+ {DAY_NAMES[conflict.dayOfWeek]}, {conflict.timeRange || `${conflict.timeSlot}-й звонок`}
  </p>
  </div>
  </div>
@@ -1317,9 +1334,9 @@ export default function SchedulePage() {
  value={slotForm.timeSlotId}
  onChange={(e) => setSlotForm({ ...slotForm, timeSlotId: Number(e.target.value)})}
  >
- {timeSlots.map((ts) => (
+ {modalPeriods.map((ts) => (
  <option key={ts.id} value={ts.id}>
- {ts.number}-й ({ts.startTime}–{ts.endTime})
+ {ts.lessonNumber}-й ({ts.startTime}–{ts.endTime})
  </option>
  ))}
  </select>
@@ -1480,20 +1497,9 @@ export default function SchedulePage() {
  <Modal
  isOpen={isTimeSlotModalOpen}
  onClose={() => setIsTimeSlotModalOpen(false)}
- title={editingTimeSlot ?"Редактировать урок":"Добавить урок"}
+ title={editingTimeSlot ?"Редактировать звонок":"Добавить звонок"}
  >
  <form onSubmit={handleSaveTimeSlot} className="p-4 space-y-4">
- <div>
- <label className="block mb-1 font-medium text-sm">Номер урока</label>
- <Input
- type="number"
- value={timeSlotForm.number}
- onChange={(e) => setTimeSlotForm({ ...timeSlotForm, number: e.target.value})}
- placeholder="1"
- min="1"
- required
- />
- </div>
  <div className="grid grid-cols-2 gap-4">
  <div>
  <label className="block mb-1 font-medium text-sm">Начало</label>
@@ -1514,6 +1520,37 @@ export default function SchedulePage() {
  />
  </div>
  </div>
+ <div className="grid grid-cols-2 gap-4">
+ <div>
+ <label className="block mb-1 font-medium text-sm">Для классов с</label>
+ <select
+ className="mezon-field w-full"
+ value={timeSlotForm.minGrade}
+ onChange={(e) => setTimeSlotForm({ ...timeSlotForm, minGrade: e.target.value})}
+ >
+ <option value="">с 1-го</option>
+ {Array.from({ length: 11 }, (_, i) => i + 1).map((g) => (
+ <option key={g} value={g}>{g}-го</option>
+ ))}
+ </select>
+ </div>
+ <div>
+ <label className="block mb-1 font-medium text-sm">по</label>
+ <select
+ className="mezon-field w-full"
+ value={timeSlotForm.maxGrade}
+ onChange={(e) => setTimeSlotForm({ ...timeSlotForm, maxGrade: e.target.value})}
+ >
+ <option value="">последний</option>
+ {Array.from({ length: 11 }, (_, i) => i + 1).map((g) => (
+ <option key={g} value={g}>{g}-й</option>
+ ))}
+ </select>
+ </div>
+ </div>
+ <p className="text-xs text-tertiary">
+ Номер звонка проставляется сам по времени начала. Пример: у 1–4 классов в 12:45 обед — для звонка 12:45 укажите «с 5-го».
+ </p>
  <div className="flex justify-end gap-3 pt-4">
  <Button type="button"variant="outline"onClick={() => setIsTimeSlotModalOpen(false)}>
  Отмена
@@ -1542,7 +1579,7 @@ export default function SchedulePage() {
  <div className="mt-2 p-3 bg-fill-quaternary rounded-[var(--radius-md)] text-sm">
  <p><strong>{deleteConfirm.subject.name}</strong></p>
  <p className="text-secondary">
- {DAY_NAMES[deleteConfirm.dayOfWeek]}, {deleteConfirm.timeSlot.number}-й урок
+ {DAY_NAMES[deleteConfirm.dayOfWeek]}, {deleteConfirm.timeSlot.startTime}–{deleteConfirm.timeSlot.endTime}
  </p>
  </div>
  )}

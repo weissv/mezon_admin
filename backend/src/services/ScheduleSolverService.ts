@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import path from "path";
 import { prisma } from "../prisma";
+import { gradeOfGroup, periodAppliesToGrade } from "./schedulePeriods";
 
 export interface ScheduleJob {
   id: string;
@@ -58,6 +59,8 @@ export interface ValidateMoveParams {
 
 class ScheduleSolverService {
   private jobs: Map<string, ScheduleJob> = new Map();
+  /** Номер звонка → id звонка в БД (решатель отдаёт номера) */
+  private periodIdByNumber: Map<number, number> = new Map();
   private readonly JOB_TTL_MS = 60 * 60 * 1000; // 1 hour TTL to prevent memory leaks
   private readonly MAX_JOBS = 100; // Max queue entries
 
@@ -279,11 +282,15 @@ class ScheduleSolverService {
 
     const days = options.days && options.days.length > 0 ? options.days : [1, 2, 3, 4, 5];
     
+    // Решатель работает с номерами звонков; при сохранении номер переводится в id звонка
+    const dbTimeSlots = prisma.timeSlot ? (await prisma.timeSlot.findMany({ orderBy: { number: "asc" } })) || [] : [];
+    this.periodIdByNumber = new Map(dbTimeSlots.map((ts) => [ts.number, ts.id]));
     let timeSlots = options.timeSlotIds;
     if (!timeSlots || timeSlots.length === 0) {
-      const dbTimeSlots = prisma.timeSlot ? await prisma.timeSlot.findMany({ orderBy: { number: "asc" } }) : [];
-      timeSlots = dbTimeSlots && dbTimeSlots.length > 0 ? dbTimeSlots.map((ts) => ts.number) : [1, 2, 3, 4, 5, 6, 7];
+      timeSlots = dbTimeSlots.length > 0 ? dbTimeSlots.map((ts) => ts.number) : [1, 2, 3, 4, 5, 6, 7];
     }
+    // Класс не может учиться на звонке другой ступени (12:45 у 1–4 классов — обед)
+    const classAvailability: Record<string, number> = {};
 
     let curriculum = options.curriculum;
     let groups: Array<{ id: number; name: string }> = [];
@@ -306,6 +313,12 @@ class ScheduleSolverService {
         : await prisma.group.findMany()) : [];
 
       groups = (dbGroups || []).map((g) => ({ id: g.id, name: g.name }));
+      for (const g of dbGroups || []) {
+        const grade = gradeOfGroup(g);
+        for (const ts of dbTimeSlots) {
+          if (!periodAppliesToGrade(ts, grade)) classAvailability[`${g.id}_${ts.number}`] = 0;
+        }
+      }
 
       if (groups.length === 0) {
         job.status = "FAILED";
@@ -386,6 +399,7 @@ class ScheduleSolverService {
       rooms: rooms.length > 0 ? rooms : [{ id: 1, name: "Кабинет по умолчанию" }],
       curriculum,
       teacher_availability: options.teacherAvailability || {},
+      class_availability: classAvailability,
       room_availability: options.roomAvailability || {},
       teacher_room_spec: options.teacherRoomSpec || {},
       weights: {
@@ -438,7 +452,7 @@ class ScheduleSolverService {
           job.conflicts = result.conflicts || [];
           job.solution = (result.solution || []).map((s: any) => ({
             dayOfWeek: s.day_of_week,
-            timeSlotId: s.time_slot_id,
+            timeSlotId: this.periodIdByNumber.get(s.time_slot_id) ?? s.time_slot_id,
             groupId: s.group_id,
             subjectId: s.subject_id,
             teacherId: s.teacher_id,
