@@ -51,6 +51,12 @@ export interface ParsedSlot {
   roomName?: string;
   teacherName?: string;
   notes?: string;
+  /** 0 — весь класс, 1/2 — подгруппа */
+  subgroup?: number;
+  /** Совместный урок нескольких классов: «1-А+1-Б» */
+  jointKey?: string;
+  /** Исходный текст ячейки (для группировки, в БД не пишется) */
+  rawText?: string;
 }
 
 export type TeacherSource = "file" | "current" | "none";
@@ -65,6 +71,8 @@ export interface DiffItem {
   timeRange: string;
   groupName: string;
   status: "ADDED" | "MODIFIED" | "REMOVED" | "UNCHANGED";
+  /** 0 — весь класс, 1/2 — подгруппа */
+  subgroup?: number;
   /** id существующего урока в БД (для изменённых и удаляемых) */
   existingSlotId?: number;
   oldValue?: {
@@ -73,6 +81,7 @@ export interface DiffItem {
     teacherId?: number | null;
     roomName?: string;
     notes?: string;
+    jointKey?: string | null;
   };
   newValue?: {
     subjectName: string;
@@ -84,6 +93,7 @@ export interface DiffItem {
     teacherHint?: string;
     roomName?: string;
     notes?: string;
+    jointKey?: string | null;
   };
 }
 
@@ -782,17 +792,18 @@ export class ScheduleImportExportService {
             }
           }
 
-          // 6. ScheduleSlot (unique [dayOfWeek, timeSlotId, groupId])
+          // 6. ScheduleSlot (unique [dayOfWeek, timeSlotId, groupId, subgroup])
           const dupSlots = await tx.scheduleSlot.findMany({
             where: { groupId: dup.id },
           });
           for (const slot of dupSlots) {
             const existsInPrimary = await tx.scheduleSlot.findUnique({
               where: {
-                dayOfWeek_timeSlotId_groupId: {
+                dayOfWeek_timeSlotId_groupId_subgroup: {
                   dayOfWeek: slot.dayOfWeek,
                   timeSlotId: slot.timeSlotId,
                   groupId: primary.id,
+                  subgroup: slot.subgroup,
                 },
               },
             });
@@ -1260,10 +1271,11 @@ export class ScheduleImportExportService {
           for (const slot of dupSlots) {
             const existingInCell = await tx.scheduleSlot.findUnique({
               where: {
-                dayOfWeek_timeSlotId_groupId: {
+                dayOfWeek_timeSlotId_groupId_subgroup: {
                   dayOfWeek: slot.dayOfWeek,
                   timeSlotId: slot.timeSlotId,
                   groupId: slot.groupId,
+                  subgroup: slot.subgroup,
                 },
               },
             });
@@ -1474,6 +1486,72 @@ export class ScheduleImportExportService {
     };
   }
 
+  /**
+   * Разбирает ячейку на части по подгруппам. Условности школьного файла:
+   * - «Английский язык 7/3», «Speaking club 3/мини зал» — две группы в двух помещениях
+   *   (у параллели 1-А+1-Б — две смешанные группы);
+   * - «Келажак соати/Узбекский язык 7/3» — группа 1 на первом предмете в каб. 7, группа 2 на втором в каб. 3;
+   * - «Плавание/СР», «Узбекский язык каб.техн./СР» — половина класса на предмете, половина на СР
+   *   (на соседнем уроке половины меняются — это делает parseGrid);
+   * - иначе урок для всего класса (подгруппа 0).
+   */
+  static parseLessonCellParts(cellText: string): Array<{
+    subgroup: number;
+    subjectName: string;
+    roomName?: string;
+    teacherName?: string;
+    notes?: string;
+  }> {
+    const trimmed = cellText
+      .replace(/\s+/g, " ")
+      .replace(/\s*\/\s*/g, "/")
+      .replace(/(мини зал)\.$/i, "$1")
+      .trim();
+    if (!trimmed) return [];
+
+    const ROOM = "(?:\\d+|мини зал|лаб\\.?|каб\\.?\\s*[а-яё]+\\.?)";
+    const roomPair = trimmed.match(new RegExp(`^(.*?)\\s+(\\d+|каб\\.?\\s*[а-яё]+\\.?)\\/(${ROOM})$`, "i"));
+    if (roomPair && roomPair[1].length > 2) {
+      const base = roomPair[1].trim();
+      const rooms = [roomPair[2].trim(), roomPair[3].trim()];
+      // «Келажак соати/Узбекский язык» — у групп разные предметы
+      const halves = base.split("/").map((x) => x.trim());
+      const subjects =
+        halves.length === 2 && halves.every((h) => isRecognizedSubject(h)) ? halves : [base, base];
+      return [0, 1].map((i) => {
+        const { subjectName, teacherName } = this.parseSubjectAndTeacher(subjects[i]);
+        return {
+          subgroup: i + 1,
+          subjectName,
+          roomName: rooms[i],
+          ...(teacherName ? { teacherName } : {}),
+          notes: trimmed,
+        };
+      });
+    }
+
+    // «Плавание/СР», «Узбекский язык каб.техн./СР»
+    const srSplit = trimmed.match(/^(.+)\/(с\.?р\.?|самостоятельная работа)$/i);
+    if (srSplit && srSplit[1].length > 1) {
+      const first = this.parseLessonCell(srSplit[1]);
+      if (first.subjectName && first.subjectName !== "СР") {
+        return [
+          {
+            subgroup: 1,
+            subjectName: first.subjectName,
+            ...(first.roomName ? { roomName: first.roomName } : {}),
+            ...(first.teacherName ? { teacherName: first.teacherName } : {}),
+            notes: trimmed,
+          },
+          { subgroup: 2, subjectName: "СР", notes: trimmed },
+        ];
+      }
+    }
+
+    const single = this.parseLessonCell(trimmed);
+    return single.subjectName ? [{ subgroup: 0, ...single }] : [];
+  }
+
   /** Предмет и подсказка об учителе из текста ячейки без кабинета. */
   static parseSubjectAndTeacher(text: string): { subjectName: string; teacherName?: string } {
     if (isRecognizedSubject(text)) {
@@ -1608,18 +1686,36 @@ export class ScheduleImportExportService {
    * Читает файл (CSV или XLSX) в 2D массив строк с поддержкой выбора листа и раскрытием объединенных ячеек (!merges)
    */
   static fileToGrid(buffer: Buffer, filename: string, sheetName?: string): string[][] {
+    return this.fileToSheet(buffer, filename, sheetName).grid;
+  }
+
+  /**
+   * Читает лист в 2D массив (объединённые ячейки раскрыты) и возвращает список объединений:
+   * объединённая на несколько классов ячейка — это совместный урок.
+   */
+  static fileToSheet(
+    buffer: Buffer,
+    filename: string,
+    sheetName?: string
+  ): { grid: string[][]; merges: XLSX.Range[] } {
     const isCsv = filename.toLowerCase().endsWith(".csv");
     if (isCsv) {
       const text = buffer.toString("utf-8");
       try {
-        return parse(text, {
-          skip_empty_lines: false,
-          relax_column_count: true,
-          trim: true,
-        }) as string[][];
+        return {
+          grid: parse(text, {
+            skip_empty_lines: false,
+            relax_column_count: true,
+            trim: true,
+          }) as string[][],
+          merges: [],
+        };
       } catch (err) {
         // Fallback если csv нестандартный
-        return text.split(/\r?\n/).map((line) => line.split(",").map((c) => c.trim().replace(/^"|"$/g, "")));
+        return {
+          grid: text.split(/\r?\n/).map((line) => line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""))),
+          merges: [],
+        };
       }
     }
 
@@ -1662,14 +1758,23 @@ export class ScheduleImportExportService {
       }
     }
 
-    return grid;
+    return { grid, merges };
   }
 
   /**
    * Основной парсер расписания из 2D массива
    */
-  static parseGrid(grid: string[][]): ParsedSlot[] {
+  static parseGrid(grid: string[][], merges: XLSX.Range[] = []): ParsedSlot[] {
     const slots: ParsedSlot[] = [];
+    // Ячейки, объединённые на несколько колонок: (строка,колонка) → номер объединения
+    const mergeOf = new Map<string, number>();
+    merges.forEach((m, idx) => {
+      if (m.e.c <= m.s.c) return;
+      for (let r = m.s.r; r <= m.e.r; r++) {
+        for (let c = m.s.c; c <= m.e.c; c++) mergeOf.set(`${r},${c}`, idx);
+      }
+    });
+    const mergeOfSlot = new Map<ParsedSlot, number>();
 
     // 1. Поиск строки с днями недели (Понедельник, Вторник и т.д.)
     let dayRowIndex = -1;
@@ -1863,19 +1968,24 @@ export class ScheduleImportExportService {
             continue;
           }
 
-          const parsed = this.parseLessonCell(cellValue);
-          if (parsed.subjectName) {
-            rowSlots.push({
+          const parts = this.parseLessonCellParts(cellValue);
+          for (const part of parts) {
+            const slot: ParsedSlot = {
               dayOfWeek: span.dayOfWeek,
               timeSlotNumber: currentLessonNumber,
               startTime: timeRange.startTime,
               endTime: timeRange.endTime,
               groupName: meta.groupName,
-              subjectName: parsed.subjectName,
-              roomName: parsed.roomName,
-              teacherName: parsed.teacherName,
-              notes: parsed.notes,
-            });
+              subjectName: part.subjectName,
+              roomName: part.roomName,
+              teacherName: part.teacherName,
+              notes: part.notes,
+              subgroup: part.subgroup,
+              rawText: cellValue.replace(/\s+/g, " ").trim(),
+            };
+            const mergeIdx = mergeOf.get(`${r},${c}`);
+            if (mergeIdx !== undefined) mergeOfSlot.set(slot, mergeIdx);
+            rowSlots.push(slot);
             rowHasLessons = true;
           }
         }
@@ -1887,7 +1997,75 @@ export class ScheduleImportExportService {
       }
     }
 
+    this.markJointLessons(slots, mergeOfSlot);
+    this.alternateSubgroups(slots);
     return slots;
+  }
+
+  /**
+   * Совместные уроки: (1) ячейка, объединённая на несколько классов; (2) одинаковый текст
+   * с двумя помещениями у нескольких классов одной ступени в одно время («Узбекский язык 7/3»
+   * у 1-А и 1-Б) — это смешанные группы параллели.
+   */
+  static markJointLessons(slots: ParsedSlot[], mergeOfSlot: Map<ParsedSlot, number>): void {
+    const sortClasses = (names: Iterable<string>) =>
+      [...new Set(names)].sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
+    const stage = (name: string) => ((gradeOfGroup({ name }) ?? 0) <= 4 ? "1-4" : "5+");
+
+    const byMerge = new Map<string, ParsedSlot[]>();
+    for (const [slot, idx] of mergeOfSlot) {
+      const key = `${slot.dayOfWeek}|${slot.startTime}|${idx}`;
+      byMerge.set(key, [...(byMerge.get(key) || []), slot]);
+    }
+    for (const group of byMerge.values()) {
+      const classes = sortClasses(group.map((s) => s.groupName));
+      if (classes.length > 1) group.forEach((s) => (s.jointKey = classes.join("+")));
+    }
+
+    const byText = new Map<string, ParsedSlot[]>();
+    for (const slot of slots) {
+      if (slot.jointKey || !slot.subgroup || !slot.roomName || !slot.rawText) continue;
+      const key = `${slot.dayOfWeek}|${slot.startTime}|${slot.rawText.toLowerCase()}|${stage(slot.groupName)}`;
+      byText.set(key, [...(byText.get(key) || []), slot]);
+    }
+    for (const group of byText.values()) {
+      const classes = sortClasses(group.map((s) => s.groupName));
+      if (classes.length > 1) group.forEach((s) => (s.jointKey = classes.join("+")));
+    }
+  }
+
+  /**
+   * «Плавание/СР» два урока подряд: на первом подгруппа 1 на предмете, подгруппа 2 на СР,
+   * на втором — наоборот.
+   */
+  static alternateSubgroups(slots: ParsedSlot[]): void {
+    const cells = new Map<string, ParsedSlot[]>();
+    for (const slot of slots) {
+      const key = `${slot.dayOfWeek}|${slot.groupName}|${slot.startTime}`;
+      cells.set(key, [...(cells.get(key) || []), slot]);
+    }
+    const byClassDay = new Map<string, ParsedSlot[][]>();
+    for (const parts of cells.values()) {
+      const key = `${parts[0].dayOfWeek}|${parts[0].groupName}`;
+      byClassDay.set(key, [...(byClassDay.get(key) || []), parts]);
+    }
+    const isSrSplit = (parts: ParsedSlot[]) =>
+      parts.length === 2 && parts.some((p) => p.subjectName === "СР") && parts.some((p) => p.subjectName !== "СР");
+
+    for (const day of byClassDay.values()) {
+      day.sort((a, b) => a[0].startTime.localeCompare(b[0].startTime));
+      let parity = 0;
+      for (let i = 0; i < day.length; i++) {
+        const parts = day[i];
+        const prev = i > 0 ? day[i - 1] : null;
+        if (isSrSplit(parts) && prev && isSrSplit(prev) && prev[0].rawText === parts[0].rawText) {
+          parity = 1 - parity;
+        } else {
+          parity = 0;
+        }
+        if (parity === 1) parts.forEach((p) => (p.subgroup = p.subgroup === 1 ? 2 : 1));
+      }
+    }
   }
 
   /**
@@ -1940,7 +2118,7 @@ export class ScheduleImportExportService {
       importedGroups.add(slot.groupName);
       importedDays.add(slot.dayOfWeek);
       slot.timeSlotNumber = numberByStart.get(slot.startTime) ?? slot.timeSlotNumber;
-      incomingMap.set(`${slot.dayOfWeek}_${slot.startTime}_${slot.groupName}`, slot);
+      incomingMap.set(`${slot.dayOfWeek}_${slot.startTime}_${slot.groupName}_${slot.subgroup ?? 0}`, slot);
     }
 
     // Существующие уроки — только для классов и дней из файла,
@@ -1949,7 +2127,7 @@ export class ScheduleImportExportService {
     for (const slot of existingSlots) {
       const gName = groupById.get(slot.groupId)?.norm || "";
       if (gName && importedGroups.has(gName) && importedDays.has(slot.dayOfWeek)) {
-        existingMap.set(`${slot.dayOfWeek}_${slot.timeSlot.startTime}_${gName}`, slot);
+        existingMap.set(`${slot.dayOfWeek}_${slot.timeSlot.startTime}_${gName}_${slot.subgroup ?? 0}`, slot);
       }
     }
 
@@ -2004,6 +2182,26 @@ export class ScheduleImportExportService {
       fileTeachers.set(key, set);
     }
 
+    // Ячейки, где обе подгруппы на одном предмете: ключ ячейки → предмет
+    const cellParts = new Map<string, ParsedSlot[]>();
+    for (const slot of incomingSlots) {
+      if (!slot.subgroup) continue;
+      const cellKey = `${slot.dayOfWeek}|${slot.startTime}|${slot.groupName}`;
+      cellParts.set(cellKey, [...(cellParts.get(cellKey) || []), slot]);
+    }
+    const sameSubjectSplitTeachers = (slot: ParsedSlot, topics: Set<string>): number[] | null => {
+      if (!slot.subgroup) return null;
+      const parts = cellParts.get(`${slot.dayOfWeek}|${slot.startTime}|${slot.groupName}`) || [];
+      if (parts.length !== 2 || subjectKey(parts[0].subjectName) !== subjectKey(parts[1].subjectName)) return null;
+      const classes = slot.jointKey ? slot.jointKey.split("+") : [slot.groupName];
+      const ids: number[] = [];
+      for (const cls of classes) {
+        const id = topTeacher(currentTeachers.get(`${cls}|${subjectKey(slot.subjectName)}`), topics);
+        if (id && !ids.includes(id)) ids.push(id);
+      }
+      return ids;
+    };
+
     const teacherStats = { fromFile: 0, fromCurrent: 0, missing: 0, unmatchedHints: new Set<string>() };
     const pickTeacher = (
       slot: ParsedSlot,
@@ -2018,7 +2216,7 @@ export class ScheduleImportExportService {
         return { teacherId: null, source: "none", hint: slot.teacherName };
       }
       const fromFile = fileTeachers.get(key);
-      if (fromFile && fromFile.size === 1) return { teacherId: [...fromFile][0], source: "file" };
+      if (fromFile && fromFile.size === 1 && !slot.subgroup) return { teacherId: [...fromFile][0], source: "file" };
       const topics = noteTopics(slot.notes, slot.subjectName);
       if (existing?.teacherId && subjectKey(existing.subject.name) === subjectKey(slot.subjectName)) {
         // Тот же предмет в той же ячейке: учитель остаётся, если раздел не сменился (Физика → Биология)
@@ -2026,6 +2224,13 @@ export class ScheduleImportExportService {
         if (topics.size === 0 || existingTopics.size === 0 || sharesTopic(topics, existingTopics)) {
           return { teacherId: existing.teacherId, source: "current" };
         }
+      }
+      // Две группы на одном предмете («Английский язык 7/3» у 1-А+1-Б, «Speaking club 3/мини зал»):
+      // нужны два учителя — берём текущих учителей предмета у классов группы по порядку
+      const splitCandidates = sameSubjectSplitTeachers(slot, topics);
+      if (splitCandidates) {
+        const id = splitCandidates[(slot.subgroup || 1) - 1] ?? null;
+        return id ? { teacherId: id, source: "current" } : { teacherId: null, source: "none" };
       }
       const current = topTeacher(currentTeachers.get(key), topics);
       if (current) return { teacherId: current, source: "current" };
@@ -2052,7 +2257,8 @@ export class ScheduleImportExportService {
     for (const key of allKeys) {
       const existing = existingMap.get(key);
       const incoming = incomingMap.get(key);
-      const [dayStr, startTime, groupName] = key.split("_");
+      const [dayStr, startTime, groupName, subgroupStr] = key.split("_");
+      const subgroup = parseInt(subgroupStr, 10) || 0;
       const dayOfWeek = parseInt(dayStr, 10);
       const timeRange = incoming
         ? `${incoming.startTime} - ${incoming.endTime}`
@@ -2064,6 +2270,7 @@ export class ScheduleImportExportService {
         timeSlotNumber: numberByStart.get(startTime) ?? existing?.timeSlot.number ?? 0,
         timeRange,
         groupName,
+        subgroup,
       };
       const oldValue = existing
         ? {
@@ -2072,6 +2279,7 @@ export class ScheduleImportExportService {
             teacherId: existing.teacherId ?? null,
             teacherName: existing.teacherId ? employeeMap.get(existing.teacherId) : undefined,
             notes: existing.notes || undefined,
+            jointKey: existing.jointKey ?? null,
           }
         : undefined;
 
@@ -2085,6 +2293,7 @@ export class ScheduleImportExportService {
           subjectName: incoming.subjectName,
           roomName: incoming.roomName,
           notes: incoming.notes,
+          jointKey: incoming.jointKey ?? null,
           teacherId: teacher.teacherId,
           teacherSource: teacher.source,
           teacherName: teacher.teacherId ? employeeMap.get(teacher.teacherId) : undefined,
@@ -2100,7 +2309,8 @@ export class ScheduleImportExportService {
           norm(existing.subject.name) !== norm(newValue!.subjectName) ||
           norm(existing.room?.name) !== norm(newValue!.roomName) ||
           (existing.teacherId ?? null) !== (newValue!.teacherId ?? null) ||
-          norm(existing.notes) !== norm(newValue!.notes);
+          norm(existing.notes) !== norm(newValue!.notes) ||
+          (existing.jointKey ?? null) !== (newValue!.jointKey ?? null);
         status = changed ? "MODIFIED" : "UNCHANGED";
       }
 
@@ -2126,7 +2336,8 @@ export class ScheduleImportExportService {
     diffItems.sort((a, b) => {
       if (a.dayOfWeek !== b.dayOfWeek) return a.dayOfWeek - b.dayOfWeek;
       if (a.timeRange !== b.timeRange) return a.timeRange.localeCompare(b.timeRange);
-      return a.groupName.localeCompare(b.groupName, undefined, { numeric: true });
+      const byGroup = a.groupName.localeCompare(b.groupName, undefined, { numeric: true });
+      return byGroup || (a.subgroup ?? 0) - (b.subgroup ?? 0);
     });
 
     const daySummaries = Object.entries(dayStats)
@@ -2369,7 +2580,9 @@ export class ScheduleImportExportService {
           const timeSlotId = time ? periodIdByStart.get(time.startTime) : undefined;
           if (!timeSlotId) continue;
           const groupId = await groupIdFor(item.groupName);
-          const res = await tx.scheduleSlot.deleteMany({ where: { dayOfWeek: item.dayOfWeek, timeSlotId, groupId } });
+          const res = await tx.scheduleSlot.deleteMany({
+            where: { dayOfWeek: item.dayOfWeek, timeSlotId, groupId, subgroup: item.subgroup ?? 0 },
+          });
           appliedCount += res.count;
         }
 
@@ -2426,16 +2639,20 @@ export class ScheduleImportExportService {
             targetTeacherId = bahodur?.id ?? null;
           }
 
+          const subgroup = item.subgroup ?? 0;
           const data = {
             subjectId,
             teacherId: targetTeacherId,
             roomId,
             notes: item.newValue.notes || null,
+            jointKey: item.newValue.jointKey || null,
             isActive: true,
           };
           await tx.scheduleSlot.upsert({
-            where: { dayOfWeek_timeSlotId_groupId: { dayOfWeek: item.dayOfWeek, timeSlotId, groupId } },
-            create: { dayOfWeek: item.dayOfWeek, timeSlotId, groupId, ...data },
+            where: {
+              dayOfWeek_timeSlotId_groupId_subgroup: { dayOfWeek: item.dayOfWeek, timeSlotId, groupId, subgroup },
+            },
+            create: { dayOfWeek: item.dayOfWeek, timeSlotId, groupId, subgroup, ...data },
             update: data,
           });
           appliedCount++;
@@ -2472,6 +2689,29 @@ export class ScheduleImportExportService {
     return label;
   }
 
+  /**
+   * Текст ячейки из её уроков: целый класс — как lessonLabel; две подгруппы — исходный текст
+   * школьного файла (заметка) или «Предмет 7/3», «Плавание/СР».
+   */
+  static cellLabel(
+    parts: Array<{ subgroup: number; subject: { name: string }; room?: { name: string } | null; notes?: string | null }>
+  ): string {
+    if (parts.length === 0) return "";
+    if (parts.length === 1) {
+      const p = parts[0];
+      return p.subgroup ? `${this.lessonLabel(p)} (${p.subgroup} гр.)` : this.lessonLabel(p);
+    }
+    const sorted = [...parts].sort((a, b) => a.subgroup - b.subgroup);
+    const note = (sorted[0].notes || "").trim();
+    if (note && sorted.every((p) => (p.notes || "").trim() === note)) return note;
+    const [a, b] = sorted;
+    if (a.subject.name === b.subject.name && (a.room || b.room)) {
+      return `${a.subject.name} ${a.room?.name ?? "—"}/${b.room?.name ?? "—"}`;
+    }
+    const part = (p: typeof a) => `${p.subject.name}${p.room ? ` ${p.room.name}` : ""}`;
+    return `${part(a)}/${part(b)}`;
+  }
+
   /** Данные для экспорта: звонки по времени, классы с уроками, уроки по ключу. */
   private static async loadExportData() {
     const [slots, timeSlots, groups, employees] = await Promise.all([
@@ -2487,8 +2727,13 @@ export class ScheduleImportExportService {
     const sortedGroups = groups
       .filter((g) => groupIdsWithSlots.has(g.id))
       .sort((a, b) => a.name.localeCompare(b.name, "ru", { numeric: true }));
-    const slotMap = new Map(slots.map((s) => [`${s.dayOfWeek}_${s.timeSlotId}_${s.groupId}`, s]));
-    return { slots, timeSlots, sortedGroups, slotMap, employees };
+    // Ячейка класса может содержать два урока (подгруппы)
+    const cellMap = new Map<string, (typeof slots)[number][]>();
+    for (const s of slots) {
+      const key = `${s.dayOfWeek}_${s.timeSlotId}_${s.groupId}`;
+      cellMap.set(key, [...(cellMap.get(key) || []), s]);
+    }
+    return { slots, timeSlots, sortedGroups, cellMap, employees };
   }
 
   /**
@@ -2496,7 +2741,7 @@ export class ScheduleImportExportService {
    * (колонка «Время» и классы), перемены между звонками, совместные уроки объединены.
    */
   static async exportToExcel(): Promise<Buffer> {
-    const { slots, timeSlots, sortedGroups, slotMap, employees } = await this.loadExportData();
+    const { slots, timeSlots, sortedGroups, cellMap, employees } = await this.loadExportData();
     const activeDays = [1, 2, 3, 4, 5];
     const blockWidth = sortedGroups.length + 1;
     const rows: string[][] = [];
@@ -2543,12 +2788,13 @@ export class ScheduleImportExportService {
           }
         };
         sortedGroups.forEach((g, gi) => {
-          const slot = slotMap.get(`${day}_${ts.id}_${g.id}`);
+          const parts = cellMap.get(`${day}_${ts.id}_${g.id}`) || [];
           const applies = periodAppliesToGrade(ts, gradeOfGroup(g));
-          const label = slot ? this.lessonLabel(slot) : applies ? "" : "—";
+          const label = parts.length ? this.cellLabel(parts) : applies ? "" : "Обед";
           row[c0 + 1 + gi] = label;
-          // Совместный урок: соседние классы с одним предметом и одним кабинетом
-          const key = slot && slot.roomId ? `${slot.subjectId}_${slot.roomId}_${label}` : "";
+          // Совместный урок (объединённая ячейка школьного файла): соседние классы с одним jointKey
+          const joint = parts.find((p) => p.jointKey)?.jointKey;
+          const key = joint ? `${joint}|${label}` : "";
           if (key && key === runKey) return;
           closeRun(gi);
           runStart = key ? gi : -1;
@@ -2596,7 +2842,7 @@ export class ScheduleImportExportService {
           DAY_NAMES[s.dayOfWeek] || String(s.dayOfWeek),
           `${s.timeSlot.startTime}-${s.timeSlot.endTime}`,
           groupName.get(s.groupId) || String(s.groupId),
-          this.lessonLabel(s),
+          s.subgroup ? `${this.lessonLabel(s)} (${s.subgroup} гр.)` : this.lessonLabel(s),
         ])
       );
     const teacherSheet = XLSX.utils.aoa_to_sheet(teacherRows);
@@ -2611,7 +2857,7 @@ export class ScheduleImportExportService {
 
   /** Экспорт в CSV: та же раскладка, что и в Excel, без объединений. */
   static async exportToCsv(): Promise<string> {
-    const { timeSlots, sortedGroups, slotMap } = await this.loadExportData();
+    const { timeSlots, sortedGroups, cellMap } = await this.loadExportData();
     const activeDays = [1, 2, 3, 4, 5];
     const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const lines: string[] = [];
@@ -2629,8 +2875,8 @@ export class ScheduleImportExportService {
       for (const day of activeDays) {
         parts.push(`${ts.startTime}-${ts.endTime}`);
         for (const g of sortedGroups) {
-          const slot = slotMap.get(`${day}_${ts.id}_${g.id}`);
-          parts.push(slot ? this.lessonLabel(slot) : periodAppliesToGrade(ts, gradeOfGroup(g)) ? "" : "—");
+          const cell = cellMap.get(`${day}_${ts.id}_${g.id}`) || [];
+          parts.push(cell.length ? this.cellLabel(cell) : periodAppliesToGrade(ts, gradeOfGroup(g)) ? "" : "Обед");
         }
       }
       lines.push(parts.map(esc).join(","));

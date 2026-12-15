@@ -723,8 +723,8 @@ router.post("/schedule", async (req: Request, res: Response) => {
       return res.status(409).json({ error: `У ${group.name} в ${timeSlot.startTime} нет урока (${gradeRangeLabel(timeSlot)})` });
     }
 
-    const busy = await prisma.scheduleSlot.findUnique({
-      where: { dayOfWeek_timeSlotId_groupId: { dayOfWeek: Number(dayOfWeek), timeSlotId: timeSlot.id, groupId: group.id } },
+    const busy = await prisma.scheduleSlot.findFirst({
+      where: { dayOfWeek: Number(dayOfWeek), timeSlotId: timeSlot.id, groupId: group.id },
     });
     if (busy) return res.status(409).json({ error: "У класса уже есть урок в это время" });
 

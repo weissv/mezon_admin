@@ -36,6 +36,18 @@ import { PageHeader, PageSection, PageStack, PageToolbar } from "../components/u
 import { useAuth } from "../hooks/useAuth";
 import { ScheduleImportModal } from "../components/schedule/ScheduleImportModal";
 import { ScheduleDiffModal, type ScheduleDiffResult } from "../components/schedule/ScheduleDiffModal";
+import { WeekGrid, type WeekGridData } from "../components/schedule/WeekGrid";
+import { SchoolDayGrid } from "../components/schedule/SchoolDayGrid";
+import { CellEditorModal, type CellTarget } from "../components/schedule/CellEditorModal";
+import {
+ DAY_SHORT,
+ WEEKDAYS,
+ currentPeriodId,
+ lunchWindow,
+ todayDayOfWeek,
+ type Lesson,
+} from "../components/schedule/scheduleModel";
+import "../styles/schedule.css";
 import {
  gradeOfGroup,
  gradeRangeLabel,
@@ -163,6 +175,7 @@ const SUBJECT_COLORS = [
 // ========== MAIN COMPONENT ==========
 
 export default function SchedulePage() {
+ const { user } = useAuth();
  // Data states
  const [subjects, setSubjects] = useState<Subject[]>([]);
  const [rooms, setRooms] = useState<Room[]>([]);
@@ -170,10 +183,14 @@ export default function SchedulePage() {
  const [groups, setGroups] = useState<Group[]>([]);
  const [employees, setEmployees] = useState<Employee[]>([]);
  const [teachersList, setTeachersList] = useState<Employee[]>([]);
- const [scheduleGrid, setScheduleGrid] = useState<Record<number, Record<number, ScheduleSlot>>>({});
+ const [scheduleGrid, setScheduleGrid] = useState<WeekGridData>({});
+ const [dayLessons, setDayLessons] = useState<Lesson[]>([]);
+ const today = todayDayOfWeek();
+ const [selectedDay, setSelectedDay] = useState<number>(today >= 1 && today <= 5 ? today : 1);
+ const [cellTarget, setCellTarget] = useState<CellTarget | null>(null);
+ const canEdit = Boolean(user && ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"].includes(user.role));
  const [allConflicts, setAllConflicts] = useState<AllConflict[]>([]);
 
- const { user } = useAuth();
  const canImportSchedule = Boolean(user && ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"].includes(user.role));
 
  // Import & Export states
@@ -187,25 +204,11 @@ export default function SchedulePage() {
  // UI states
  const [loading, setLoading] = useState(true);
  const [activeTab, setActiveTab] = useState<"schedule"|"subjects"|"rooms"|"timeslots"|"conflicts">("schedule");
- const [viewMode, setViewMode] = useState<"group"|"teacher">("group");
+ const [viewMode, setViewMode] = useState<"group"|"teacher"|"day">("group");
  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
  const [selectedTeacherId, setSelectedTeacherId] = useState<number | null>(null);
 
- // Modal states
- const [isSlotModalOpen, setIsSlotModalOpen] = useState(false);
- const [editingSlot, setEditingSlot] = useState<ScheduleSlot | null>(null);
- const [slotForm, setSlotForm] = useState({
- dayOfWeek: 1,
- timeSlotId: 0,
- subjectId: 0,
- teacherId: 0,
- roomId: 0,
- notes:"",
-});
- const [formConflicts, setFormConflicts] = useState<Conflict[]>([]);
  const [isSaving, setIsSaving] = useState(false);
- const [deleteConfirm, setDeleteConfirm] = useState<ScheduleSlot | null>(null);
- const [isDeleting, setIsDeleting] = useState(false);
 
  // Settings modals
  const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false);
@@ -313,6 +316,13 @@ export default function SchedulePage() {
 } catch (error: any) {
  toast.error("Ошибка загрузки расписания");
 }
+} else if (viewMode ==="day") {
+ try {
+ const lessons = await api.get(`/api/schedule/slots?dayOfWeek=${selectedDay}`);
+ setDayLessons(Array.isArray(lessons) ? lessons : []);
+} catch (error: any) {
+ toast.error("Ошибка загрузки расписания");
+}
 }
 };
 
@@ -331,7 +341,7 @@ export default function SchedulePage() {
 
  useEffect(() => {
  loadScheduleGrid();
-}, [selectedGroupId, selectedTeacherId, viewMode]);
+}, [selectedGroupId, selectedTeacherId, viewMode, selectedDay]);
 
  useEffect(() => {
  if (activeTab ==="conflicts") {
@@ -353,120 +363,6 @@ export default function SchedulePage() {
  (e.lastName?.toLowerCase() === "эшонов" && e.firstName?.toLowerCase().startsWith("б"))
  );
 }, [teachersList, employees]);
-
- // ========== SLOT HANDLERS ==========
-
- const handleCreateSlot = (dayOfWeek: number, timeSlotId: number) => {
- if (!selectedGroupId && viewMode ==="group") {
- toast.error("Сначала выберите класс");
- return;
-}
- setEditingSlot(null);
- setSlotForm({
- dayOfWeek,
- timeSlotId,
- subjectId: subjects[0]?.id || 0,
- teacherId: 0,
- roomId: 0,
- notes:"",
-});
- setFormConflicts([]);
- setIsSlotModalOpen(true);
-};
-
- const handleEditSlot = (slot: ScheduleSlot) => {
- setEditingSlot(slot);
- setSlotForm({
- dayOfWeek: slot.dayOfWeek,
- timeSlotId: slot.timeSlotId,
- subjectId: slot.subjectId,
- teacherId: slot.teacherId || 0,
- roomId: slot.roomId || 0,
- notes: slot.notes ||"",
-});
- setFormConflicts([]);
- setIsSlotModalOpen(true);
-};
-
- const checkSlotConflicts = async () => {
- if (!selectedGroupId && viewMode ==="group") return;
-
- try {
- const result = await api.post("/api/schedule/check-conflicts", {
- dayOfWeek: slotForm.dayOfWeek,
- timeSlotId: slotForm.timeSlotId,
- groupId: selectedGroupId,
- subjectId: slotForm.subjectId || undefined,
- teacherId: slotForm.teacherId ? Number(slotForm.teacherId) : undefined,
- roomId: slotForm.roomId || undefined,
- excludeSlotId: editingSlot?.id,
-});
- setFormConflicts(result.conflicts || []);
-} catch (error) {
- console.error("Error checking conflicts:", error);
-}
-};
-
- useEffect(() => {
- if (isSlotModalOpen && slotForm.timeSlotId) {
- checkSlotConflicts();
-}
-}, [slotForm.dayOfWeek, slotForm.timeSlotId, slotForm.subjectId, slotForm.teacherId, slotForm.roomId]);
-
- const handleSaveSlot = async (e: React.FormEvent) => {
- e.preventDefault();
- if (!selectedGroupId && viewMode ==="group") {
- toast.error("Класс не выбран");
- return;
-}
-
- setIsSaving(true);
- try {
- const payload = {
- ...slotForm,
- groupId: selectedGroupId,
- teacherId: slotForm.teacherId ? Number(slotForm.teacherId) : null,
- roomId: slotForm.roomId || null,
-};
-
- if (editingSlot) {
- await api.put(`/api/schedule/slots/${editingSlot.id}`, payload);
- toast.success("Урок обновлён");
-} else {
- await api.post("/api/schedule/slots", payload);
- toast.success("Урок добавлен");
-}
-
- setIsSlotModalOpen(false);
- loadScheduleGrid();
- loadConflicts();
-} catch (error: any) {
- if (error?.conflicts) {
- setFormConflicts(error.conflicts);
- toast.error("Обнаружены конфликты");
-} else {
- toast.error("Ошибка сохранения", { description: error?.message});
-}
-} finally {
- setIsSaving(false);
-}
-};
-
- const handleDeleteSlot = async () => {
- if (!deleteConfirm) return;
- setIsDeleting(true);
- try {
- await api.delete(`/api/schedule/slots/${deleteConfirm.id}`);
- toast.success("Урок удалён");
- setDeleteConfirm(null);
- loadScheduleGrid();
- loadConflicts();
-} catch (error: any) {
- toast.error("Ошибка удаления", { description: error?.message});
-} finally {
- setIsDeleting(false);
-}
-};
 
  // ========== SUBJECT HANDLERS ==========
 
@@ -673,11 +569,18 @@ export default function SchedulePage() {
  for (const ts of periodsForGrade(timeSlots, gradeOfGroup(group))) {
  const row = [`${ts.lessonNumber}. ${ts.startTime}-${ts.endTime}`];
  for (let day = 1; day <= 5; day++) {
- const slot = scheduleGrid[day]?.[ts.number];
- if (slot) {
+ const parts = scheduleGrid[day]?.[ts.number] || [];
+ if (parts.length > 0) {
+ row.push(
+ parts
+ .map((slot) => {
  const caption = lessonCaption(slot);
  const room = slot.room?.name ? `, каб. ${slot.room.name}` :"";
- row.push(`${slot.subject.name}${caption ? ` — ${caption}` :""} (${slot.teacherName ||"—"}${room})`);
+ const sg = slot.subgroup ? `${slot.subgroup} гр.: ` :"";
+ return `${sg}${slot.subject.name}${caption ? ` — ${caption}` :""} (${slot.teacherName ||"—"}${room})`;
+})
+ .join(" | ")
+ );
 } else {
  row.push("—");
 }
@@ -733,6 +636,20 @@ export default function SchedulePage() {
  ? periodsForGrade(timeSlots, selectedGrade)
  : sortPeriods(timeSlots).map((ts) => ({ ...ts, lessonNumber: null }));
  const modalPeriods = periodsForGrade(timeSlots, selectedGrade);
+ const nowPeriodId = currentPeriodId(timeSlots);
+ const classLunch = viewMode ==="group"? lunchWindow(timeSlots, selectedGrade) : null;
+ const weekStats = (() => {
+ const cells = Object.values(scheduleGrid).flatMap((day) => Object.values(day || {}));
+ const all = cells.flat();
+ const uniq = new Set<string>();
+ for (const l of all) uniq.add(viewMode ==="teacher"? `${l.dayOfWeek}_${l.timeSlotId}` : `${l.dayOfWeek}_${l.timeSlotId}`);
+ return {
+ lessons: uniq.size,
+ split: cells.filter((c) => c.some((l) => l.subgroup > 0)).length,
+ joint: new Set(all.filter((l) => l.jointKey).map((l) => `${l.dayOfWeek}_${l.timeSlotId}`)).size,
+ noTeacher: all.filter((l) => !l.teacherId && l.subject?.name !=="СР").length,
+};
+})();
  const currentList = viewMode ==="group"? groups : teachers;
  const currentIndex = currentList.findIndex((item) => item.id === currentSelector);
  const canPrev = currentIndex > 0;
@@ -867,8 +784,7 @@ export default function SchedulePage() {
 
   {/* Schedule Tab */}
   {activeTab ==="schedule"&& (
-  <PageSection className="space-y-4">
- {/* Controls */}
+  <PageSection className="space-y-3">
  <div className="flex flex-wrap items-center gap-3">
  <nav className="mezon-tabs" aria-label="Вид расписания">
  <button
@@ -876,194 +792,167 @@ export default function SchedulePage() {
  className={`mezon-tab${viewMode === "group" ? " mezon-tab--active" : ""}`}
  onClick={() => {
  setViewMode("group");
- if (groups.length > 0 && !selectedGroupId) {
- setSelectedGroupId(groups[0].id);
-}
+ if (groups.length > 0 && !selectedGroupId) setSelectedGroupId(groups[0].id);
 }}
  >
  <Users />
- По классам
+ Класс
  </button>
  <button
  type="button"
  className={`mezon-tab${viewMode === "teacher" ? " mezon-tab--active" : ""}`}
  onClick={() => {
  setViewMode("teacher");
- if (teachers.length > 0 && !selectedTeacherId) {
- setSelectedTeacherId(teachers[0].id);
-}
+ if (teachers.length > 0 && !selectedTeacherId) setSelectedTeacherId(teachers[0].id);
 }}
  >
  <UserCheck />
- По учителям
+ Учитель
+ </button>
+ <button
+ type="button"
+ className={`mezon-tab${viewMode === "day" ? " mezon-tab--active" : ""}`}
+ onClick={() => setViewMode("day")}
+ >
+ <Calendar />
+ День школы
  </button>
  </nav>
 
-            {/* Redesigned Sleek Segmented Selector */}
-            <div className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                onClick={navigatePrev}
-                disabled={!canPrev}
-                title="Предыдущий (влево)"
-                className="mezon-icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
+ {viewMode === "day" ? (
+ <div className="sch-segmented" role="group" aria-label="День недели">
+ {WEEKDAYS.map((d) => (
+ <button key={d} type="button" aria-pressed={selectedDay === d} onClick={() => setSelectedDay(d)}>
+ {DAY_SHORT[d]}
+ {d === today && " •"}
+ </button>
+ ))}
+ </div>
+ ) : (
+ <div className="inline-flex items-center gap-1">
+ <button type="button" onClick={navigatePrev} disabled={!canPrev} title="Предыдущий" className="mezon-icon-btn disabled:opacity-30 disabled:cursor-not-allowed">
+ <ChevronLeft className="h-4 w-4" />
+ </button>
+ <div className="relative mx-1">
+ <select
+ className="mezon-field appearance-none font-semibold pr-8 min-w-[160px] max-w-[260px] truncate"
+ value={currentSelector || ""}
+ onChange={(e) => {
+ const id = Number(e.target.value);
+ if (viewMode === "group") setSelectedGroupId(id);
+ else setSelectedTeacherId(id);
+}}
+ >
+ <option value="" disabled>
+ {viewMode === "group" ? "Выберите класс" : "Выберите учителя"}
+ </option>
+ {currentList.map((item) => (
+ <option key={item.id} value={item.id}>
+ {viewMode === "group" ? (item as Group).name : `${(item as Employee).lastName} ${(item as Employee).firstName}`}
+ </option>
+ ))}
+ </select>
+ <ChevronDown className="h-3.5 w-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-tertiary pointer-events-none" />
+ </div>
+ <button type="button" onClick={navigateNext} disabled={!canNext} title="Следующий" className="mezon-icon-btn disabled:opacity-30 disabled:cursor-not-allowed">
+ <ChevronRight className="h-4 w-4" />
+ </button>
+ </div>
+ )}
 
-              <div className="relative mx-1">
-                <select
-                  className="mezon-field appearance-none font-semibold pr-8 min-w-[160px] max-w-[260px] truncate"
-                  value={currentSelector || ""}
-                  onChange={(e) => {
-                    const id = Number(e.target.value);
-                    if (viewMode === "group") {
-                      setSelectedGroupId(id);
-                    } else {
-                      setSelectedTeacherId(id);
-                    }
-                  }}
-                >
-                  <option value="" disabled>
-                    {viewMode === "group" ? "Выберите класс" : "Выберите учителя"}
-                  </option>
-                  {currentList.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {viewMode === "group"
-                        ? (item as Group).name
-                        : `${(item as Employee).lastName} ${(item as Employee).firstName}`}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="h-3.5 w-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 text-tertiary pointer-events-none" />
-              </div>
-
-              <button
-                type="button"
-                onClick={navigateNext}
-                disabled={!canNext}
-                title="Следующий (вправо)"
-                className="mezon-icon-btn disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-
- {/* Скачать сетку выбранного класса */}
- {viewMode ==="group"&& (
+ {viewMode === "group" && (
  <Button variant="ghost" size="sm" className="ml-auto" onClick={exportSchedule}>
- <Download className="h-4 w-4"/>
+ <Download className="h-4 w-4" />
  Скачать сетку класса
  </Button>
  )}
  </div>
 
-  {/* Schedule Grid */}
-  {timeSlots.length === 0 ? (
-  <EmptyListState title="Сначала настройте звонки" description="Без расписания звонков невозможно построить учебную сетку." onAction={() => setActiveTab("timeslots")} actionLabel="Настроить звонки" className="py-10" />
-  ) : !currentSelector ? (
-  <EmptyListState title={viewMode ==="group"?"Выберите класс":"Выберите учителя"} description={viewMode ==="group"?"Выберите класс для просмотра расписания.":"Выберите учителя для просмотра расписания."} className="py-10" />
-  ) : (
- <Card className="overflow-x-auto">
- <table className="w-full min-w-[800px]">
- <thead>
- <tr>
- <th className="p-3 text-left text-[12px] font-medium text-tertiary border-b border-[var(--separator)] w-24">
- Урок
- </th>
- {[1, 2, 3, 4, 5].map((day) => (
- <th
- key={day}
- className="p-3 text-center text-[12px] font-medium text-tertiary border-b border-[var(--separator)]"
- >
- {DAY_NAMES[day]}
- </th>
- ))}
- </tr>
- </thead>
- <tbody>
- {gridPeriods.map((ts) => (
- <tr key={ts.id} className="border-b border-[var(--separator)] hover:bg-[rgba(154,63,124,0.03)]">
- <td className="p-2 text-sm">
- <div className="font-medium">
- {ts.lessonNumber ? `${ts.lessonNumber} урок` : `${ts.startTime} – ${ts.endTime}`}
+ {/* Сводка */}
+ {viewMode !== "day" && currentSelector && (
+ <div className="flex flex-wrap items-center justify-between gap-3">
+ <div className="sch-summary">
+ <span className="sch-chip">
+ Уроков в неделю: <strong>{weekStats.lessons}</strong>
+ </span>
+ {viewMode === "group" && classLunch && (
+ <span className="sch-chip">
+ Обед: <strong>{classLunch.start}–{classLunch.end}</strong>
+ </span>
+ )}
+ {weekStats.split > 0 && (
+ <span className="sch-chip">
+ По подгруппам: <strong>{weekStats.split}</strong>
+ </span>
+ )}
+ {weekStats.joint > 0 && (
+ <span className="sch-chip">
+ Совместных: <strong>{weekStats.joint}</strong>
+ </span>
+ )}
+ {viewMode === "group" && weekStats.noTeacher > 0 && (
+ <span className="sch-chip sch-chip--warn" title="Уроки без назначенного учителя (кроме СР)">
+ Без учителя: <strong>{weekStats.noTeacher}</strong>
+ </span>
+ )}
  </div>
- <div className="text-xs text-tertiary">
- {ts.lessonNumber ? `${ts.startTime} – ${ts.endTime}` : gradeRangeLabel(ts) || `${ts.number}-й звонок`}
+ <div className="sch-legend">
+ <span>
+ <span className="sch-legend__swatch" style={{ background: "var(--tint-purple)" }} />
+ совместный урок
+ </span>
+ <span>
+ <span className="sch-legend__swatch" style={{ border: "1px solid var(--separator-opaque)", background: "linear-gradient(90deg, var(--fill-tertiary) 50%, transparent 50%)" }} />
+ подгруппы
+ </span>
+ <span>
+ <span className="sch-legend__swatch" style={{ background: "repeating-linear-gradient(135deg, var(--fill-secondary) 0 3px, transparent 3px 6px)" }} />
+ обед
+ </span>
  </div>
- </td>
- {[1, 2, 3, 4, 5].map((day) => {
- const slotData = scheduleGrid[day]?.[ts.number];
- 
- // Для режима учителя может быть массив (несколько классов)
- const slots = Array.isArray(slotData) ? slotData : slotData ? [slotData] : [];
+ </div>
+ )}
 
- return (
- <td key={day} className="p-1 text-center align-top">
- {slots.length > 0 ? (
- <div className="space-y-1">
- {slots.map((slot: ScheduleSlot, idx: number) => (
- <div
- key={slot.id || idx}
- className="p-2 rounded-lg text-white text-xs cursor-pointer transition-transform hover:scale-105 relative group"
- style={{ backgroundColor: slot.subject.color ||"#6B7280"}}
- onClick={() => viewMode ==="group"&& handleEditSlot(slot)}
- >
- <div className="font-medium truncate">
- {slot.subject.name}
- </div>
- {lessonCaption(slot) && (
- <div className="text-[11px] opacity-90 truncate" title={slot.notes || undefined}>
- {lessonCaption(slot)}
- </div>
- )}
- {viewMode === "group" ? (
-   slot.teacherName && slot.teacherName !== "—" ? (
-     <div className="text-[11px] opacity-90 truncate">{slot.teacherName}</div>
-   ) : null
+ {timeSlots.length === 0 ? (
+ <EmptyListState title="Сначала настройте звонки" description="Без расписания звонков невозможно построить учебную сетку." onAction={() => setActiveTab("timeslots")} actionLabel="Настроить звонки" className="py-10" />
+ ) : viewMode === "day" ? (
+ <Card className="overflow-x-auto p-0">
+ <SchoolDayGrid
+ periods={sortPeriods(timeSlots)}
+ groups={groups}
+ lessons={dayLessons}
+ isToday={selectedDay === today}
+ nowPeriodId={nowPeriodId}
+ canEdit={canEdit}
+ onCellClick={(group, period, parts) => setCellTarget({ group, dayOfWeek: selectedDay, period, parts })}
+ />
+ </Card>
+ ) : !currentSelector ? (
+ <EmptyListState title={viewMode ==="group"?"Выберите класс":"Выберите учителя"} description={viewMode ==="group"?"Выберите класс для просмотра расписания.":"Выберите учителя для просмотра расписания."} className="py-10" />
  ) : (
-   <div className="text-[11px] opacity-90 truncate">{slot.groupName}</div>
+ <Card className="overflow-x-auto p-0">
+ <WeekGrid
+ mode={viewMode === "group" ? "class" : "teacher"}
+ periods={gridPeriods}
+ grid={scheduleGrid}
+ groupName={selectedGroup?.name}
+ today={today}
+ nowPeriodId={nowPeriodId}
+ canEdit={canEdit && viewMode === "group"}
+ onCellClick={(day, period, parts) =>
+ selectedGroup &&
+ setCellTarget({
+ group: selectedGroup,
+ dayOfWeek: day,
+ period: gridPeriods.find((p) => p.id === period.id) || period,
+ parts,
+})
+}
+ />
+ </Card>
  )}
- {slot.room && (
- <div className="text-[11px] opacity-75 truncate">
- {slot.room.name}
- </div>
+ </PageSection>
  )}
- {viewMode ==="group"&& (
- <button
- className="absolute -top-1 -right-1 w-5 h-5 bg-macos-red rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
- onClick={(e) => {
- e.stopPropagation();
- setDeleteConfirm(slot);
-}}
- >
- <X className="h-3 w-3"/>
- </button>
- )}
- </div>
- ))}
- </div>
- ) : viewMode ==="group"? (
- <button
- className="w-full h-16 border-2 border-dashed border-[var(--separator)] rounded-[var(--radius-md)] text-tertiary hover:border-[rgba(154,63,124,0.3)] hover:text-macos-blue hover:bg-[rgba(154,63,124,0.04)] macos-transition flex items-center justify-center"
- onClick={() => handleCreateSlot(day, ts.id)}
- >
- <PlusCircle className="h-5 w-5"/>
- </button>
- ) : (
- <div className="w-full h-16 border border-[var(--separator)] rounded-[var(--radius-md)] bg-fill-quaternary"/>
- )}
- </td>
- );
-})}
- </tr>
- ))}
- </tbody>
- </table>
-  </Card>
-  )}
-  </PageSection>
-  )}
 
  {/* Subjects Tab */}
  {activeTab ==="subjects"&& (
@@ -1296,116 +1185,6 @@ export default function SchedulePage() {
 
  {/* ========== MODALS ========== */}
 
- {/* Slot Modal */}
- <Modal
- isOpen={isSlotModalOpen}
- onClose={() => setIsSlotModalOpen(false)}
- title={editingSlot ?"Редактировать урок":"Добавить урок"}
- >
- <form onSubmit={handleSaveSlot} className="p-4 space-y-4">
- {formConflicts.length > 0 && (
- <div className="p-3 bg-[rgba(204,58,47,0.06)] border border-[rgba(204,58,47,0.15)] rounded-[var(--radius-md)]">
- <p className="text-[11px] font-medium uppercase tracking-widest text-macos-red mb-2">Обнаружены конфликты:</p>
- <ul className="text-sm text-macos-red space-y-1">
- {formConflicts.map((c, i) => (
- <li key={i}>• {c.message}</li>
- ))}
- </ul>
- </div>
- )}
-
- <div className="grid grid-cols-2 gap-4">
- <div>
- <label className="block mb-1 font-medium text-sm">День недели</label>
- <select
- className="mezon-field w-full"
- value={slotForm.dayOfWeek}
- onChange={(e) => setSlotForm({ ...slotForm, dayOfWeek: Number(e.target.value)})}
- >
- {[1, 2, 3, 4, 5].map((d) => (
- <option key={d} value={d}>{DAY_NAMES[d]}</option>
- ))}
- </select>
- </div>
- <div>
- <label className="block mb-1 font-medium text-sm">Урок</label>
- <select
- className="mezon-field w-full"
- value={slotForm.timeSlotId}
- onChange={(e) => setSlotForm({ ...slotForm, timeSlotId: Number(e.target.value)})}
- >
- {modalPeriods.map((ts) => (
- <option key={ts.id} value={ts.id}>
- {ts.lessonNumber}-й ({ts.startTime}–{ts.endTime})
- </option>
- ))}
- </select>
- </div>
- </div>
-
- <div>
- <label className="block mb-1 font-medium text-sm">Предмет</label>
- <select
- className="mezon-field w-full"
- value={slotForm.subjectId}
- onChange={(e) => setSlotForm({ ...slotForm, subjectId: Number(e.target.value)})}
- >
- {subjects.map((s) => (
- <option key={s.id} value={s.id}>{s.name}</option>
- ))}
- </select>
- </div>
-
- <div>
- <label className="block mb-1 font-medium text-sm">Учитель (опционально)</label>
- <select
- className="mezon-field w-full"
- value={slotForm.teacherId || 0}
- onChange={(e) => setSlotForm({ ...slotForm, teacherId: Number(e.target.value) || 0})}
- >
- <option value={0}>— Не назначен —</option>
- {teachers.map((t) => (
- <option key={t.id} value={t.id}>
- {t.lastName} {t.firstName}
- </option>
- ))}
- </select>
- </div>
-
- <div>
- <label className="block mb-1 font-medium text-sm">Кабинет (опционально)</label>
- <select
- className="mezon-field w-full"
- value={slotForm.roomId}
- onChange={(e) => setSlotForm({ ...slotForm, roomId: Number(e.target.value)})}
- >
- <option value={0}>— Не указан —</option>
- {rooms.map((r) => (
- <option key={r.id} value={r.id}>{r.name}</option>
- ))}
- </select>
- </div>
-
- <div>
- <label className="block mb-1 font-medium text-sm">Примечание</label>
- <Input
- value={slotForm.notes}
- onChange={(e) => setSlotForm({ ...slotForm, notes: e.target.value})}
- placeholder="Например: Онлайн-урок"
- />
- </div>
-
- <div className="flex justify-end gap-3 pt-4">
- <Button type="button"variant="outline"onClick={() => setIsSlotModalOpen(false)}>
- Отмена
- </Button>
- <Button type="submit"disabled={isSaving || formConflicts.length > 0}>
- {isSaving ?"Сохранение...":"Сохранить"}
- </Button>
- </div>
- </form>
- </Modal>
-
  {/* Subject Modal */}
  <Modal
  isOpen={isSubjectModalOpen}
@@ -1562,39 +1341,17 @@ export default function SchedulePage() {
  </form>
  </Modal>
 
- {/* Delete Confirmation Modal */}
- <Modal
- isOpen={!!deleteConfirm}
- onClose={() => setDeleteConfirm(null)}
- title="Удаление урока"
- >
- <div className="p-4">
- <div className="flex items-start gap-4">
- <div className="flex-shrink-0 w-10 h-10 bg-[rgba(204,58,47,0.12)] rounded-full flex items-center justify-center">
- <AlertTriangle className="h-5 w-5 text-macos-red"/>
- </div>
- <div className="flex-1">
- <p className="font-medium text-primary">Удалить этот урок из расписания?</p>
- {deleteConfirm && (
- <div className="mt-2 p-3 bg-fill-quaternary rounded-[var(--radius-md)] text-sm">
- <p><strong>{deleteConfirm.subject.name}</strong></p>
- <p className="text-secondary">
- {DAY_NAMES[deleteConfirm.dayOfWeek]}, {deleteConfirm.timeSlot.startTime}–{deleteConfirm.timeSlot.endTime}
- </p>
- </div>
- )}
- </div>
- </div>
- <div className="flex justify-end gap-3 mt-6">
- <Button variant="outline"onClick={() => setDeleteConfirm(null)} disabled={isDeleting}>
- Отмена
- </Button>
- <Button variant="destructive"onClick={handleDeleteSlot} disabled={isDeleting}>
- {isDeleting ?"Удаление...":"Удалить"}
- </Button>
- </div>
- </div>
- </Modal>
+ <CellEditorModal
+ target={cellTarget}
+ subjects={subjects}
+ teachers={teachers}
+ rooms={rooms}
+ onClose={() => setCellTarget(null)}
+ onSaved={() => {
+ loadScheduleGrid();
+ loadConflicts();
+}}
+ />
 
  {/* Модалки импорта и сравнения Diff */}
  <ScheduleImportModal

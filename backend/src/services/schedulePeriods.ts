@@ -67,18 +67,29 @@ export interface LessonLike {
   groupGrade: number | null;
   subjectId: number;
   roomId?: number | null;
+  subgroup?: number | null;
+  jointKey?: string | null;
 }
 
 /**
- * Совместный урок: два класса одной ступени (1–4 или 5–11) в одно время на одном предмете
- * в одном кабинете — так в школьном файле выглядят объединённые ячейки
- * («Английский язык 7/3» у 1-А и 1-Б, «Айкидо» у 8-А и 9-А). Это не конфликт учителя или кабинета.
+ * Совместный урок — одно занятие у нескольких классов в одно время, а не конфликт учителя или кабинета.
+ * Точно: одинаковый jointKey (объединённая ячейка школьного файла) и одна подгруппа.
+ * Без jointKey (урок заведён вручную): один предмет, один и тот же кабинет, одна подгруппа и одна ступень (1–4 или 5–11).
  */
 export function isJointLesson(a: LessonLike, b: LessonLike): boolean {
+  if ((a.subgroup ?? 0) !== (b.subgroup ?? 0)) return false;
+  if (a.jointKey && b.jointKey) return a.jointKey === b.jointKey;
   if (a.subjectId !== b.subjectId) return false;
-  if ((a.roomId ?? null) !== (b.roomId ?? null)) return false;
+  if (a.roomId == null || a.roomId !== b.roomId) return false;
   if (a.groupGrade === null || b.groupGrade === null) return false;
   return (a.groupGrade <= 4) === (b.groupGrade <= 4);
+}
+
+/** Подгруппы пересекаются по ученикам: весь класс (0) пересекается с любой подгруппой. */
+export function subgroupsOverlap(a: number | null | undefined, b: number | null | undefined): boolean {
+  const x = a ?? 0;
+  const y = b ?? 0;
+  return x === 0 || y === 0 || x === y;
 }
 
 export interface IncomingLesson {

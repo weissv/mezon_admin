@@ -1,0 +1,389 @@
+/* Раздел «Расписание» ERP: сетка недели, день школы, карточки уроков. */
+
+.sch-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.sch-grid th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-primary);
+  padding: 10px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  border-bottom: 1px solid var(--separator);
+  white-space: nowrap;
+}
+
+.sch-grid th.sch-today {
+  color: var(--accent);
+}
+
+.sch-grid th .sch-today-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.sch-grid td {
+  padding: 4px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--separator);
+}
+
+.sch-grid td.sch-today {
+  background: var(--accent-tint);
+}
+
+.sch-grid .sch-time {
+  width: 92px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.sch-grid .sch-time__num {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sch-grid .sch-time__range {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-grid .sch-time__note {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-quaternary);
+}
+
+/* Перемена между звонками */
+.sch-break td {
+  padding: 0 10px;
+  height: 18px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--bg-inset);
+  font-size: 10px;
+  color: var(--text-quaternary);
+  letter-spacing: 0.02em;
+}
+
+.sch-break td.sch-today {
+  background: color-mix(in srgb, var(--bg-inset) 70%, var(--accent-tint));
+}
+
+/* Ячейка урока */
+.sch-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 58px;
+  height: 100%;
+}
+
+.sch-cell--clickable {
+  cursor: pointer;
+}
+
+.sch-cell--now .sch-lesson {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.sch-lesson {
+  --lesson-color: #6b7280;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px 6px 11px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lesson-color) 9%, var(--surface-primary));
+  border: 1px solid color-mix(in srgb, var(--lesson-color) 22%, transparent);
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sch-lesson::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--lesson-color);
+}
+
+.sch-cell--clickable:hover .sch-lesson {
+  border-color: color-mix(in srgb, var(--lesson-color) 50%, transparent);
+  background: color-mix(in srgb, var(--lesson-color) 14%, var(--surface-primary));
+}
+
+.sch-lesson__subject {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sch-lesson__caption {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sch-lesson__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.sch-lesson__meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sch-lesson__room {
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-lesson__room::before {
+  content: "каб. ";
+  color: var(--text-quaternary);
+}
+
+/* Две подгруппы в одной ячейке */
+.sch-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  flex: 1;
+}
+
+.sch-split .sch-lesson {
+  padding: 4px 7px 4px 11px;
+}
+
+.sch-split .sch-lesson__meta {
+  margin-top: 1px;
+}
+
+.sch-lesson__head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sch-group-tag {
+  flex-shrink: 0;
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lesson-color) 16%, transparent);
+  color: color-mix(in srgb, var(--lesson-color) 75%, var(--text-primary));
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 15px;
+}
+
+/* Совместный урок нескольких классов */
+.sch-joint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--tint-purple);
+  color: var(--color-indigo);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Пустая ячейка и обед */
+.sch-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  height: 100%;
+  border: 1.5px dashed var(--separator-opaque);
+  border-radius: 8px;
+  color: var(--text-quaternary);
+  background: transparent;
+  width: 100%;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.sch-empty:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.sch-empty--static {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--fill-quaternary);
+}
+
+.sch-lunch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  height: 100%;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--fill-quaternary) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+/* Сводка над сеткой */
+.sch-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fill-quaternary);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.sch-chip strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sch-chip--warn {
+  background: var(--tint-orange);
+  color: var(--text-warning);
+}
+
+.sch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.sch-legend__swatch {
+  display: inline-block;
+  width: 18px;
+  height: 12px;
+  margin-right: 5px;
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+
+/* День школы: все классы, узкие колонки */
+.sch-day .sch-lesson {
+  padding: 4px 5px 4px 9px;
+}
+
+.sch-day .sch-lesson__subject {
+  font-size: 11.5px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.sch-day .sch-split {
+  grid-template-columns: 1fr;
+}
+
+.sch-day td.sch-day__stage-gap,
+.sch-day th.sch-day__stage-gap {
+  border-left: 2px solid var(--separator-opaque);
+}
+
+/* Редактор ячейки */
+.sch-editor-part {
+  --lesson-color: #6b7280;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--separator);
+  background: color-mix(in srgb, var(--lesson-color) 5%, var(--surface-primary));
+}
+
+.sch-editor-part__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sch-editor-part__title::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--lesson-color);
+}
+
+.sch-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill-tertiary);
+}
+
+.sch-segmented button {
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.sch-segmented button[aria-pressed="true"] {
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
