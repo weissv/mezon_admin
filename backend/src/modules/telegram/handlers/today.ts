@@ -32,11 +32,21 @@ async function lessonsToday(user: DigestUser, now: Date): Promise<Section | null
   });
   const groupName = new Map(groups.map((group) => [group.id, group.name]));
 
+  // Совместный урок у нескольких классов в одно время — одна строка: «1-А, 1-Б»
+  const lessons = new Map<string, { slot: (typeof slots)[number]; classes: string[] }>();
+  for (const slot of slots) {
+    const key = `${slot.timeSlotId}|${slot.subject.name}|${slot.room?.name ?? ""}`;
+    const label = `${groupName.get(slot.groupId) ?? ""}${slot.subgroup ? ` (${slot.subgroup} гр.)` : ""}`;
+    const entry = lessons.get(key);
+    if (entry) entry.classes.push(label);
+    else lessons.set(key, { slot, classes: [label] });
+  }
+
   return {
-    title: `📚 Уроки (${slots.length})`,
-    rows: slots.map(
-      (slot) =>
-        `${slot.timeSlot.startTime}–${slot.timeSlot.endTime} · ${esc(slot.subject.name)} · ${esc(groupName.get(slot.groupId) ?? "")}${slot.room ? ` · ${esc(slot.room.name)}` : ""}`
+    title: `📚 Уроки (${lessons.size})`,
+    rows: [...lessons.values()].map(
+      ({ slot, classes }) =>
+        `${slot.timeSlot.startTime}–${slot.timeSlot.endTime} · ${esc(slot.subject.name)} · ${esc(classes.join(", "))}${slot.room ? ` · ${esc(slot.room.name)}` : ""}`
     ),
   };
 }

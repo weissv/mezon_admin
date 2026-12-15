@@ -208,7 +208,8 @@ describe("ScheduleImportExportService", () => {
       ];
 
       const slots = ScheduleImportExportService.parseGrid(elemSample);
-      expect(slots.length).toBe(12);
+      // «Английский язык 7/3» — две группы (каб. 7 и каб. 3), поэтому 13 уроков, а не 12
+      expect(slots.length).toBe(13);
 
       const monLesson1 = slots.find((s) => s.dayOfWeek === 1 && s.groupName === "1-А" && s.startTime === "08:30");
       expect(monLesson1?.subjectName).toBe("Келажак соати");
@@ -235,14 +236,17 @@ describe("ScheduleImportExportService", () => {
       ];
 
       const slots = ScheduleImportExportService.parseGrid(centeredDaysSample);
-      expect(slots.length).toBe(18);
+      // «Английский язык 7/3» и «Плавание /СР» — по две подгруппы
+      expect(slots.length).toBe(20);
 
       const mon1A_1 = slots.find((s) => s.dayOfWeek === 1 && s.groupName === "1-А" && s.timeSlotNumber === 1);
       expect(mon1A_1?.subjectName).toBe("Келажак соати");
 
-      const tue1A_2 = slots.find((s) => s.dayOfWeek === 2 && s.groupName === "1-А" && s.timeSlotNumber === 2);
-      expect(tue1A_2?.subjectName).toBe("Плавание");
-      expect(tue1A_2?.notes).toBe("Плавание/СР");
+      const tue1A_2 = slots.filter((s) => s.dayOfWeek === 2 && s.groupName === "1-А" && s.timeSlotNumber === 2);
+      expect(tue1A_2.map((s) => [s.subgroup, s.subjectName])).toEqual([
+        [1, "Плавание"],
+        [2, "СР"],
+      ]);
 
       const wed1A_2 = slots.find((s) => s.dayOfWeek === 3 && s.groupName === "1-А" && s.timeSlotNumber === 2);
       expect(wed1A_2?.subjectName).toBe("Мезоновская среда");
@@ -276,11 +280,13 @@ describe("ScheduleImportExportService", () => {
       XLSX.utils.book_append_sheet(wb, ws, "Расписание 1 полугодие II четв.");
       const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 
-      const slots = ScheduleImportExportService.parseGrid(ScheduleImportExportService.fileToGrid(buf, "x.xlsx"));
+      const sheet = ScheduleImportExportService.fileToSheet(buf, "x.xlsx");
+      const slots = ScheduleImportExportService.parseGrid(sheet.grid, sheet.merges);
       const at = (group: string, start: string) =>
         slots.find((s) => s.dayOfWeek === 1 && s.groupName === group && s.startTime === start);
 
-      expect(slots.length).toBe(20);
+      // «Английский язык 1/2» у 4-А — две группы
+      expect(slots.length).toBe(21);
       expect(slots.find((s) => s.dayOfWeek === 2 && s.startTime === "13:25")?.subjectName).toBe("Логика");
       expect(at("5-А", "12:45")?.subjectName).toBe("Математика");
       expect(at("1-А", "12:45")).toBeUndefined();
@@ -288,7 +294,10 @@ describe("ScheduleImportExportService", () => {
       expect(at("9-А", "13:25")).toBeUndefined();
       expect(at("5-А", "11:55")?.teacherName).toBe("Хулькар");
       expect(at("9-А", "12:45")?.subjectName).toBe("География");
-      expect(at("4-А", "11:55")?.roomName).toBe("1/2");
+      expect(slots.filter((s) => s.dayOfWeek === 1 && s.groupName === "4-А" && s.startTime === "11:55").map((s) => s.roomName)).toEqual([
+        "1",
+        "2",
+      ]);
 
       const plan = planPeriodsFromLessons(slots, [1, 4, 5, 9]);
       expect(plan.coversAllGrades).toBe(true);
@@ -386,6 +395,75 @@ describe("ScheduleImportExportService", () => {
     });
   });
 
+  describe("subgroups and joint lessons", () => {
+    it("splits a cell into subgroups by the school conventions", () => {
+      const parts = (t: string) =>
+        ScheduleImportExportService.parseLessonCellParts(t).map((p) => [p.subgroup, p.subjectName, p.roomName ?? null]);
+      expect(parts("Английский язык 7/3")).toEqual([
+        [1, "Английский язык", "7"],
+        [2, "Английский язык", "3"],
+      ]);
+      expect(parts("Speaking club 3/мини зал")).toEqual([
+        [1, "Speaking club", "3"],
+        [2, "Speaking club", "мини зал"],
+      ]);
+      expect(parts("Келажак соати/Узбекский язык 7/3")).toEqual([
+        [1, "Келажак соати", "7"],
+        [2, "Узбекский язык", "3"],
+      ]);
+      expect(parts("Плавание /СР")).toEqual([
+        [1, "Плавание", null],
+        [2, "СР", null],
+      ]);
+      expect(parts("Узбекский язык каб.техн./СР")).toEqual([
+        [1, "Узбекский язык", "каб.техн."],
+        [2, "СР", null],
+      ]);
+      // Курс из двух предметов — не подгруппы
+      expect(parts("Георгафия/Основы экономических знаний")).toEqual([[0, "География", null]]);
+      expect(parts("Математика")).toEqual([[0, "Математика", null]]);
+    });
+
+    it("marks merged and mixed-group lessons as joint and swaps subgroups on the second lesson", () => {
+      const grid = [
+        ["Понедельник", "", "", "", "Вторник", ""],
+        ["Время", "1-А", "1-Б", "2-А", "Время", "1-А"],
+        ["08:30-9:10", "Английский язык 7/3", "", "Плавание/СР", "08:30-9:10", "Математика"],
+        ["09:20-10:00", "Узбекский язык 7/3", "Узбекский язык 7/3", "Плавание/СР", "09:20-10:00", "Чтение"],
+        ["10:15-10:55", "Мезоновская среда", "Мезоновская среда", "Мезоновская среда", "10:15-10:55", "СР"],
+      ];
+      // B3:C3 — объединённая ячейка «Английский язык 7/3», B5:D5 — «Мезоновская среда»
+      grid[2][2] = grid[2][1];
+      const merges = [
+        { s: { r: 2, c: 1 }, e: { r: 2, c: 2 } },
+        { s: { r: 4, c: 1 }, e: { r: 4, c: 3 } },
+      ];
+      const slots = ScheduleImportExportService.parseGrid(grid, merges);
+      const pick = (g: string, t: string) => slots.filter((s) => s.dayOfWeek === 1 && s.groupName === g && s.startTime === t);
+
+      expect(pick("1-А", "08:30").map((s) => s.jointKey)).toEqual(["1-А+1-Б", "1-А+1-Б"]);
+      expect(pick("1-Б", "09:20").map((s) => s.jointKey)).toEqual(["1-А+1-Б", "1-А+1-Б"]);
+      expect(pick("2-А", "10:15")[0].jointKey).toBe("1-А+1-Б+2-А");
+      expect(pick("2-А", "08:30").map((s) => [s.subgroup, s.subjectName])).toEqual([
+        [1, "Плавание"],
+        [2, "СР"],
+      ]);
+      expect(pick("2-А", "09:20").map((s) => [s.subgroup, s.subjectName])).toEqual([
+        [2, "Плавание"],
+        [1, "СР"],
+      ]);
+    });
+
+    it("rebuilds the school text of a split cell for export", () => {
+      const a = { subgroup: 1, subject: { name: "Английский язык" }, room: { name: "7" }, notes: null };
+      const b = { subgroup: 2, subject: { name: "Английский язык" }, room: { name: "3" }, notes: null };
+      expect(ScheduleImportExportService.cellLabel([a, b])).toBe("Английский язык 7/3");
+      const swim = { subgroup: 1, subject: { name: "Плавание" }, room: null, notes: null };
+      const sr = { subgroup: 2, subject: { name: "СР" }, room: null, notes: null };
+      expect(ScheduleImportExportService.cellLabel([sr, swim])).toBe("Плавание/СР");
+    });
+  });
+
   describe("matchEmployeeByHint", () => {
     const staff = [
       { id: 1, lastName: "Эшонов", firstName: "Баходур", middleName: null },
@@ -424,7 +502,17 @@ describe("ScheduleImportExportService", () => {
     });
     it("treats same-subject same-room lessons of one stage as joint", () => {
       expect(isJointLesson({ groupGrade: 1, subjectId: 1, roomId: 7 }, { groupGrade: 1, subjectId: 1, roomId: 7 })).toBe(true);
-      expect(isJointLesson({ groupGrade: 8, subjectId: 2, roomId: null }, { groupGrade: 9, subjectId: 2, roomId: null })).toBe(true);
+      // Без кабинета совместность видна только по jointKey (объединённая ячейка)
+      expect(isJointLesson({ groupGrade: 8, subjectId: 2, roomId: null }, { groupGrade: 9, subjectId: 2, roomId: null })).toBe(false);
+      expect(
+        isJointLesson(
+          { groupGrade: 8, subjectId: 2, roomId: null, jointKey: "8-А+9-А" },
+          { groupGrade: 9, subjectId: 2, roomId: null, jointKey: "8-А+9-А" }
+        )
+      ).toBe(true);
+      expect(
+        isJointLesson({ groupGrade: 1, subjectId: 1, roomId: 7, subgroup: 1 }, { groupGrade: 1, subjectId: 1, roomId: 7, subgroup: 2 })
+      ).toBe(false);
       expect(isJointLesson({ groupGrade: 4, subjectId: 3, roomId: null }, { groupGrade: 7, subjectId: 3, roomId: null })).toBe(false);
       expect(isJointLesson({ groupGrade: 1, subjectId: 1, roomId: 7 }, { groupGrade: 1, subjectId: 2, roomId: 7 })).toBe(false);
     });

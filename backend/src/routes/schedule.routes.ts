@@ -6,7 +6,13 @@ import { checkRole } from "../middleware/checkRole";
 import { asyncHandler } from "../middleware/errorHandler";
 import { scheduleSolverService } from "../services/ScheduleSolverService";
 import { ScheduleImportExportService } from "../services/ScheduleImportExportService";
-import { gradeOfGroup, gradeRangeLabel, isJointLesson, periodAppliesToGrade } from "../services/schedulePeriods";
+import {
+  gradeOfGroup,
+  gradeRangeLabel,
+  isJointLesson,
+  periodAppliesToGrade,
+  subgroupsOverlap,
+} from "../services/schedulePeriods";
 
 const router = Router();
 const memoryUpload = multer({
@@ -260,9 +266,19 @@ router.get("/slots", checkRole(VIEWERS), asyncHandler(async (req, res) => {
   const slots = await prisma.scheduleSlot.findMany({
     where,
     include: slotInclude,
-    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
+    orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }, { subgroup: "asc" }],
   });
-  return res.json(slots);
+  const teacherIds = [...new Set(slots.map((s) => s.teacherId).filter((id): id is number => typeof id === "number"))];
+  const teachers = teacherIds.length
+    ? await prisma.employee.findMany({ where: { id: { in: teacherIds } }, select: { id: true, firstName: true, lastName: true } })
+    : [];
+  const teacherMap = new Map(teachers.map((t) => [t.id, t]));
+  return res.json(
+    slots.map((s) => {
+      const t = s.teacherId ? teacherMap.get(s.teacherId) : null;
+      return { ...s, teacherName: t ? teacherShortName(t) : "" };
+    })
+  );
 }));
 
 const teacherShortName = (t: { firstName: string; lastName: string }) =>
@@ -285,13 +301,17 @@ router.get("/grid/:groupId", checkRole(VIEWERS), asyncHandler(async (req, res) =
     : [];
   const teacherMap = new Map(teachers.map((t) => [t.id, t]));
 
-  const grid: Record<number, Record<number, any>> = { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} };
+  // День → номер звонка → уроки ячейки (один на весь класс или по одному на подгруппу)
+  const grid: Record<number, Record<number, any[]>> = { 1: {}, 2: {}, 3: {}, 4: {}, 5: {} };
   for (const slot of slots) {
     const teacher = slot.teacherId ? teacherMap.get(slot.teacherId) : null;
-    grid[slot.dayOfWeek][slot.timeSlot.number] = {
+    (grid[slot.dayOfWeek][slot.timeSlot.number] ||= []).push({
       ...slot,
       teacherName: teacher ? teacherShortName(teacher) : "",
-    };
+    });
+  }
+  for (const day of Object.values(grid)) {
+    for (const cell of Object.values(day)) cell.sort((a, b) => a.subgroup - b.subgroup);
   }
   return res.json(grid);
 }));
@@ -371,6 +391,9 @@ interface ConflictCheckParams {
   subjectId?: number | null;
   teacherId?: number | null;
   roomId?: number | null;
+  /** 0 — весь класс, 1/2 — подгруппа */
+  subgroup?: number | null;
+  jointKey?: string | null;
 }
 
 interface Conflict {
@@ -379,8 +402,9 @@ interface Conflict {
   slotId: number;
 }
 
-async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: number): Promise<Conflict[]> {
+async function checkConflicts(params: ConflictCheckParams, excludeSlotIds: number[] = []): Promise<Conflict[]> {
   const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId } = params;
+  const subgroup = params.subgroup ?? 0;
   const conflicts: Conflict[] = [];
 
   const [group, timeSlot] = await Promise.all([
@@ -403,7 +427,7 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
       dayOfWeek,
       timeSlotId,
       isActive: true,
-      ...(excludeSlotId && { id: { not: excludeSlotId } }),
+      ...(excludeSlotIds.length > 0 && { id: { notIn: excludeSlotIds } }),
     },
     include: { subject: true },
   });
@@ -415,23 +439,33 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
   const joint = (other: (typeof sameTime)[0]) =>
     subjectId != null &&
     isJointLesson(
-      { groupGrade: grade, subjectId, roomId: roomId ?? null },
-      { groupGrade: gradeOfGroup(groupById.get(other.groupId)), subjectId: other.subjectId, roomId: other.roomId }
+      { groupGrade: grade, subjectId, roomId: roomId ?? null, subgroup, jointKey: params.jointKey ?? null },
+      {
+        groupGrade: gradeOfGroup(groupById.get(other.groupId)),
+        subjectId: other.subjectId,
+        roomId: other.roomId,
+        subgroup: other.subgroup,
+        jointKey: other.jointKey,
+      }
     );
+  const label = (s: (typeof sameTime)[0]) =>
+    `${groupById.get(s.groupId)?.name || s.groupId}${s.subgroup ? ` (${s.subgroup} гр.)` : ""}`;
 
-  // 1. Класс уже занят в это время
-  const groupConflict = sameTime.find((s) => s.groupId === groupId);
+  // 1. У класса (или этой подгруппы) уже есть урок в это время
+  const groupConflict = sameTime.find((s) => s.groupId === groupId && subgroupsOverlap(s.subgroup, subgroup));
   if (groupConflict) {
     conflicts.push({
       type: "group",
-      message: `У класса уже есть урок (${groupConflict.subject.name}) в это время`,
+      message: `У ${subgroup ? `${subgroup}-й подгруппы` : "класса"} уже есть урок (${groupConflict.subject.name}) в это время`,
       slotId: groupConflict.id,
     });
   }
 
   // 2. Учитель уже ведёт другой урок (совместный урок — не конфликт)
   if (teacherId) {
-    const teacherConflict = sameTime.find((s) => s.teacherId === teacherId && s.groupId !== groupId && !joint(s));
+    const teacherConflict = sameTime.find(
+      (s) => s.teacherId === teacherId && !(s.groupId === groupId && s.subgroup === subgroup) && !joint(s)
+    );
     if (teacherConflict) {
       const teacher = await prisma.employee.findUnique({
         where: { id: teacherId },
@@ -439,7 +473,7 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
       });
       conflicts.push({
         type: "teacher",
-        message: `Учитель ${teacher?.lastName ?? ""} ${teacher?.firstName ?? ""} уже ведёт ${teacherConflict.subject.name} в классе ${groupById.get(teacherConflict.groupId)?.name || teacherConflict.groupId}`.replace(/\s+/g, " "),
+        message: `Учитель ${teacher?.lastName ?? ""} ${teacher?.firstName ?? ""} уже ведёт ${teacherConflict.subject.name} у ${label(teacherConflict)}`.replace(/\s+/g, " "),
         slotId: teacherConflict.id,
       });
     }
@@ -447,12 +481,14 @@ async function checkConflicts(params: ConflictCheckParams, excludeSlotId?: numbe
 
   // 3. Кабинет занят другим уроком (совместный урок — не конфликт)
   if (roomId) {
-    const roomConflict = sameTime.find((s) => s.roomId === roomId && s.groupId !== groupId && !joint(s));
+    const roomConflict = sameTime.find(
+      (s) => s.roomId === roomId && !(s.groupId === groupId && s.subgroup === subgroup) && !joint(s)
+    );
     if (roomConflict) {
       const room = await prisma.room.findUnique({ where: { id: roomId } });
       conflicts.push({
         type: "room",
-        message: `Кабинет ${room?.name || roomId} занят классом ${groupById.get(roomConflict.groupId)?.name || roomConflict.groupId}`,
+        message: `Кабинет ${room?.name || roomId} занят: ${roomConflict.subject.name} у ${label(roomConflict)}`,
         slotId: roomConflict.id,
       });
     }
@@ -513,8 +549,10 @@ router.put("/slots/:id", checkRole(EDITORS), asyncHandler(async (req, res) => {
       subjectId: Number(subjectId ?? currentSlot.subjectId),
       teacherId: teacherId !== undefined ? toNumberOrNull(teacherId) : currentSlot.teacherId,
       roomId: roomId !== undefined ? toNumberOrNull(roomId) : currentSlot.roomId,
+      subgroup: currentSlot.subgroup,
+      jointKey: currentSlot.jointKey,
     },
-    id
+    [id]
   );
   if (conflicts.length > 0) {
     return res.status(409).json({ error: "Обнаружены конфликты в расписании", conflicts });
@@ -543,6 +581,112 @@ router.delete("/slots/:id", checkRole(EDITORS), asyncHandler(async (req, res) =>
   return res.status(204).send();
 }));
 
+// =====================
+// ЯЧЕЙКА: урок класса в слот целиком (весь класс или две подгруппы)
+// =====================
+
+interface CellPartInput {
+  subjectId: number;
+  teacherId: number | null;
+  roomId: number | null;
+  notes: string | null;
+}
+
+function readCellParts(body: any): { parts: Array<CellPartInput & { subgroup: number }>; error?: string } {
+  const raw = Array.isArray(body?.parts) ? body.parts : [];
+  if (raw.length !== 1 && raw.length !== 2) {
+    return { parts: [], error: "Нужен один урок на весь класс или два — по подгруппам" };
+  }
+  const parts = raw.map((p: any, i: number) => ({
+    subgroup: raw.length === 1 ? 0 : i + 1,
+    subjectId: Number(p?.subjectId),
+    teacherId: toNumberOrNull(p?.teacherId),
+    roomId: toNumberOrNull(p?.roomId),
+    notes: p?.notes ? String(p.notes).trim() || null : null,
+  }));
+  if (parts.some((p: any) => !Number.isFinite(p.subjectId) || p.subjectId <= 0)) {
+    return { parts: [], error: "У каждого урока должен быть предмет" };
+  }
+  return { parts };
+}
+
+// PUT /api/schedule/cell - заменить ячейку класса: { groupId, dayOfWeek, timeSlotId, parts: [...] }
+router.put("/cell", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const groupId = Number(req.body?.groupId);
+  const dayOfWeek = Number(req.body?.dayOfWeek);
+  const timeSlotId = Number(req.body?.timeSlotId);
+  if (!groupId || !dayOfWeek || !timeSlotId) {
+    return res.status(400).json({ error: "Класс, день и урок обязательны" });
+  }
+  const { parts, error } = readCellParts(req.body);
+  if (error) return res.status(400).json({ error });
+
+  const existing = await prisma.scheduleSlot.findMany({ where: { groupId, dayOfWeek, timeSlotId } });
+  const existingIds = existing.map((s) => s.id);
+  // Совместный урок сохраняет связь, если предмет подгруппы не сменился
+  const jointFor = (subgroup: number, subjectId: number) =>
+    existing.find((s) => s.subgroup === subgroup && s.subjectId === subjectId)?.jointKey ?? null;
+
+  const conflicts: Conflict[] = [];
+  for (const part of parts) {
+    const found = await checkConflicts(
+      { dayOfWeek, timeSlotId, groupId, ...part, jointKey: jointFor(part.subgroup, part.subjectId) },
+      existingIds
+    );
+    conflicts.push(...found.map((c) => (parts.length > 1 ? { ...c, message: `${part.subgroup} гр.: ${c.message}` } : c)));
+  }
+  if (parts.length === 2) {
+    if (parts[0].teacherId && parts[0].teacherId === parts[1].teacherId) {
+      conflicts.push({ type: "teacher", message: "Один учитель не может вести обе подгруппы одновременно", slotId: 0 });
+    }
+    if (parts[0].roomId && parts[0].roomId === parts[1].roomId) {
+      conflicts.push({ type: "room", message: "У подгрупп один и тот же кабинет", slotId: 0 });
+    }
+  }
+  // Повторы одного конфликта по обеим подгруппам (например звонок не для класса) показываем один раз
+  const unique = conflicts.filter((c, i) => conflicts.findIndex((x) => x.message === c.message) === i);
+  if (unique.length > 0) {
+    return res.status(409).json({ error: "Обнаружены конфликты в расписании", conflicts: unique });
+  }
+
+  const saved = await prisma.$transaction(async (tx) => {
+    await tx.scheduleSlot.deleteMany({ where: { id: { in: existingIds } } });
+    const created = [];
+    for (const part of parts) {
+      created.push(
+        await tx.scheduleSlot.create({
+          data: {
+            dayOfWeek,
+            timeSlotId,
+            groupId,
+            subgroup: part.subgroup,
+            subjectId: part.subjectId,
+            teacherId: part.teacherId,
+            roomId: part.roomId,
+            notes: part.notes,
+            jointKey: jointFor(part.subgroup, part.subjectId),
+          },
+          include: slotInclude,
+        })
+      );
+    }
+    return created;
+  });
+  return res.json(saved);
+}));
+
+// DELETE /api/schedule/cell?groupId=&dayOfWeek=&timeSlotId= - очистить ячейку класса
+router.delete("/cell", checkRole(EDITORS), asyncHandler(async (req, res) => {
+  const groupId = Number(req.query.groupId);
+  const dayOfWeek = Number(req.query.dayOfWeek);
+  const timeSlotId = Number(req.query.timeSlotId);
+  if (!groupId || !dayOfWeek || !timeSlotId) {
+    return res.status(400).json({ error: "Класс, день и урок обязательны" });
+  }
+  const result = await prisma.scheduleSlot.deleteMany({ where: { groupId, dayOfWeek, timeSlotId } });
+  return res.json({ deleted: result.count });
+}));
+
 // POST /api/schedule/check-conflicts - проверить конфликты без сохранения
 router.post("/check-conflicts", checkRole(EDITORS), asyncHandler(async (req, res) => {
   const { dayOfWeek, timeSlotId, groupId, subjectId, teacherId, roomId, excludeSlotId } = req.body;
@@ -555,7 +699,7 @@ router.post("/check-conflicts", checkRole(EDITORS), asyncHandler(async (req, res
       teacherId: toNumberOrNull(teacherId),
       roomId: toNumberOrNull(roomId),
     },
-    excludeSlotId ? Number(excludeSlotId) : undefined
+    excludeSlotId ? [Number(excludeSlotId)] : []
   );
   return res.json({ conflicts, hasConflicts: conflicts.length > 0 });
 }));
@@ -611,16 +755,21 @@ router.get("/all-conflicts", checkRole(EDITORS), asyncHandler(async (_req, res) 
   const splitByJoint = (slots: SlotRow[]) => {
     const clusters: SlotRow[][] = [];
     for (const slot of slots) {
-      const lesson = { groupGrade: gradeOfGroup(groupById.get(slot.groupId)), subjectId: slot.subjectId, roomId: slot.roomId };
-      const cluster = clusters.find((c) =>
-        isJointLesson(lesson, { groupGrade: gradeOfGroup(groupById.get(c[0].groupId)), subjectId: c[0].subjectId, roomId: c[0].roomId })
-      );
+      const asLesson = (s: SlotRow) => ({
+        groupGrade: gradeOfGroup(groupById.get(s.groupId)),
+        subjectId: s.subjectId,
+        roomId: s.roomId,
+        subgroup: s.subgroup,
+        jointKey: s.jointKey,
+      });
+      const cluster = clusters.find((c) => isJointLesson(asLesson(slot), asLesson(c[0])));
       if (cluster) cluster.push(slot);
       else clusters.push([slot]);
     }
     return clusters;
   };
-  const names = (slots: SlotRow[]) => slots.map((s) => groupById.get(s.groupId)?.name || s.groupId).join(", ");
+  const names = (slots: SlotRow[]) =>
+    slots.map((s) => `${groupById.get(s.groupId)?.name || s.groupId}${s.subgroup ? ` (${s.subgroup} гр.)` : ""}`).join(", ");
 
   for (const slots of grouped.values()) {
     const { dayOfWeek, timeSlot } = slots[0];
@@ -671,14 +820,19 @@ router.get("/teacher-load/:teacherId", checkRole(EDITORS), asyncHandler(async (r
     include: { timeSlot: true, subject: true },
   });
 
+  // Совместный урок у нескольких классов — одно занятие учителя: считаем уникальные (день, звонок)
+  const seen = new Set<string>();
   const bySubject: Record<string, number> = {};
   const byDay: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
   for (const slot of slots) {
+    const key = `${slot.dayOfWeek}_${slot.timeSlotId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     bySubject[slot.subject.name] = (bySubject[slot.subject.name] || 0) + 1;
     byDay[slot.dayOfWeek] = (byDay[slot.dayOfWeek] || 0) + 1;
   }
 
-  return res.json({ totalLessons: slots.length, bySubject, byDay, lessonsPerWeek: slots.length });
+  return res.json({ totalLessons: seen.size, bySubject, byDay, lessonsPerWeek: seen.size });
 }));
 
 // ====================================================
@@ -796,8 +950,12 @@ router.post(
       }
 
       const requestedSheet = (req.body?.sheetName as string) || (req.query?.sheetName as string) || defaultSheet;
-      const grid = ScheduleImportExportService.fileToGrid(req.file.buffer, req.file.originalname, requestedSheet);
-      const parsedSlots = ScheduleImportExportService.parseGrid(grid);
+      const { grid, merges } = ScheduleImportExportService.fileToSheet(
+        req.file.buffer,
+        req.file.originalname,
+        requestedSheet
+      );
+      const parsedSlots = ScheduleImportExportService.parseGrid(grid, merges);
 
       if (parsedSlots.length === 0) {
         return res.status(400).json({

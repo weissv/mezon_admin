@@ -54,9 +54,14 @@ export class ApiRequestError extends Error {
   }
 
   static fromResponse(response: Response, body?: any): ApiRequestError {
-    const message = body?.error?.message || body?.message || `Request failed with status ${response.status}`;
+    // Часть роутов отвечает { error: "текст", conflicts?: [...] }, часть — { error: { message, details } }
+    const message =
+      body?.error?.message ||
+      (typeof body?.error === 'string' ? body.error : undefined) ||
+      body?.message ||
+      `Request failed with status ${response.status}`;
     const code = body?.error?.code || 'API_ERROR';
-    const details = body?.error?.details || body?.issues;
+    const details = body?.error?.details || body?.issues || body?.conflicts;
     
     return new ApiRequestError(message, response.status, code, details);
   }

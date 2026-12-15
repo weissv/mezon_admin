@@ -1142,12 +1142,19 @@ model ScheduleSlot {
   teacherId  Int? // Учитель (employeeId) - опционально
   roomId     Int?
   room       Room?    @relation(fields: [roomId], references: [id])
+  // Подгруппа: 0 — весь класс; 1 и 2 — половины класса (или смешанные группы параллели:
+  // «Английский язык 7/3» у 1-А и 1-Б — группа 1 в каб. 7, группа 2 в каб. 3).
+  // В ячейке (день, звонок, класс) — либо один урок подгруппы 0, либо уроки подгрупп 1 и 2.
+  subgroup   Int      @default(0)
+  // Совместный урок нескольких классов (объединённая ячейка в школьном файле): классы через «+»,
+  // например «1-А+1-Б». У всех уроков такого занятия в один день и звонок одинаковый jointKey.
+  jointKey   String?
   isActive   Boolean  @default(true)
-  notes      String? // Примечания
+  notes      String? // Примечания (исходный текст ячейки школьного расписания)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  @@unique([dayOfWeek, timeSlotId, groupId]) // Один урок на слот для класса
+  @@unique([dayOfWeek, timeSlotId, groupId, subgroup]) // Один урок на подгруппу класса в слоте
   @@index([teacherId])
   @@index([groupId])
   @@index([dayOfWeek])

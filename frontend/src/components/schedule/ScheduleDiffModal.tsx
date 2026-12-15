@@ -28,6 +28,8 @@ export interface DiffItem {
   timeRange: string;
   groupName: string;
   status: "ADDED" | "MODIFIED" | "REMOVED" | "UNCHANGED";
+  /** 0 — весь класс, 1/2 — подгруппа */
+  subgroup?: number;
   existingSlotId?: number;
   oldValue?: {
     subjectName: string;
@@ -535,6 +537,9 @@ export const ScheduleDiffModal: React.FC<ScheduleDiffModalProps> = ({
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-text-primary">
                         {item.groupName}
+                        {item.subgroup ? (
+                          <div className="text-[10px] font-medium text-text-tertiary">{item.subgroup} гр.</div>
+                        ) : null}
                       </td>
                       <td className="py-2.5 px-3">{statusBadge}</td>
                       <td className="py-2.5 px-3">
