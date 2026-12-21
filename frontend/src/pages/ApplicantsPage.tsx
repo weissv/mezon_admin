@@ -207,13 +207,16 @@ export default function ApplicantsPage() {
       key: "fullName",
       header: "Соискатель",
       render: (x: Applicant) => (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-primary">{x.fullName}{x.doNotInvite && <span className="ml-2 text-[12px] text-[var(--text-danger)]">не приглашать</span>}</p>
-          <p className="text-[12.5px] tabular-nums text-text-secondary">{x.phone ? formatPhone(x.phone) : "Телефон не указан"}</p>
+        <div className="min-w-0 max-w-[250px]">
+          <p className="truncate font-medium text-primary" title={x.fullName}>{x.fullName}</p>
+          <p className="text-[12.5px] tabular-nums text-text-secondary">
+            {x.phone ? formatPhone(x.phone) : "Телефон не указан"}
+            {x.doNotInvite && <span className="text-[var(--text-danger)]"> · не приглашать</span>}
+          </p>
         </div>
       ),
     },
-    { key: "vacancy", header: "Вакансия", render: (x: Applicant) => x.vacancy?.title ?? <span className="text-text-quaternary">—</span> },
+    { key: "vacancy", header: "Вакансия", render: (x: Applicant) => (x.vacancy ? <span className="block w-max max-w-[170px] whitespace-normal leading-snug">{x.vacancy.title}</span> : <span className="text-text-quaternary">—</span>) },
     { key: "stage", header: "Этап", width: "150px", render: (x: Applicant) => <Badge variant={STAGE_META[x.stage].badge}>{stageLabel(x.stage, x.vacancy)}</Badge> },
     { key: "next", header: "Что дальше", render: (x: Applicant) => <ApplicantNextStep applicant={x} /> },
     { key: "responsible", header: "Ответственный", render: (x: Applicant) => <PersonChip name={x.responsible ? shortPersonName(x.responsible) : null} /> },
