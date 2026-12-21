@@ -1,0 +1,195 @@
+// src/types/applicant.ts
+// Соискатели: вакансии, карточки, встречи
+
+export type ApplicantStage =
+  | "NEW" | "CONTACTED" | "INTERVIEW" | "TRIAL" | "DECISION"
+  | "HIRED" | "REJECTED" | "DECLINED" | "RESERVE";
+export type VacancyCategory = "TEACHING" | "STAFF";
+export type TrialFormat = "NONE" | "LESSON" | "DAY";
+export type MeetingKind = "INTERVIEW" | "TRIAL_LESSON" | "TRIAL_DAY";
+export type MeetingOutcome = "PLANNED" | "ATTENDED" | "NO_SHOW" | "CANCELLED" | "RESCHEDULED";
+export type Verdict = "FIT" | "UNSURE" | "NOT_FIT";
+
+export interface Person {
+  id: number;
+  firstName: string;
+  lastName: string;
+}
+
+export interface VacancyBrief {
+  id: number;
+  title: string;
+  category: VacancyCategory;
+  trialFormat: TrialFormat;
+  status: "OPEN" | "CLOSED";
+  isPrivate: boolean;
+}
+
+export interface Vacancy extends VacancyBrief {
+  headcount: number;
+  responsibleId: number | null;
+  responsible: Person | null;
+  notes: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  counts: { total: number; open: number; hired: number; reserve: number };
+}
+
+export interface MeetingBrief {
+  id: number;
+  kind: MeetingKind;
+  startsAt: string;
+  durationMin: number;
+  outcome: MeetingOutcome;
+  verdict: Verdict | null;
+  confirmed: boolean;
+}
+
+export interface Meeting extends MeetingBrief {
+  applicantId: number;
+  place: string | null;
+  topic: string | null;
+  interviewers: Person[];
+  scores: Record<string, number> | null;
+  summary: string | null;
+  resultAt: string | null;
+}
+
+export interface Applicant {
+  id: number;
+  fullName: string;
+  phone: string | null;
+  phoneExtra: string | null;
+  vacancyId: number | null;
+  vacancy: VacancyBrief | null;
+  source: string;
+  stage: ApplicantStage;
+  responsibleId: number | null;
+  responsible: Person | null;
+  closeReason: string | null;
+  trialSkipReason: string | null;
+  doNotInvite: boolean;
+  doNotInviteReason: string | null;
+  meetings: MeetingBrief[];
+  trialPending: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicantFile {
+  id: number;
+  name: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface ApplicantActivity {
+  id: number;
+  type: "CREATED" | "STAGE_CHANGED" | "COMMENT" | "MEETING_SET" | "MEETING_RESULT" | "EDITED" | "FILE" | "FLAG";
+  text: string | null;
+  author: Person | null;
+  via: "WEB" | "TELEGRAM" | "SYSTEM";
+  createdAt: string;
+}
+
+export interface RelatedApplicant {
+  id: number;
+  fullName: string;
+  stage: ApplicantStage;
+  closeReason: string | null;
+  createdAt: string;
+  doNotInvite: boolean;
+  doNotInviteReason: string | null;
+  vacancy: { title: string } | null;
+}
+
+export interface ApplicantDetail extends Omit<Applicant, "meetings"> {
+  meetings: Meeting[];
+  files: ApplicantFile[];
+  activities: ApplicantActivity[];
+  related: RelatedApplicant[];
+}
+
+export interface ApplicantMeta {
+  sources: string[];
+  criteria: Record<VacancyCategory, Record<MeetingKind, string[]>>;
+  rejectReasons: Record<VacancyCategory, string[]>;
+  declineReasons: string[];
+  responsibles: Array<{ id: number; name: string; position: string }>;
+  interviewers: Array<{ id: number; name: string; position: string }>;
+}
+
+export interface ApplicantStats {
+  counts: Record<ApplicantStage, number>;
+  total: number;
+  open: number;
+  meetingsToday: number;
+  awaitingResult: number;
+  openVacancies: number;
+  last30Days: { meetings: number; missed: number };
+}
+
+export interface ApplicantFilters {
+  q?: string;
+  stage?: ApplicantStage[];
+  vacancyId?: number;
+  responsible?: "me" | "none" | number;
+  awaitingResult?: boolean;
+}
+
+export interface CalendarMeeting extends Meeting {
+  applicant: { id: number; fullName: string; phone: string | null; stage: ApplicantStage; vacancy: VacancyBrief | null };
+}
+
+export interface CalendarData {
+  meetings: CalendarMeeting[];
+  busy: Array<{ startsAt: string; durationMin: number }>;
+  lessons: Array<{ employeeId: number; dayOfWeek: number; startTime: string; endTime: string; title: string }>;
+}
+
+export interface BusyInterviewer {
+  employeeId: number;
+  name: string;
+  messages: string[];
+}
+
+export interface ApplicantPayload {
+  fullName?: string;
+  phone?: string | null;
+  phoneExtra?: string | null;
+  vacancyId?: number | null;
+  source?: string;
+  responsibleId?: number | null;
+  comment?: string | null;
+  stage?: ApplicantStage;
+  closeReason?: string | null;
+  trialSkipReason?: string | null;
+  doNotInvite?: boolean;
+  doNotInviteReason?: string | null;
+}
+
+export interface MeetingPayload {
+  kind: MeetingKind;
+  startsAt: string;
+  durationMin: number;
+  place?: string | null;
+  topic?: string | null;
+  confirmed?: boolean;
+  interviewerIds: number[];
+}
+
+export interface MeetingResultPayload {
+  outcome: Exclude<MeetingOutcome, "PLANNED">;
+  verdict?: Verdict | null;
+  scores?: Record<string, number> | null;
+  summary?: string | null;
+  newStartsAt?: string;
+  nextStage?: ApplicantStage;
+  closeReason?: string | null;
+  trialSkipReason?: string | null;
+}
+
+export type VacancyPayload = Partial<
+  Pick<Vacancy, "title" | "category" | "trialFormat" | "headcount" | "status" | "isPrivate" | "responsibleId" | "notes">
+>;

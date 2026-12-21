@@ -31,6 +31,7 @@ const ALL_MODULES = [
   'knowledge-base',
   'exams',
   'leads',
+  'applicants',
 ];
 
 export interface PermissionUpdateInput {

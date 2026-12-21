@@ -1,0 +1,186 @@
+// src/schemas/applicant.schema.ts
+// Валидация раздела «Соискатели»
+import { z } from "zod";
+import { normalizePhone } from "../utils/phone";
+
+export const APPLICANT_STAGES = [
+  "NEW", "CONTACTED", "INTERVIEW", "TRIAL", "DECISION", "HIRED", "REJECTED", "DECLINED", "RESERVE",
+] as const;
+export const MEETING_KINDS = ["INTERVIEW", "TRIAL_LESSON", "TRIAL_DAY"] as const;
+export const TRIAL_FORMATS = ["NONE", "LESSON", "DAY"] as const;
+
+/** undefined — поле не передано, пустая строка — очистить */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value || null));
+
+const optionalPhone = z
+  .string()
+  .trim()
+  .max(32)
+  .nullable()
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    // «+998 » без цифр номера — поле просто не заполнили
+    if (!value || value.replace(/\D/g, "").replace(/^998/, "") === "") return null;
+    const normalized = normalizePhone(value);
+    if (!normalized) {
+      ctx.addIssue({ code: "custom", message: "Некорректный номер телефона" });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
+const id = z.coerce.number().int().positive();
+const nullableId = id.nullable().optional();
+const fullName = z.string().trim().min(2, "Укажите имя (минимум 2 символа)").max(150);
+const source = z.string().trim().min(1).max(80);
+const idParams = z.object({ id: z.string().regex(/^\d+$/) });
+
+// ───────── Вакансии ─────────
+const vacancyFields = {
+  title: z.string().trim().min(2, "Укажите должность").max(120),
+  category: z.enum(["TEACHING", "STAFF"]),
+  trialFormat: z.enum(TRIAL_FORMATS),
+  headcount: z.coerce.number().int().min(1).max(50),
+  isPrivate: z.boolean(),
+  responsibleId: nullableId,
+  notes: optionalText(2000),
+};
+export const createVacancyBody = z.object({
+  ...vacancyFields,
+  category: vacancyFields.category.default("TEACHING"),
+  trialFormat: vacancyFields.trialFormat.default("NONE"),
+  headcount: vacancyFields.headcount.default(1),
+  isPrivate: vacancyFields.isPrivate.default(false),
+});
+export const updateVacancyBody = z.object({ ...vacancyFields, status: z.enum(["OPEN", "CLOSED"]) }).partial();
+export type CreateVacancyInput = z.infer<typeof createVacancyBody>;
+export type UpdateVacancyInput = z.infer<typeof updateVacancyBody>;
+
+// ───────── Соискатели ─────────
+export const createApplicantBody = z.object({
+  fullName,
+  phone: optionalPhone,
+  phoneExtra: optionalPhone,
+  vacancyId: nullableId,
+  source: source.default("Другое"),
+  responsibleId: nullableId,
+  comment: optionalText(2000),
+});
+export type CreateApplicantInput = z.infer<typeof createApplicantBody>;
+
+export const updateApplicantBody = z.object({
+  fullName: fullName.optional(),
+  phone: optionalPhone,
+  phoneExtra: optionalPhone,
+  vacancyId: nullableId,
+  source: source.optional(),
+  responsibleId: nullableId,
+  stage: z.enum(APPLICANT_STAGES).optional(),
+  closeReason: optionalText(300),
+  trialSkipReason: optionalText(300),
+  doNotInvite: z.boolean().optional(),
+  doNotInviteReason: optionalText(300),
+});
+export type UpdateApplicantInput = z.infer<typeof updateApplicantBody>;
+
+export const listApplicantsQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  stage: z
+    .string()
+    .optional()
+    .transform((value) => value?.split(",").filter(Boolean))
+    .pipe(z.array(z.enum(APPLICANT_STAGES)).optional()),
+  vacancyId: id.optional(),
+  responsible: z.union([z.enum(["me", "none"]), id]).optional(),
+  awaitingResult: z.enum(["1"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(300).default(50),
+});
+export type ListApplicantsQuery = z.infer<typeof listApplicantsQuery>;
+
+// ───────── Встречи ─────────
+const meetingFields = {
+  kind: z.enum(MEETING_KINDS),
+  startsAt: z.coerce.date(),
+  durationMin: z.coerce.number().int().min(10).max(600),
+  place: optionalText(120),
+  topic: optionalText(300),
+  confirmed: z.boolean(),
+  interviewerIds: z.array(id).max(10),
+};
+export const createMeetingBody = z.object({
+  ...meetingFields,
+  durationMin: meetingFields.durationMin.default(40),
+  confirmed: meetingFields.confirmed.default(false),
+  interviewerIds: meetingFields.interviewerIds.default([]),
+});
+export const updateMeetingBody = z.object(meetingFields).partial();
+export type CreateMeetingInput = z.infer<typeof createMeetingBody>;
+export type UpdateMeetingInput = z.infer<typeof updateMeetingBody>;
+
+export const meetingResultBody = z
+  .object({
+    outcome: z.enum(["ATTENDED", "NO_SHOW", "CANCELLED", "RESCHEDULED"]),
+    verdict: z.enum(["FIT", "UNSURE", "NOT_FIT"]).nullable().optional(),
+    scores: z.record(z.string().max(60), z.number().int().min(1).max(5)).nullable().optional(),
+    summary: optionalText(2000),
+    /** Для переноса: новое время встречи */
+    newStartsAt: z.coerce.date().optional(),
+    /** Что дальше с человеком — сохраняется вместе с итогом */
+    nextStage: z.enum(APPLICANT_STAGES).optional(),
+    closeReason: optionalText(300),
+    trialSkipReason: optionalText(300),
+  })
+  .superRefine((value, ctx) => {
+    if (value.outcome === "ATTENDED" && !value.verdict) {
+      ctx.addIssue({ code: "custom", path: ["verdict"], message: "Отметьте, подходит ли человек" });
+    }
+    if (value.newStartsAt && value.outcome !== "RESCHEDULED") {
+      ctx.addIssue({ code: "custom", path: ["newStartsAt"], message: "Новое время указывают только при переносе" });
+    }
+  });
+export type MeetingResultInput = z.infer<typeof meetingResultBody>;
+
+const MAX_RANGE_DAYS = 62;
+export const calendarQuery = z
+  .object({ from: z.coerce.date(), to: z.coerce.date(), employeeId: id.optional() })
+  .refine((q) => q.to > q.from && q.to.getTime() - q.from.getTime() <= MAX_RANGE_DAYS * 86_400_000, {
+    message: "Период календаря — до двух месяцев",
+    path: ["to"],
+  });
+export type CalendarQuery = z.infer<typeof calendarQuery>;
+
+export const availabilityQuery = z.object({
+  startsAt: z.coerce.date(),
+  durationMin: z.coerce.number().int().min(10).max(600).default(40),
+  interviewerIds: z
+    .string()
+    .regex(/^\d+(,\d+)*$/)
+    .transform((value) => value.split(",").map(Number).slice(0, 10)),
+  excludeMeetingId: id.optional(),
+});
+export type AvailabilityQuery = z.infer<typeof availabilityQuery>;
+
+export const applicantRequests = {
+  id: z.object({ params: idParams }),
+  list: z.object({ query: listApplicantsQuery }),
+  lookup: z.object({ query: z.object({ phone: z.string().trim().max(32), excludeId: id.optional() }) }),
+  calendar: z.object({ query: calendarQuery }),
+  availability: z.object({ query: availabilityQuery }),
+  create: z.object({ body: createApplicantBody }),
+  update: z.object({ params: idParams, body: updateApplicantBody }),
+  comment: z.object({ params: idParams, body: z.object({ text: z.string().trim().min(1, "Пустой комментарий").max(2000) }) }),
+  createMeeting: z.object({ params: idParams, body: createMeetingBody }),
+  updateMeeting: z.object({ params: idParams, body: updateMeetingBody }),
+  meetingResult: z.object({ params: idParams, body: meetingResultBody }),
+  createVacancy: z.object({ body: createVacancyBody }),
+  updateVacancy: z.object({ params: idParams, body: updateVacancyBody }),
+};
