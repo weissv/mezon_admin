@@ -8,8 +8,8 @@ export function ApplicantNextStep({ applicant, compact = false }: { applicant: A
   const step = nextStep(applicant);
   if (!step) return compact ? null : <span className="text-text-quaternary">—</span>;
   return (
-    <div className={clsx("min-w-0", compact ? "text-[12px]" : "text-[12.5px]", TONE_CLASS[step.tone])}>
-      <p className="truncate">{step.title}</p>
+    <div className={clsx("min-w-0", compact ? "text-[12px]" : "max-w-[210px] text-[12.5px]", TONE_CLASS[step.tone])}>
+      <p className="truncate" title={step.title}>{step.title}</p>
       {step.detail ? <p className="truncate font-normal tabular-nums opacity-80">{step.detail}</p> : null}
     </div>
   );
