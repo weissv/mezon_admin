@@ -85,7 +85,7 @@ interface Props {
 export function ApplicantCalendar({ meta, refreshKey, onOpen, onCreateAt }: Props) {
   const [week, setWeek] = useState(() => mondayOf(new Date()));
   const [employeeId, setEmployeeId] = useState("");
-  const [data, setData] = useState<CalendarData>({ meetings: [], busy: [], lessons: [] });
+  const [data, setData] = useState<CalendarData>({ meetings: [], notes: [], busy: [], lessons: [] });
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -106,8 +106,9 @@ export function ApplicantCalendar({ meta, refreshKey, onOpen, onCreateAt }: Prop
   const { days, fromHour, toHour } = useMemo(() => {
     const sunday = addDays(week, 6).toDateString();
     const hasSunday = data.meetings.some((m) => new Date(m.startsAt).toDateString() === sunday);
-    const starts = data.meetings.map((m) => minutesOf(new Date(m.startsAt)));
-    const ends = data.meetings.map((m) => minutesOf(new Date(m.startsAt)) + Math.min(m.durationMin, 600));
+    const timed = [...data.meetings, ...data.notes];
+    const starts = timed.map((m) => minutesOf(new Date(m.startsAt)));
+    const ends = timed.map((m) => minutesOf(new Date(m.startsAt)) + Math.min(m.durationMin, 600));
     return {
       days: Array.from({ length: hasSunday ? 7 : 6 }, (_, i) => addDays(week, i)),
       fromHour: Math.min(8, ...starts.map((x) => Math.floor(x / 60))),
@@ -188,6 +189,11 @@ export function ApplicantCalendar({ meta, refreshKey, onOpen, onCreateAt }: Prop
                 {data.busy.filter((b) => new Date(b.startsAt).toDateString() === day.toDateString()).map((b) => (
                   <div key={b.startsAt} className="apl-week__lesson" style={{ top: top(minutesOf(new Date(b.startsAt))), height: (b.durationMin / 60) * HOUR_PX - 2 }}>
                     {time.format(new Date(b.startsAt))} · Занято
+                  </div>
+                ))}
+                {data.notes.filter((n) => new Date(n.startsAt).toDateString() === day.toDateString()).map((n) => (
+                  <div key={`n${n.id}`} className="apl-week__lesson" style={{ top: top(minutesOf(new Date(n.startsAt))), height: (n.durationMin / 60) * HOUR_PX - 2 }}>
+                    {time.format(new Date(n.startsAt))} · {n.title}
                   </div>
                 ))}
                 {today && isCurrentWeek && now.getHours() >= fromHour && now.getHours() < toHour && <div className="apl-week__now" style={{ top: top(minutesOf(now)) }} />}

@@ -139,11 +139,26 @@ export interface ApplicantFilters {
 }
 
 export interface CalendarMeeting extends Meeting {
-  applicant: { id: number; fullName: string; phone: string | null; stage: ApplicantStage; vacancy: VacancyBrief | null };
+  applicant: Pick<Applicant, "id" | "fullName" | "phone" | "phoneExtra" | "stage" | "closeReason" | "doNotInvite" | "vacancyId" | "vacancy">;
 }
+
+/** Своё дело в журнале: урок, делегация. Занимает время, к соискателям не относится */
+export interface AgendaNote {
+  id: number;
+  title: string;
+  startsAt: string;
+  durationMin: number;
+  confirmed: boolean;
+  comment: string | null;
+}
+export type AgendaNotePayload = Partial<Pick<AgendaNote, "title" | "startsAt" | "durationMin" | "confirmed" | "comment">>;
+
+/** Итог одним выбором в журнале */
+export type QuickResult = "FIT" | "UNSURE" | "NOT_FIT" | "NO_SHOW" | "CANCELLED" | "DECLINED" | "HIRED";
 
 export interface CalendarData {
   meetings: CalendarMeeting[];
+  notes: AgendaNote[];
   busy: Array<{ startsAt: string; durationMin: number }>;
   lessons: Array<{ employeeId: number; dayOfWeek: number; startTime: string; endTime: string; title: string }>;
 }
@@ -167,6 +182,9 @@ export interface ApplicantPayload {
   trialSkipReason?: string | null;
   doNotInvite?: boolean;
   doNotInviteReason?: string | null;
+  /** Сразу со встречей — строка журнала */
+  meeting?: MeetingPayload;
+  fromNoteId?: number;
 }
 
 export interface MeetingPayload {
@@ -177,6 +195,7 @@ export interface MeetingPayload {
   topic?: string | null;
   confirmed?: boolean;
   interviewerIds: number[];
+  summary?: string | null;
 }
 
 export interface MeetingResultPayload {

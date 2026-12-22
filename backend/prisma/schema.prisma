@@ -2218,6 +2218,21 @@ model ApplicantMeeting {
 
 /// Резюме и другие файлы соискателя. Хранятся в базе и отдаются только через проверку прав:
 /// папка uploads в контейнере не переживает деплой и видна всем сотрудникам.
+/// Своё дело в журнале собеседований: урок, делегация. Занимает время, но к соискателям не относится
+model ApplicantAgendaNote {
+  id          Int      @id @default(autoincrement())
+  title       String
+  startsAt    DateTime
+  durationMin Int      @default(40)
+  confirmed   Boolean  @default(false)
+  comment     String?
+  authorId    Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([startsAt])
+}
+
 model ApplicantFile {
   id           Int       @id @default(autoincrement())
   applicantId  Int

@@ -8,6 +8,7 @@ import {
   stageAfterScheduling,
   trialPending,
   type StageSubject,
+  planQuickResult,
 } from "./applicantRules";
 import { createApplicantBody, listApplicantsQuery, meetingResultBody } from "../schemas/applicant.schema";
 import { viewerOf } from "./ApplicantService";
@@ -116,5 +117,38 @@ describe("проверка данных", () => {
     }
     expect(MEETING_CRITERIA.STAFF.TRIAL_DAY).not.toContain("Контакт с классом");
     expect(Object.keys(APPLICANT_STAGE_LABELS)).toHaveLength(9);
+  });
+});
+
+describe("итог одним выбором в журнале", () => {
+  const now = new Date("2026-12-20T00:00:00Z");
+  const meeting = (id: number, day: string, kind: "INTERVIEW" | "TRIAL_LESSON" = "INTERVIEW", outcome: "PLANNED" | "ATTENDED" = "PLANNED") => ({
+    id, kind, outcome, startsAt: new Date(`2026-12-${day}T05:00:00Z`),
+  });
+  const person = (trialFormat: "NONE" | "LESSON", meetings: ReturnType<typeof meeting>[], stage: "INTERVIEW" | "REJECTED" | "TRIAL" = "INTERVIEW") => ({
+    stage, closeReason: null, trialSkipReason: null, vacancy: { trialFormat }, meetings,
+  });
+
+  it("«подходит» ведёт на пробный, если он нужен, иначе к решению", () => {
+    expect(planQuickResult(person("LESSON", [meeting(1, "10")]), 1, "FIT", now)).toEqual({ outcome: "ATTENDED", verdict: "FIT", change: { stage: "TRIAL" } });
+    expect(planQuickResult(person("NONE", [meeting(1, "10")]), 1, "FIT", now).change).toEqual({ stage: "DECISION" });
+    const trial = person("LESSON", [meeting(1, "10", "INTERVIEW", "ATTENDED"), meeting(2, "12", "TRIAL_LESSON")], "TRIAL");
+    expect(planQuickResult(trial, 2, "FIT", now).change).toEqual({ stage: "DECISION" });
+  });
+  it("ошибочный отказ можно исправить", () => {
+    const rejected = person("LESSON", [meeting(1, "10", "INTERVIEW", "ATTENDED")], "REJECTED");
+    expect(planQuickResult(rejected, 1, "NO_SHOW", now)).toEqual({ outcome: "NO_SHOW", verdict: null, change: { stage: "INTERVIEW" } });
+    expect(planQuickResult(rejected, 1, null, now)).toEqual({ outcome: "PLANNED", verdict: null, change: { stage: "INTERVIEW" } });
+  });
+  it("правка старой встречи не меняет этап", () => {
+    const two = person("LESSON", [meeting(1, "10"), meeting(2, "12", "TRIAL_LESSON")], "TRIAL");
+    expect(planQuickResult(two, 1, "NOT_FIT", now).change).toBeNull();
+    expect(planQuickResult(two, 1, "DECLINED", now).change).toEqual({ stage: "DECLINED", closeReason: "Без объяснения" });
+  });
+  it("до начала встречи итог поставить нельзя, отменить можно", () => {
+    const future = person("NONE", [meeting(1, "25")]);
+    expect(() => planQuickResult(future, 1, "FIT", now)).toThrow("ещё не началась");
+    expect(planQuickResult(future, 1, "CANCELLED", now).outcome).toBe("CANCELLED");
+    expect(planQuickResult(future, 1, "DECLINED", now).outcome).toBe("CANCELLED");
   });
 });

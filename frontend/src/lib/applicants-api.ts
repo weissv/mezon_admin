@@ -2,6 +2,8 @@
 // Запросы раздела «Соискатели»
 import { api, ApiRequestError } from "./api";
 import type {
+  AgendaNote,
+  AgendaNotePayload,
   Applicant,
   ApplicantDetail,
   ApplicantFile,
@@ -14,6 +16,7 @@ import type {
   Meeting,
   MeetingPayload,
   MeetingResultPayload,
+  QuickResult,
   RelatedApplicant,
   Vacancy,
   VacancyPayload,
@@ -51,7 +54,12 @@ export const applicantsApi = {
   createMeeting: (applicantId: number, payload: MeetingPayload) => api.post<Meeting>(`${BASE}/${applicantId}/meetings`, payload),
   updateMeeting: (id: number, payload: Partial<MeetingPayload>) => api.patch<Meeting>(`${BASE}/meetings/${id}`, payload),
   setResult: (id: number, payload: MeetingResultPayload) => api.post<ApplicantDetail>(`${BASE}/meetings/${id}/result`, payload),
+  quickResult: (id: number, result: QuickResult | null) => api.put(`${BASE}/meetings/${id}/quick-result`, { result }),
   removeMeeting: (id: number) => api.delete(`${BASE}/meetings/${id}`),
+
+  createNote: (payload: AgendaNotePayload) => api.post<AgendaNote>(`${BASE}/notes`, payload),
+  updateNote: (id: number, payload: AgendaNotePayload) => api.patch<AgendaNote>(`${BASE}/notes/${id}`, payload),
+  removeNote: (id: number) => api.delete(`${BASE}/notes/${id}`),
 
   uploadFile(applicantId: number, file: File) {
     const body = new FormData();
