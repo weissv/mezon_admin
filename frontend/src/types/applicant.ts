@@ -30,6 +30,8 @@ export interface Vacancy extends VacancyBrief {
   /** Показывать на странице «Работа у нас» */
   isPublic: boolean;
   publicText: string | null;
+  salaryText: string | null;
+  scheduleText: string | null;
   responsibleId: number | null;
   responsible: Person | null;
   notes: string | null;
@@ -274,5 +276,5 @@ export interface MeetingResultPayload {
 }
 
 export type VacancyPayload = Partial<
-  Pick<Vacancy, "title" | "category" | "trialFormat" | "headcount" | "isPublic" | "publicText" | "status" | "isPrivate" | "responsibleId" | "notes">
+  Pick<Vacancy, "title" | "category" | "trialFormat" | "headcount" | "isPublic" | "publicText" | "salaryText" | "scheduleText" | "status" | "isPrivate" | "responsibleId" | "notes">
 >;
