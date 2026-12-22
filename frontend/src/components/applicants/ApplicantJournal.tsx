@@ -8,10 +8,11 @@ import { Download, PanelRightOpen, Phone, Plus, Search, Trash2 } from "lucide-re
 import { Button } from "../ui/button";
 import { LoadingCard } from "../ui/LoadingState";
 import { applicantError, applicantsApi, notifyApplicantsChanged } from "../../lib/applicants-api";
-import type { AgendaNote, AgendaNotePayload, CalendarMeeting, MeetingKind, QuickResult, Vacancy } from "../../types/applicant";
+import type { AgendaNote, AgendaNotePayload, CalendarMeeting, IncomingApplicant, MeetingKind, QuickResult, Vacancy } from "../../types/applicant";
 import { formatPhone, plural } from "../leads/leadMeta";
 import { KIND_LABELS } from "./applicantMeta";
 import { ConfirmCell, SelectCell, TextCell } from "./JournalCells";
+import { IncomingList } from "./IncomingList";
 import { JournalNewRow } from "./JournalNewRow";
 import { LessonPicker } from "./LessonPicker";
 import { lessonDuration, lessonTopic } from "./lessonMeta";
@@ -42,6 +43,7 @@ type Filter = "all" | "awaiting" | "ahead";
 export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, onOpen, onHire, onNewVacancy, onChanged }: Props) {
   const [from, setFrom] = useState(() => monthStart(1));
   const [data, setData] = useState<{ meetings: CalendarMeeting[]; notes: AgendaNote[] } | null>(null);
+  const [incoming, setIncoming] = useState<IncomingApplicant[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [vacancyId, setVacancyId] = useState("");
@@ -54,6 +56,7 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
 
   const load = useCallback(async () => {
     const current = ++request.current;
+    applicantsApi.incoming().then((next) => current === request.current && setIncoming(next)).catch(() => undefined);
     try {
       const next = await applicantsApi.calendar(from, new Date(new Date().getFullYear() + 1, new Date().getMonth(), 1));
       if (current === request.current) setData({ meetings: next.meetings, notes: next.notes ?? [] });
@@ -302,6 +305,16 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
           <button type="button" className="mezon-icon-btn" title="Скачать для Excel" aria-label="Скачать для Excel" onClick={exportCsv} disabled={!rows.length}><Download className="h-4 w-4" /></button>
         </div>
       </div>
+
+      <IncomingList
+        people={incoming}
+        onOpen={onOpen}
+        onChanged={() => {
+          void load();
+          notifyApplicantsChanged();
+          onChanged();
+        }}
+      />
 
       {!data ? (
         <LoadingCard message="Загружаем журнал…" height={320} />

@@ -1,7 +1,7 @@
 // src/modules/telegram/handlers/applicants.ts
 // Соискатели в боте: напоминание за час, вопрос об итоге, кнопки, ответ-комментарий, /hr
 import type { Context, Telegraf } from "telegraf";
-import type { Role } from "@prisma/client";
+import type { Prisma, Role } from "@prisma/client";
 import { prisma } from "../../../prisma";
 import { ApplicantService, APPLICANT_ROLES, meetingCardInclude, viewerOf, visibleTo, type MeetingCard, type Viewer } from "../../../services/ApplicantService";
 import { applicantEvents } from "../../../services/applicantEvents";
@@ -11,8 +11,8 @@ import { formatSchoolTime, schoolHour, startOfSchoolDay } from "../../../utils/t
 import { hasRole, type StaffUser } from "../auth";
 import { chatIdOf, errorText, requireStaff } from "../context";
 import { b, esc, lines } from "../format";
-import { editEntityMessages, resolveRecipients, sendToChat, type OutgoingMessage, type Recipient } from "../notifier";
-import { meetingWhen, renderMeeting, renderMeetingForGuest } from "../templates/applicants";
+import { editEntityMessages, notify, resolveRecipients, sendToChat, type OutgoingMessage, type Recipient } from "../notifier";
+import { meetingWhen, renderMeeting, renderMeetingForGuest, renderResponse } from "../templates/applicants";
 import { registerReplyHandler } from "./replies";
 
 const roles = APPLICANT_ROLES as unknown as Role[];
@@ -21,6 +21,14 @@ const viewer = (staff: Pick<StaffUser, "id" | "role" | "employeeId">): Viewer =>
 
 /** Кому открыта карточка: закрытую вакансию завуч и администратор не видят */
 const allowedRoles = (meeting: MeetingCard): Role[] => (meeting.applicant.vacancy?.isPrivate ? FULL_ACCESS : roles);
+
+const responseSelect = {
+  id: true, fullName: true, phone: true, stage: true, doNotInvite: true,
+  vacancy: { select: { title: true, isPrivate: true } },
+  activities: { where: { type: "COMMENT" }, select: { text: true }, orderBy: { id: "desc" }, take: 1 },
+  _count: { select: { files: true } },
+} satisfies Prisma.ApplicantSelect;
+export type ResponseCard = Prisma.ApplicantGetPayload<{ select: typeof responseSelect }>;
 
 const userIds = (people: Array<{ user: { id: number } | null } | null>) => people.flatMap((x) => (x?.user ? [x.user.id] : []));
 
@@ -55,6 +63,16 @@ let subscribed = false;
 export function subscribeApplicantEvents() {
   if (subscribed) return;
   subscribed = true;
+  applicantEvents.on("responded", async ({ applicantId, repeated }) => {
+    const card = await prisma.applicant.findUnique({ where: { id: applicantId }, select: responseSelect });
+    if (!card) return;
+    await notify({
+      category: "applicants",
+      roles: card.vacancy?.isPrivate ? FULL_ACCESS : roles,
+      message: renderResponse(card, { repeated }),
+      entity: { type: "applicant", id: applicantId },
+    });
+  });
   applicantEvents.on("meetingChanged", async ({ meetingId }) => {
     const card = renderMeeting(await ApplicantService.meetingCard(meetingId));
     await editEntityMessages({ type: "applicant-meeting", id: meetingId }, () => card);
@@ -129,7 +147,7 @@ export async function applicantsSection(user: Pick<StaffUser, "id" | "role" | "e
   const access = hasRole(user, roles);
   const day = { gte: startOfSchoolDay(now), lt: startOfSchoolDay(now, 1) };
   const mine = { interviewers: { some: { id: user.employeeId } } };
-  const [meetings, awaiting] = await Promise.all([
+  const [meetings, awaiting, incoming] = await Promise.all([
     prisma.applicantMeeting.findMany({
       where: { startsAt: day, outcome: { not: "RESCHEDULED" }, ...(access ? { applicant: visibleTo(viewer(user)) } : mine) },
       include: meetingCardInclude,
@@ -137,8 +155,10 @@ export async function applicantsSection(user: Pick<StaffUser, "id" | "role" | "e
       take: 12,
     }),
     access ? ApplicantService.awaitingCount(viewer(user)) : Promise.resolve(0),
+    access ? ApplicantService.newCount(viewer(user)) : Promise.resolve(0),
   ]);
   const rows = [
+    ...(incoming ? [`🆕 Новые, ещё не связались: ${b(incoming)}`] : []),
     ...meetings.map((meeting) => line(meeting, formatSchoolTime(meeting.startsAt))),
     ...(awaiting ? [`📝 Без итога: ${b(awaiting)} — /hr`] : []),
   ];
@@ -213,6 +233,23 @@ export function registerApplicantHandlers(bot: Telegraf) {
     await ApplicantService.setQuickResult(id, null, viewer(staff));
     return "Итог убран, выберите заново";
   });
+  bot.action(/^ap:ct:(\d+)$/, async (ctx) => {
+    const staff = await requireStaff(ctx, roles);
+    if (!staff) return;
+    const id = Number(ctx.match[1]);
+    try {
+      const { stage } = await ApplicantService.get(id, viewer(staff));
+      if (stage === "NEW") await ApplicantService.update(id, { stage: "CONTACTED" }, viewer(staff));
+      const card = await prisma.applicant.findUnique({ where: { id }, select: responseSelect });
+      if (card) {
+        const message = renderResponse(card);
+        await editEntityMessages({ type: "applicant", id }, () => message);
+      }
+      await ctx.answerCbQuery(stage === "NEW" ? "Отмечено. Назначьте встречу в журнале" : "С этим человеком уже связались");
+    } catch (error) {
+      await ctx.answerCbQuery(errorText(error).slice(0, 190), { show_alert: true }).catch(() => undefined);
+    }
+  });
   act(/^ap:ok:(\d+)$/, async (id, staff) => {
     await ApplicantService.updateMeeting(id, { confirmed: true }, viewer(staff));
     return "Отмечено: придёт";
@@ -235,6 +272,16 @@ export function registerApplicantHandlers(bot: Telegraf) {
   bot.command("hr", list);
   bot.hears("👥 Соискатели", list);
 
+  registerReplyHandler("applicant", async (ctx, ref, text) => {
+    const staff = await requireStaff(ctx, roles);
+    if (!staff) return;
+    try {
+      await ApplicantService.addComment(ref.entityId, text, viewer(staff));
+      await ctx.reply("💬 Комментарий добавлен в карточку", { reply_parameters: { message_id: ctx.message.message_id } });
+    } catch (error) {
+      await ctx.reply(errorText(error));
+    }
+  });
   registerReplyHandler("applicant-meeting", async (ctx, ref, text) => {
     const staff = await requireStaff(ctx, roles);
     if (!staff) return;

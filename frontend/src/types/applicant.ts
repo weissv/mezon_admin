@@ -27,6 +27,9 @@ export interface VacancyBrief {
 
 export interface Vacancy extends VacancyBrief {
   headcount: number;
+  /** Показывать на странице «Работа у нас» */
+  isPublic: boolean;
+  publicText: string | null;
   responsibleId: number | null;
   responsible: Person | null;
   notes: string | null;
@@ -156,6 +159,34 @@ export interface AgendaNote {
 }
 export type AgendaNotePayload = Partial<Pick<AgendaNote, "title" | "startsAt" | "durationMin" | "confirmed" | "comment">>;
 
+/** Человек без встречи: отклик с сайта или внесён вручную */
+export interface IncomingApplicant extends Pick<Applicant, "id" | "fullName" | "phone" | "phoneExtra" | "stage" | "closeReason" | "doNotInvite" | "employeeId" | "vacancyId" | "vacancy" | "source" | "createdAt"> {
+  note: string | null;
+  files: ApplicantFile[];
+  previous: { id: number; fullName: string; stage: ApplicantStage; closeReason: string | null; doNotInvite: boolean } | null;
+}
+
+interface AnalyticsGroup {
+  label: string;
+  total: number;
+  open: number;
+  came: number;
+  hired: number;
+}
+export interface ApplicantAnalytics {
+  total: number;
+  funnel: { invited: number; came: number; tried: number; hired: number };
+  meetings: {
+    held: number; noShow: number; cancelled: number; moved: number; noResult: number;
+    confirmed: { held: number; noShow: number };
+    unconfirmed: { held: number; noShow: number };
+  };
+  sources: AnalyticsGroup[];
+  vacancies: AnalyticsGroup[];
+  rejectReasons: Array<{ label: string; count: number }>;
+  declineReasons: Array<{ label: string; count: number }>;
+}
+
 /** Урок недельного расписания: на нём можно провести пробный */
 export interface WeekLesson {
   dayOfWeek: number;
@@ -243,5 +274,5 @@ export interface MeetingResultPayload {
 }
 
 export type VacancyPayload = Partial<
-  Pick<Vacancy, "title" | "category" | "trialFormat" | "headcount" | "status" | "isPrivate" | "responsibleId" | "notes">
+  Pick<Vacancy, "title" | "category" | "trialFormat" | "headcount" | "isPublic" | "publicText" | "status" | "isPrivate" | "responsibleId" | "notes">
 >;

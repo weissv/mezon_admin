@@ -18,6 +18,7 @@ export function isQuietHours(date = new Date()): boolean {
 export type EntityType =
   | "lead"
   | "lead-lost"
+  | "applicant"
   | "applicant-meeting"
   | "maintenance"
   | "maintenance-reject"

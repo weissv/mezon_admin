@@ -1,6 +1,6 @@
 // src/components/applicants/VacancyList.tsx
 import { toast } from "sonner";
-import { Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { Globe, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
@@ -51,6 +51,7 @@ export function VacancyList({ vacancies, onCreate, onEdit, onShowApplicants, onC
               <div><dt>Всего</dt><dd className="text-[15px] font-semibold tabular-nums text-primary">{vacancy.counts.total}</dd></div>
             </dl>
             <p className="text-[12.5px] text-text-secondary">{vacancy.trialFormat === "NONE" ? "Без пробного этапа" : `Проверка в деле: ${TRIAL_LABELS[vacancy.trialFormat].toLowerCase()}`}</p>
+            {vacancy.isPublic && open && <p className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--text-success)]"><Globe className="h-3.5 w-3.5" /> Показана на сайте</p>}
             {vacancy.notes && <p className="line-clamp-3 whitespace-pre-wrap text-[12.5px] text-text-secondary">{vacancy.notes}</p>}
             <PersonChip size="sm" name={vacancy.responsible ? shortPersonName(vacancy.responsible) : null} />
             <div className="mt-auto flex items-center gap-1 border-t border-separator pt-3">

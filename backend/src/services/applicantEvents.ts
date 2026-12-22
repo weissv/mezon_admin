@@ -4,6 +4,8 @@ import { EventEmitter } from "events";
 import type { MeetingCard } from "./ApplicantService";
 
 type ApplicantEventMap = {
+  /** Пришёл отклик с сайта */
+  responded: { applicantId: number; repeated: boolean };
   /** Изменились время, итог или сведения: бот обновляет свои сообщения */
   meetingChanged: { meetingId: number };
   /** Собеседующим есть что сообщить: назначили, перенесли или отменили — и сделал это кто-то другой */

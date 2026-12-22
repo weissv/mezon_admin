@@ -34,7 +34,9 @@ import {
   trialPending,
   type QuickResult,
 } from "./applicantRules";
+import { summarizeApplicants } from "./applicantAnalytics";
 import type {
+  AnalyticsQuery,
   AvailabilityQuery,
   CalendarQuery,
   CreateApplicantInput,
@@ -159,7 +161,7 @@ class ApplicantServiceClass {
     if (input.isPrivate && !viewer.seesPrivate) throw new AuthorizationError("Закрытую вакансию может создать только директор");
     if (input.responsibleId) await this.assertResponsible(input.responsibleId);
     return prisma.vacancy.create({
-      data: { ...input, responsibleId: input.responsibleId ?? viewer.employeeId },
+      data: { ...input, isPublic: input.isPublic && !input.isPrivate, responsibleId: input.responsibleId ?? viewer.employeeId },
       include: { responsible: person },
     });
   }
@@ -174,6 +176,8 @@ class ApplicantServiceClass {
       where: { id },
       data: {
         ...input,
+        // Закрытая вакансия никогда не попадает на сайт
+        ...((input.isPrivate ?? current.isPrivate) ? { isPublic: false } : {}),
         ...(input.status && input.status !== current.status
           ? { closedAt: input.status === "CLOSED" ? new Date() : null }
           : {}),
@@ -267,6 +271,57 @@ class ApplicantServiceClass {
 
   async awaitingCount(viewer: Viewer) {
     return (await this.awaitingApplicantIds(viewer)).length;
+  }
+
+  /** Счётчик в меню: встречи без итога и новые люди, с которыми ещё не связались */
+  async attention(viewer: Viewer) {
+    const [awaiting, incoming] = await Promise.all([this.awaitingCount(viewer), this.newCount(viewer)]);
+    return { count: awaiting + incoming, awaiting, incoming };
+  }
+
+  newCount(viewer: Viewer) {
+    return prisma.applicant.count({ where: { ...visibleTo(viewer), stage: "NEW", meetings: { none: {} } } });
+  }
+
+  /** Люди без встреч: отклики с сайта и те, кого внесли, но ещё не позвали. В журнале их иначе не видно */
+  async incoming(viewer: Viewer) {
+    const people = await prisma.applicant.findMany({
+      where: { AND: [visibleTo(viewer), { stage: { in: ["NEW", "CONTACTED"] }, meetings: { none: {} } }] },
+      select: {
+        id: true, fullName: true, phone: true, phoneExtra: true, stage: true, closeReason: true, doNotInvite: true, employeeId: true,
+        vacancyId: true, vacancy: vacancyBrief, source: true, createdAt: true,
+        activities: { where: { type: "COMMENT" }, select: { text: true }, orderBy: { id: "desc" }, take: 3 },
+        files: { ...fileMeta, orderBy: { id: "desc" } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    const phones = people.flatMap((x) => (x.phone ? [x.phone] : []));
+    const past = phones.length
+      ? await prisma.applicant.findMany({
+          where: { AND: [visibleTo(viewer), { phone: { in: phones }, id: { notIn: people.map((x) => x.id) } }] },
+          select: { id: true, fullName: true, phone: true, stage: true, closeReason: true, doNotInvite: true },
+          orderBy: { createdAt: "desc" },
+        })
+      : [];
+    return people.map(({ activities, ...x }) => ({
+      ...x,
+      note: activities.map((a) => a.text).reverse().filter(Boolean).join("\n") || null,
+      previous: past.find((p) => p.phone === x.phone) ?? null,
+    }));
+  }
+
+  async analytics(query: AnalyticsQuery, viewer: Viewer) {
+    const applicants = await prisma.applicant.findMany({
+      where: { AND: [visibleTo(viewer), query.vacancyId ? { vacancyId: query.vacancyId } : {}] },
+      select: {
+        createdAt: true, stage: true, source: true, closeReason: true,
+        vacancy: { select: { id: true, title: true } },
+        meetings: { select: { kind: true, outcome: true, startsAt: true, confirmed: true } },
+      },
+    });
+    const now = new Date();
+    return summarizeApplicants(applicants, query.days ? startOfSchoolDay(now, 1 - query.days) : null, now);
   }
 
   /** Соискатели, у которых встреча прошла, а итог не внесён */
@@ -375,7 +430,7 @@ class ApplicantServiceClass {
     return created;
   }
 
-  async update(id: number, patch: UpdateApplicantInput, viewer: Viewer) {
+  async update(id: number, patch: Partial<UpdateApplicantInput>, viewer: Viewer) {
     const current = await this.visibleApplicant(id, viewer);
     const data: Prisma.ApplicantUncheckedUpdateInput = {};
     const activities: Prisma.ApplicantActivityCreateManyInput[] = [];

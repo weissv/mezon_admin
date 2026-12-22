@@ -51,6 +51,8 @@ const vacancyFields = {
   trialFormat: z.enum(TRIAL_FORMATS),
   headcount: z.coerce.number().int().min(1).max(50),
   isPrivate: z.boolean(),
+  isPublic: z.boolean(),
+  publicText: optionalText(2000),
   responsibleId: nullableId,
   notes: optionalText(2000),
 };
@@ -60,6 +62,7 @@ export const createVacancyBody = z.object({
   trialFormat: vacancyFields.trialFormat.default("NONE"),
   headcount: vacancyFields.headcount.default(1),
   isPrivate: vacancyFields.isPrivate.default(false),
+  isPublic: vacancyFields.isPublic.default(false),
 });
 export const updateVacancyBody = z.object({ ...vacancyFields, status: z.enum(["OPEN", "CLOSED"]) }).partial();
 export type CreateVacancyInput = z.infer<typeof createVacancyBody>;
@@ -210,7 +213,33 @@ export const availabilityQuery = z.object({
 });
 export type AvailabilityQuery = z.infer<typeof availabilityQuery>;
 
+export const analyticsQuery = z.object({
+  days: z.coerce.number().int().min(1).max(3650).optional(),
+  vacancyId: id.optional(),
+});
+export type AnalyticsQuery = z.infer<typeof analyticsQuery>;
+
+// ───────── Отклик с сайта ─────────
+const utmText = z.string().trim().max(200).optional().catch(undefined);
+export const siteResponseBody = z
+  .object({
+    externalId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, "Некорректный идентификатор отклика"),
+    fullName,
+    phone: optionalPhone.refine((value): value is string => Boolean(value), "Укажите номер телефона"),
+    vacancyId: id.nullable().optional(),
+    position: optionalText(120),
+    message: optionalText(2000),
+    /** Содержимое в base64: 5 МБ файла — это около 6,7 млн знаков */
+    file: z.object({ name: z.string().min(1).max(255), data: z.string().min(1).max(7_000_000, "Файл должен быть не больше 5 МБ") }).nullable().optional(),
+    referrer: z.string().trim().max(500).nullable().optional().catch(null),
+    utm: z.object({ source: utmText, medium: utmText, campaign: utmText, content: utmText, term: utmText }).nullable().optional().catch(null),
+    consent: z.literal(true, "Нужно согласие на обработку персональных данных"),
+  })
+  .refine((value) => value.vacancyId || value.position, { message: "Укажите, кем хотите работать", path: ["position"] });
+export type SiteResponseInput = z.infer<typeof siteResponseBody>;
+
 export const applicantRequests = {
+  analytics: z.object({ query: analyticsQuery }),
   id: z.object({ params: idParams }),
   list: z.object({ query: listApplicantsQuery }),
   lookup: z.object({ query: z.object({ phone: z.string().trim().max(32), excludeId: id.optional() }) }),

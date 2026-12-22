@@ -2152,6 +2152,8 @@ model Vacancy {
   headcount     Int             @default(1) // Сколько человек нужно
   status        VacancyStatus   @default(OPEN)
   isPrivate     Boolean         @default(false) // Видят только директор и разработчик
+  isPublic      Boolean         @default(false) // Показывать на странице «Работа у нас»
+  publicText    String? // Описание для сайта
   responsibleId Int?
   responsible   Employee?       @relation("VacancyResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
   notes         String?
@@ -2165,6 +2167,8 @@ model Vacancy {
 
 model Applicant {
   id                Int            @id @default(autoincrement())
+  externalId        String?        @unique // Отклик с сайта: защита от повторной отправки
+  consentAt         DateTime? // Согласие на обработку данных, данное на сайте
   fullName          String
   phone             String? // Нормализованный: +998XXXXXXXXX
   phoneExtra        String?
