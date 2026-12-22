@@ -239,8 +239,8 @@ const exportChannelField = z
     if (value === undefined || value === "") return "WEBSITE" as const;
     if (value.toLowerCase() === "all") return "all" as const;
     const normalized = value.toUpperCase();
-    if (normalized === "WEBSITE" || normalized === "MANUAL") return normalized;
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "channel: WEBSITE, MANUAL или all" });
+    if (normalized === "WEBSITE" || normalized === "MANUAL" || normalized === "META") return normalized;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "channel: WEBSITE, MANUAL, META или all" });
     return z.NEVER;
   });
 

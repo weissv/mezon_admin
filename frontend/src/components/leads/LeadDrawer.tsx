@@ -531,6 +531,7 @@ export function LeadDrawer({ leadId, assignees, meta, currentEmployeeId, onClose
               <section className="mezon-card">
                 <dl className="grid gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">
                   <Fact label="Источник" value={`${sourceLabel(lead.source)}${lead.channel === "MANUAL" ? " · внесена вручную" : ""}`} />
+                  {lead.formAnswers && <Fact label="Ответы в форме" value={lead.formAnswers} />}
                   <Fact label="Ребёнок" value={lead.childName || "—"} />
                   <div className="min-w-0">
                     <dt className="text-[12px] text-text-tertiary">Удобный способ связи</dt>

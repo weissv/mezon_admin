@@ -285,6 +285,7 @@ export default function LeadsPage() {
           <div className="min-w-0 text-[12.5px]">
             <p className="truncate text-primary">{sourceLabel(lead.source)}</p>
             {extra.length ? <p className="truncate text-text-tertiary">{extra.join(" · ")}</p> : null}
+            {lead.formAnswers ? <p className="truncate text-text-tertiary" title={lead.formAnswers}>{lead.formAnswers}</p> : null}
           </div>
         );
       },
@@ -378,7 +379,7 @@ export default function LeadsPage() {
     <PageStack>
       <PageHeader
         title="Заявки с сайта"
-        description="Каждая заявка с сайта, звонок и визит — в одной воронке: кто ответственный, когда встреча, чем закончилось."
+        description="Каждая заявка с сайта и из рекламы, звонок и визит — в одной воронке: кто ответственный, когда встреча, чем закончилось."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="mezon-tabs" role="tablist" aria-label="Вид">
@@ -428,7 +429,7 @@ export default function LeadsPage() {
           <StatTile
             label="Новых сегодня"
             value={stats?.newToday}
-            hint="с сайта и вручную"
+            hint="сайт, реклама и вручную"
             selected={isTodayFilter}
             onClick={() => quickFilter("today")}
           />
