@@ -10,6 +10,7 @@ import { erpLink } from "../config";
 import { b, esc, lines } from "../format";
 import { hasRole, type StaffUser } from "../auth";
 import { requireStaff } from "../context";
+import { tasksSection } from "./tasks";
 import { applicantsSection } from "./applicants";
 
 type DigestUser = Pick<StaffUser, "id" | "role" | "employeeId" | "employee">;
@@ -178,6 +179,7 @@ export async function buildDaySummary(user: DigestUser, options: { digest?: bool
   const sections = (
     await Promise.all([
       lessonsToday(user, now),
+      tasksSection(user, now),
       leadsSection(user, now, digest),
       applicantsSection(user, now),
       staffAttendanceSection(user, now),

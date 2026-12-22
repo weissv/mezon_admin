@@ -7,7 +7,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useNavLinks } from "../hooks/useNavLinks";
 import { getModuleIcon } from "../lib/moduleIcons";
 import { ROLE_LABELS } from "../types/auth";
-import { useApplicantsBadge, useLeadsBadge } from "../hooks/useLeadsBadge";
+import { useApplicantsBadge, useLeadsBadge, useTasksBadge } from "../hooks/useLeadsBadge";
 import { TelegramSettingsModal } from "./telegram/TelegramSettingsModal";
 
 const getInitials = (name: string) =>
@@ -28,6 +28,7 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
   const { groups: groupedLinks, links, role, permissionsLoading } = useNavLinks();
   const newLeads = useLeadsBadge(links.some((link) => link.path === "/leads"));
   const awaitingResults = useApplicantsBadge(links.some((link) => link.path === "/applicants"));
+  const tasksWaiting = useTasksBadge(links.some((link) => link.path === "/tasks"));
   const [telegramOpen, setTelegramOpen] = useState(false);
   const loc = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -136,6 +137,11 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
                         title={`Новых заявок: ${newLeads}`}
                       >
                         {newLeads > 99 ? "99+" : newLeads}
+                      </span>
+                    )}
+                    {l.path === "/tasks" && tasksWaiting > 0 && (
+                      <span className="mezon-nav-badge" aria-label={`${tasksWaiting} ждут вас`} title={`Подтвердить, доделать или принять: ${tasksWaiting}`}>
+                        {tasksWaiting > 99 ? "99+" : tasksWaiting}
                       </span>
                     )}
                     {l.path === "/applicants" && awaitingResults > 0 && (

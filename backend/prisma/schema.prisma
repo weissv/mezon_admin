@@ -289,6 +289,12 @@ model Employee {
   hiredFrom                   Applicant[]            @relation("ApplicantEmployee")
   applicantMeetings           ApplicantMeeting[]     @relation("ApplicantMeetingInterviewers")
   applicantActivities         ApplicantActivity[]    @relation("ApplicantActivityAuthor")
+  // Поручения
+  ownedTasks                  Task[]                 @relation("TaskOwner")
+  authoredTasks               Task[]                 @relation("TaskAuthor")
+  taskEvents                  TaskEvent[]            @relation("TaskEventAuthor")
+  ownedTaskTemplates          TaskTemplate[]         @relation("TaskTemplateOwner")
+  authoredTaskTemplates       TaskTemplate[]         @relation("TaskTemplateAuthor")
   // Приказы, посещаемость и выдача ТМЦ
   orders                      SchoolOrder[]          @relation("EmployeeOrders")
   createdOrders               SchoolOrder[]          @relation("OrderCreator")
@@ -597,6 +603,9 @@ model MaintenanceRequest {
 
   // Связь с транзакциями склада
   inventoryTransactions InventoryTransaction[]
+
+  // Поручения, которые ждут эту заявку
+  tasks Task[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2291,6 +2300,107 @@ model ApplicantActivity {
 // ══════════════════════════════════════════════════════════════
 
 /// Где лежит отправленное уведомление — чтобы обновить его у всех получателей
+// ─────────────────────────────────────────────────────────────
+// Поручения
+// ─────────────────────────────────────────────────────────────
+enum TaskStatus {
+  NEW // Поставлено, исполнитель ещё не подтвердил
+  WORK // В работе
+  CHECK // Сдано, ждёт приёмки автором
+  DONE // Закрыто
+  CANCELLED // Снято с указанием причины
+}
+
+enum TaskEventType {
+  CREATED
+  TAKEN
+  MOVED
+  SUBMITTED
+  RETURNED
+  DONE
+  CANCELLED
+  REASSIGNED
+  EDITED
+  COMMENT
+  REMINDED
+}
+
+enum TaskRhythm {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+model Task {
+  id                   Int                 @id @default(autoincrement())
+  title                String
+  result               String? // «Готово, когда…»
+  status               TaskStatus          @default(NEW)
+  ownerId              Int?
+  owner                Employee?           @relation("TaskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  authorId             Int?
+  author               Employee?           @relation("TaskAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  dueOn                DateTime            @db.Date
+  firstDueOn           DateTime            @db.Date // Первый срок: переносы его не меняют
+  moves                Int                 @default(0)
+  isImportant          Boolean             @default(false) // Автор принимает результат лично
+  isPrivate            Boolean             @default(false) // Видят только автор, ответственный и директор
+  maintenanceRequestId Int?
+  maintenanceRequest   MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id], onDelete: SetNull)
+  templateId           Int?
+  template             TaskTemplate?       @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  submittedOn          DateTime?           @db.Date // Когда сдали в последний раз
+  remindedOn           DateTime?           @db.Date // Когда бот последний раз напоминал о сроке
+  closedAt             DateTime?
+  events               TaskEvent[]
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  // Регулярное поручение на одну дату создаётся один раз
+  @@unique([templateId, firstDueOn])
+  @@index([status, dueOn])
+  @@index([ownerId, status])
+  @@index([authorId, status])
+  @@index([maintenanceRequestId])
+}
+
+model TaskEvent {
+  id        Int           @id @default(autoincrement())
+  taskId    Int
+  task      Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  type      TaskEventType
+  authorId  Int?
+  author    Employee?     @relation("TaskEventAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  via       ActivityVia   @default(WEB)
+  text      String?
+  createdAt DateTime      @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([type, createdAt])
+}
+
+model TaskTemplate {
+  id          Int        @id @default(autoincrement())
+  title       String
+  result      String?
+  ownerId     Int?
+  owner       Employee?  @relation("TaskTemplateOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  authorId    Int?
+  author      Employee?  @relation("TaskTemplateAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  rhythm      TaskRhythm
+  weekday     Int? // 1 = Пн … 7 = Вс, для WEEKLY
+  monthDay    Int? // 1–31, для MONTHLY; в коротком месяце — последний день
+  leadDays    Int        @default(0) // За сколько дней до срока поставить поручение
+  isImportant Boolean    @default(false)
+  isPrivate   Boolean    @default(false)
+  isActive    Boolean    @default(true)
+  tasks       Task[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([isActive])
+}
+
 model TelegramMessageRef {
   id         Int      @id @default(autoincrement())
   entityType String // "lead" | "maintenance" | "procurement"

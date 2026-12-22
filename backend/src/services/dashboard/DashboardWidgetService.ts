@@ -1,6 +1,7 @@
 // src/services/dashboard/DashboardWidgetService.ts
 // Агрегирующий сервис для данных всех dashboard-виджетов
 
+import { TASK_ROLES, TaskService } from '../TaskService';
 import { Role } from '@prisma/client';
 import { prisma } from '../../prisma';
 import { schoolDayKey } from '../../utils/time';
@@ -217,12 +218,14 @@ class DashboardWidgetServiceClass {
   }
 
   async getOverview(role: Role, userId: number, employeeId?: number | null): Promise<DashboardOverviewPayload> {
-    const [kpi, attendance, maintenance, procurement, hr] = await Promise.all([
+    const seesTasks = TASK_ROLES.includes(role);
+    const [kpi, attendance, maintenance, procurement, hr, lateTasks] = await Promise.all([
       this.getKpiOverview(role, { employeeId }),
       this.getAttendanceToday(),
       this.getMaintenanceQueue(),
       this.getProcurementStatus(),
       this.getHrAlerts(),
+      seesTasks ? TaskService.lateCount({ role, employeeId: employeeId ?? 0 }) : 0,
     ]);
 
     return {
@@ -260,6 +263,9 @@ class DashboardWidgetServiceClass {
         },
       ],
       alerts: [
+        ...(seesTasks
+          ? [{ id: 'tasks', label: 'Просроченные поручения', value: lateTasks, tone: 'danger' as const, path: '/tasks?filter=late' }]
+          : []),
         {
           id: 'maintenance',
           label: 'Активные заявки',

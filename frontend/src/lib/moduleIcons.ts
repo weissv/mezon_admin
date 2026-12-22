@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   type LucideIcon,
   Bell,
+  ListTodo,
   Network,
   Palette,
   ScrollText,
@@ -34,6 +35,7 @@ import {
 
 export const MODULE_ICONS: Record<string, LucideIcon> = {
   "/dashboard": LayoutDashboard,
+  "/tasks": ListTodo,
   "/leads": Inbox,
   "/applicants": UserSearch,
   "/knowledge-base": BookOpen,

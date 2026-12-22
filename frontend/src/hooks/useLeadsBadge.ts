@@ -3,6 +3,7 @@
 // Опрос раз в минуту, на скрытой вкладке — пауза.
 import { useCallback, useEffect, useState } from "react";
 import { leadsApi, LEADS_CHANGED_EVENT } from "../lib/leads-api";
+import { tasksApi, TASKS_CHANGED_EVENT } from "../lib/tasks-api";
 import { applicantsApi, APPLICANTS_CHANGED_EVENT } from "../lib/applicants-api";
 
 const REFRESH_MS = 60_000;
@@ -10,6 +11,7 @@ const REFRESH_MS = 60_000;
 export const useLeadsBadge = (enabled: boolean) => useCountBadge(enabled, leadsApi.newCount, LEADS_CHANGED_EVENT);
 export const useApplicantsBadge = (enabled: boolean) =>
   useCountBadge(enabled, applicantsApi.awaitingCount, APPLICANTS_CHANGED_EVENT);
+export const useTasksBadge = (enabled: boolean) => useCountBadge(enabled, tasksApi.attention, TASKS_CHANGED_EVENT);
 
 function useCountBadge(enabled: boolean, fetchCount: () => Promise<{ count: number }>, changedEvent: string) {
   const [count, setCount] = useState(0);
