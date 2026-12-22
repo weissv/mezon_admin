@@ -74,7 +74,7 @@ export function IncomingList({ people, onOpen, onChanged }: Props) {
             <Button size="sm" variant="outline" onClick={() => setPlanning(planning === person.id ? null : person.id)}><CalendarPlus className="h-4 w-4" /> Назначить</Button>
             {person.stage === "NEW" && <Button size="sm" variant="ghost" disabled={busy === person.id} onClick={() => run(person.id, () => applicantsApi.update(person.id, { stage: "CONTACTED" }), "Отмечено: связались")}>Связались</Button>}
             <Button size="sm" variant="ghost" disabled={busy === person.id} onClick={() => run(person.id, () => applicantsApi.update(person.id, { stage: "REJECTED", closeReason: "Не подошёл по отклику" }), "Отклик закрыт")}>Не подходит</Button>
-            <button type="button" className="mezon-icon-btn" title="Карточка" aria-label={`Открыть карточку: ${person.fullName}`} onClick={() => onOpen(person.id)}><PanelRightOpen className="h-4 w-4" /></button>
+            <button type="button" className="mezon-icon-btn !hidden sm:!inline-flex" title="Карточка" aria-label={`Открыть карточку: ${person.fullName}`} onClick={() => onOpen(person.id)}><PanelRightOpen className="h-4 w-4" /></button>
           </div>
           {planning === person.id && (
             <PlanForm
