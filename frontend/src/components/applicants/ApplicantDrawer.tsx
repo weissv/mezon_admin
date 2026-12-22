@@ -3,14 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { AlertTriangle, Ban, CalendarPlus, Download, FileText, Lock, MessageCircle, Paperclip, Phone, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Ban, CalendarPlus, Download, FileText, Lock, MessageCircle, Paperclip, Phone, RotateCcw, Send, Trash2, UserCheck, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/Badge";
 import { Spinner } from "../ui/LoadingState";
 import { applicantError, applicantsApi, notifyApplicantsChanged } from "../../lib/applicants-api";
-import type { ApplicantDetail, ApplicantMeta, ApplicantPayload, ApplicantStage, MeetingKind, Vacancy } from "../../types/applicant";
+import { useAuth } from "../../hooks/useAuth";
+import { FULL_ACCESS_ROLES } from "../../lib/modules";
+import type { ApplicantDetail, ApplicantMeta, ApplicantPayload, ApplicantStage, HireResult, MeetingKind, Vacancy } from "../../types/applicant";
 import { formatPhone, formatRelative, initials, personName, phoneDigits } from "../leads/leadMeta";
 import { OPEN_STAGES, STAGE_META, TRIAL_LABELS, formatSize, funnelFor, stageLabel } from "./applicantMeta";
+import { HireForm } from "./HireForm";
 import { MeetingCard } from "./MeetingCard";
 import { MeetingForm, emptyMeeting, meetingPayload, type MeetingDraft } from "./MeetingForm";
 import { ReasonPicker } from "./ReasonPicker";
@@ -21,6 +25,8 @@ interface Props {
   meta: ApplicantMeta | null;
   vacancies: Vacancy[];
   currentEmployeeId?: number;
+  /** Открыть сразу на оформлении (из журнала выбрали «Принят») */
+  startHire?: boolean;
   onClose: () => void;
   onChanged: () => void;
   onOpen: (id: number) => void;
@@ -30,18 +36,22 @@ type Pending = { kind: "stage"; stage: ApplicantStage } | { kind: "ban" };
 const linkClass = "inline-flex h-8 items-center gap-2 rounded-md border border-border-field bg-surface-primary px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-bg-inset";
 const FILE_ACCEPT = ".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp";
 
-export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeId, onClose, onChanged, onOpen }: Props) {
+export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeId, startHire = false, onClose, onChanged, onOpen }: Props) {
   const [applicant, setApplicant] = useState<ApplicantDetail | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [reason, setReason] = useState("");
   const [meetingDraft, setMeetingDraft] = useState<MeetingDraft | null>(null);
+  const [hiring, setHiring] = useState(false);
   const [comment, setComment] = useState("");
+  const { user } = useAuth();
+  const canOpenEmployees = Boolean(user && (FULL_ACCESS_ROLES.includes(user.role) || user.role === "ADMIN"));
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneExtra, setPhoneExtra] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const isOpen = applicantId !== null;
 
   const show = useCallback((data: ApplicantDetail) => {
@@ -65,9 +75,12 @@ export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeI
     setApplicant(null);
     setPending(null);
     setMeetingDraft(null);
+    setHiring(startHire);
     setComment("");
     setConfirmDelete(false);
     void load();
+    // startHire важен только в момент открытия карточки
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   useEffect(() => {
@@ -102,7 +115,8 @@ export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeI
 
   const askStage = (stage: ApplicantStage) => {
     if (!applicant || stage === applicant.stage) return;
-    const needsReason = stage === "REJECTED" || stage === "DECLINED" || ((stage === "DECISION" || stage === "HIRED") && applicant.trialPending);
+    if (stage === "HIRED") return setHiring(true);
+    const needsReason = stage === "REJECTED" || stage === "DECLINED" || (stage === "DECISION" && applicant.trialPending);
     if (needsReason) {
       setReason("");
       setPending({ kind: "stage", stage });
@@ -128,6 +142,20 @@ export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeI
     const interviewed = applicant.meetings.some((m) => m.kind === "INTERVIEW" && m.outcome === "ATTENDED");
     const kind: MeetingKind = applicant.trialPending && (interviewed || applicant.stage === "TRIAL") ? (format === "DAY" ? "TRIAL_DAY" : "TRIAL_LESSON") : "INTERVIEW";
     setMeetingDraft(emptyMeeting(kind, "", currentEmployeeId ? [currentEmployeeId] : []));
+  };
+
+  const hired = ({ applicant: saved, order, filledVacancy }: HireResult) => {
+    setHiring(false);
+    show(saved);
+    scroller.current?.scrollTo({ top: 0 });
+    changed();
+    toast.success("Человек принят", { description: order ? `Черновик приказа № ${order.number} ждёт в «Документах»` : undefined });
+    if (filledVacancy) {
+      toast(`По вакансии «${filledVacancy.title}» все места заняты`, {
+        duration: 15000,
+        action: { label: "Закрыть вакансию", onClick: () => void run(() => applicantsApi.updateVacancy(filledVacancy.id, { status: "CLOSED" }), "Вакансия закрыта") },
+      });
+    }
   };
 
   const upload = async (file?: File) => {
@@ -185,7 +213,7 @@ export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeI
               )}
             </div>
 
-            <div className="mezon-scrollbar flex-1 space-y-6 overflow-y-auto px-6 py-5">
+            <div ref={scroller} className="mezon-scrollbar flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {applicant.doNotInvite && (
                 <div className="flex items-start gap-2 rounded-lg bg-tint-red px-3 py-2.5 text-[13px] text-[var(--text-danger)]">
                   <Ban className="mt-0.5 h-4 w-4 shrink-0" />
@@ -226,9 +254,18 @@ export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeI
                       <Button size="sm" variant="ghost" className="ml-auto" disabled={saving} onClick={() => save({ stage: "CONTACTED" }, "Вернули в работу")}><RotateCcw className="h-4 w-4" /> Вернуть в работу</Button>
                     </>
                   ) : applicant.stage === "HIRED" ? (
-                    <span className="text-[13px] text-text-secondary">Теперь добавьте человека в разделе «Сотрудники».</span>
+                    applicant.employee ? (
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-text-secondary">
+                        <span className="inline-flex items-center gap-1.5"><UserCheck className="h-4 w-4 text-[var(--text-success)]" /> Заведён в «Сотрудниках»</span>
+                        {canOpenEmployees && <Link className="font-medium text-accent hover:underline" to={`/employees?viewId=${applicant.employee.id}`}>Открыть сотрудника</Link>}
+                        <Link className="font-medium text-accent hover:underline" to="/documents?tab=orders">Приказы</Link>
+                      </span>
+                    ) : hiring ? null : (
+                      <Button size="sm" onClick={() => setHiring(true)}><UserCheck className="h-4 w-4" /> Оформить сотрудником</Button>
+                    )
                   ) : (
                     <>
+                      {!hiring && (applicant.stage === "DECISION" || applicant.stage === "TRIAL") && <Button size="sm" className="mr-2" disabled={saving} onClick={() => setHiring(true)}><UserCheck className="h-4 w-4" /> Принять на работу</Button>}
                       <span className="text-[12px] text-text-tertiary">Закрыть:</span>
                       <Button size="sm" variant="ghost" disabled={saving} onClick={() => askStage("REJECTED")}>Не подошёл</Button>
                       <Button size="sm" variant="ghost" disabled={saving} onClick={() => askStage("DECLINED")}>Отказался сам</Button>
@@ -237,6 +274,17 @@ export function ApplicantDrawer({ applicantId, meta, vacancies, currentEmployeeI
                   )}
                 </div>
                 {applicant.trialSkipReason && <p className="text-[12.5px] text-text-secondary">Без пробного этапа: {applicant.trialSkipReason}</p>}
+                {hiring && !applicant.employee && (
+                  <HireForm
+                    key={applicant.id}
+                    applicant={applicant}
+                    onCancel={() => setHiring(false)}
+                    onHired={hired}
+                    onMarkOnly={applicant.stage === "HIRED" ? undefined : async () => {
+                      if (await save({ stage: "HIRED" }, "Отмечено: принят")) setHiring(false);
+                    }}
+                  />
+                )}
                 {pending && (
                   <div className="mezon-card space-y-3">
                     {pending.kind === "ban" ? (

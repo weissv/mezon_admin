@@ -1,7 +1,7 @@
 // src/services/ApplicantService.ts
 // Бизнес-логика раздела «Соискатели»: вакансии, карточки, встречи, файлы.
 // Все чтения и изменения проходят через Viewer: закрытые вакансии видят только директор и разработчик.
-import { Prisma, type ApplicantStage } from "@prisma/client";
+import { Prisma, type ActivityVia, type ApplicantStage } from "@prisma/client";
 import { prisma } from "../prisma";
 import { FULL_ACCESS_ROLES } from "../constants";
 import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from "../utils/errors";
@@ -9,9 +9,12 @@ import { normalizePhone } from "../utils/phone";
 import {
   formatSchoolDateTime,
   formatSchoolTime,
+  schoolDayKey,
   schoolDayOfWeek,
   startOfSchoolDay,
 } from "../utils/time";
+import { applicantEvents } from "./applicantEvents";
+import { OrderService } from "./OrderService";
 import { LEAD_ROLES, LeadService, employeeName } from "./LeadService";
 import {
   APPLICANT_SOURCES,
@@ -38,6 +41,7 @@ import type {
   CreateMeetingInput,
   CreateNoteInput,
   CreateVacancyInput,
+  HireInput,
   ListApplicantsQuery,
   MeetingResultInput,
   UpdateApplicantInput,
@@ -53,9 +57,12 @@ export interface Viewer {
   userId: number;
   employeeId: number | null;
   seesPrivate: boolean;
+  /** Откуда действуют: из ERP или из бота */
+  via: ActivityVia;
 }
 
-export const viewerOf = (user: { id: number; role: string; employeeId: number | null }): Viewer => ({
+export const viewerOf = (user: { id: number; role: string; employeeId: number | null }, via: ActivityVia = "WEB"): Viewer => ({
+  via,
   userId: user.id,
   employeeId: user.employeeId ?? null,
   seesPrivate: (FULL_ACCESS_ROLES as readonly string[]).includes(user.role),
@@ -80,7 +87,16 @@ const listInclude = {
 
 const fileMeta = { select: { id: true, name: true, mimeType: true, size: true, createdAt: true } } as const;
 
-const visibleTo = (viewer: Viewer): Prisma.ApplicantWhereInput =>
+const withUser = { select: { id: true, firstName: true, lastName: true, user: { select: { id: true } } } } as const;
+export const meetingCardInclude = {
+  interviewers: withUser,
+  applicant: {
+    select: { id: true, fullName: true, phone: true, stage: true, closeReason: true, trialSkipReason: true, vacancy: vacancyBrief, responsible: withUser },
+  },
+} satisfies Prisma.ApplicantMeetingInclude;
+export type MeetingCard = Prisma.ApplicantMeetingGetPayload<{ include: typeof meetingCardInclude }>;
+
+export const visibleTo = (viewer: Pick<Viewer, "seesPrivate">): Prisma.ApplicantWhereInput =>
   viewer.seesPrivate ? {} : { OR: [{ vacancyId: null }, { vacancy: { isPrivate: false } }] };
 
 const MINUTE = 60_000;
@@ -271,6 +287,7 @@ class ApplicantServiceClass {
         vacancy: vacancyBrief,
         responsible: person,
         meetings: { include: meetingInclude, orderBy: { startsAt: "desc" } },
+        employee: person,
         files: { ...fileMeta, orderBy: { createdAt: "desc" } },
         activities: { include: { author: person }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
       },
@@ -312,12 +329,12 @@ class ApplicantServiceClass {
   async create(input: CreateApplicantInput, viewer: Viewer) {
     if (input.vacancyId) await this.visibleVacancy(input.vacancyId, viewer);
     if (input.responsibleId) await this.assertResponsible(input.responsibleId);
-    const base = { authorId: viewer.employeeId, via: "WEB" as const };
+    const base = { authorId: viewer.employeeId, via: viewer.via };
     const { meeting } = input;
     const { interviewerIds = [], ...meetingFields } = meeting ?? {};
     if (meeting) await this.assertEmployees(meeting.interviewerIds);
     const stage = meeting ? stageAfterScheduling("NEW", meeting.kind) : "NEW";
-    return prisma.$transaction(async (tx) => {
+    const created = await prisma.$transaction(async (tx) => {
       if (input.fromNoteId) {
         const { count } = await tx.applicantAgendaNote.deleteMany({ where: { id: input.fromNoteId } });
         if (!count) throw new ConflictError("Эту строку уже изменили. Обновите журнал");
@@ -354,13 +371,15 @@ class ApplicantServiceClass {
         include: listInclude,
       });
     });
+    if (interviewerIds.length) await this.announce("assigned", created.meetings[0].id, interviewerIds, viewer);
+    return created;
   }
 
   async update(id: number, patch: UpdateApplicantInput, viewer: Viewer) {
     const current = await this.visibleApplicant(id, viewer);
     const data: Prisma.ApplicantUncheckedUpdateInput = {};
     const activities: Prisma.ApplicantActivityCreateManyInput[] = [];
-    const base = { applicantId: id, authorId: viewer.employeeId, via: "WEB" as const };
+    const base = { applicantId: id, authorId: viewer.employeeId, via: viewer.via };
 
     let vacancy = current.vacancy;
     if (patch.vacancyId !== undefined && patch.vacancyId !== current.vacancyId) {
@@ -440,7 +459,7 @@ class ApplicantServiceClass {
     await this.assertEmployees(input.interviewerIds);
     const { interviewerIds, ...fields } = input;
     const stage = stageAfterScheduling(applicant.stage, input.kind);
-    const base = { authorId: viewer.employeeId, via: "WEB" as const };
+    const base = { authorId: viewer.employeeId, via: viewer.via };
 
     const [meeting] = await prisma.$transaction([
       prisma.applicantMeeting.create({
@@ -461,6 +480,7 @@ class ApplicantServiceClass {
         },
       }),
     ]);
+    await this.announce("assigned", meeting.id, interviewerIds, viewer);
     return meeting;
   }
 
@@ -477,7 +497,8 @@ class ApplicantServiceClass {
     const [meeting] = await prisma.$transaction([
       prisma.applicantMeeting.update({
         where: { id },
-        data: { ...fields, ...(interviewerIds ? { interviewers: { set: interviewerIds.map((x) => ({ id: x })) } } : {}) },
+        // Новое время — новое напоминание
+        data: { ...fields, ...(moved ? { reminderAt: null, resultAskedAt: null } : {}), ...(interviewerIds ? { interviewers: { set: interviewerIds.map((x) => ({ id: x })) } } : {}) },
         include: meetingInclude,
       }),
       prisma.applicant.update({
@@ -498,6 +519,10 @@ class ApplicantServiceClass {
         },
       }),
     ]);
+    applicantEvents.emit("meetingChanged", { meetingId: id });
+    const known = new Set(current.interviewers.map((x) => x.id));
+    await this.announce("assigned", id, (interviewerIds ?? []).filter((x) => !known.has(x)), viewer);
+    if (moved) await this.announce("moved", id, meeting.interviewers.map((x) => x.id).filter((x) => known.has(x)), viewer);
     return meeting;
   }
 
@@ -515,7 +540,7 @@ class ApplicantServiceClass {
     }
 
     const attended = input.outcome === "ATTENDED";
-    const base = { applicantId: applicant.id, authorId: viewer.employeeId, via: "WEB" as const };
+    const base = { applicantId: applicant.id, authorId: viewer.employeeId, via: viewer.via };
     const details = [
       attended && input.verdict ? VERDICT_LABELS[input.verdict].toLowerCase() : null,
       input.newStartsAt ? `новое время ${formatSchoolDateTime(input.newStartsAt)}` : null,
@@ -541,6 +566,7 @@ class ApplicantServiceClass {
       );
     }
 
+    let movedTo: number | null = null;
     await prisma.$transaction(async (tx) => {
       await tx.applicantMeeting.update({
         where: { id },
@@ -553,7 +579,7 @@ class ApplicantServiceClass {
         },
       });
       if (input.newStartsAt) {
-        await tx.applicantMeeting.create({
+        const next = await tx.applicantMeeting.create({
           data: {
             applicantId: meeting.applicantId,
             kind: meeting.kind,
@@ -564,10 +590,15 @@ class ApplicantServiceClass {
             interviewers: { connect: meeting.interviewers.map((x) => ({ id: x.id })) },
           },
         });
+        movedTo = next.id;
       }
       await tx.applicant.update({ where: { id: applicant.id }, data });
       await tx.applicantActivity.createMany({ data: activities });
     });
+    applicantEvents.emit("meetingChanged", { meetingId: id });
+    const team = meeting.interviewers.map((x) => x.id);
+    if (movedTo) await this.announce("moved", movedTo, team, viewer);
+    else if (!happened) await this.announce("cancelled", id, team, viewer);
     return this.get(applicant.id, viewer);
   }
 
@@ -578,7 +609,7 @@ class ApplicantServiceClass {
     const applicant = await this.visibleApplicant(meeting.applicantId, viewer);
     const now = new Date();
     const plan = planQuickResult(applicant, id, result, now);
-    const base = { applicantId: applicant.id, authorId: viewer.employeeId, via: "WEB" as const };
+    const base = { applicantId: applicant.id, authorId: viewer.employeeId, via: viewer.via };
     const label = result === null ? "итог убран" : [MEETING_OUTCOME_LABELS[plan.outcome], plan.verdict && VERDICT_LABELS[plan.verdict]].filter(Boolean).join(" · ").toLowerCase();
     const activities: Prisma.ApplicantActivityCreateManyInput[] = [
       { ...base, type: "MEETING_RESULT", text: `${MEETING_KIND_LABELS[meeting.kind]} ${formatSchoolDateTime(meeting.startsAt)}: ${label}` },
@@ -601,6 +632,115 @@ class ApplicantServiceClass {
       prisma.applicant.update({ where: { id: applicant.id }, data }),
       prisma.applicantActivity.createMany({ data: activities }),
     ]);
+    applicantEvents.emit("meetingChanged", { meetingId: id });
+    if (plan.outcome === "CANCELLED") await this.announce("cancelled", id, meeting.interviewers.map((x) => x.id), viewer);
+  }
+
+  /** Сообщаем собеседующим о будущей встрече, если решил не сам собеседующий. Сбой уведомления не мешает работе */
+  private async announce(kind: "assigned" | "moved" | "cancelled", meetingId: number, employeeIds: number[], viewer: Viewer) {
+    const others = employeeIds.filter((id) => id !== viewer.employeeId);
+    if (!others.length) return;
+    const meeting = await this.meetingCard(meetingId).catch(() => null);
+    if (meeting && meeting.startsAt > new Date()) applicantEvents.emit("interviewerNotice", { kind, meeting, employeeIds: others });
+  }
+
+  /** Встреча со всем, что нужно боту */
+  async meetingCard(id: number, viewer?: Viewer) {
+    const meeting = await prisma.applicantMeeting.findFirst({ where: { id, ...(viewer ? { applicant: visibleTo(viewer) } : {}) }, include: meetingCardInclude });
+    if (!meeting) throw new ValidationError("Встреча не найдена");
+    return meeting;
+  }
+
+  async addMeetingNote(id: number, text: string, viewer: Viewer) {
+    const meeting = await this.visibleMeeting(id, viewer);
+    const summary = [meeting.summary, text.trim()].filter(Boolean).join("\n").slice(0, 2000);
+    await this.updateMeeting(id, { summary }, viewer);
+  }
+
+  // ───────────────────────── Приём на работу ─────────────────────────
+  /** Сотрудник, этап «Принят» и черновик приказа — одной записью: либо всё, либо ничего */
+  async hire(id: number, input: HireInput, viewer: Viewer) {
+    const applicant = await this.visibleApplicant(id, viewer);
+    if (applicant.employeeId) throw new ConflictError("Сотрудник по этой карточке уже заведён");
+
+    if (input.existingEmployeeId) {
+      if (!(await prisma.employee.count({ where: { id: input.existingEmployeeId } }))) throw new NotFoundError("Сотрудник");
+    } else if (!input.allowNamesake) {
+      const namesake = await prisma.employee.findFirst({
+        where: {
+          lastName: { equals: input.lastName, mode: "insensitive" },
+          firstName: { equals: input.firstName, mode: "insensitive" },
+        },
+        select: { id: true, position: true, fireDate: true, status: true },
+      });
+      if (namesake) {
+        const gone = namesake.fireDate || namesake.status !== "ACTIVE";
+        throw new ConflictError(`Такой сотрудник уже есть: ${namesake.position}${gone ? " (не работает)" : ""}`, { employeeId: namesake.id });
+      }
+    }
+
+    const base = { applicantId: id, authorId: viewer.employeeId, via: viewer.via };
+    const activities: Prisma.ApplicantActivityCreateManyInput[] = [];
+    const data: Prisma.ApplicantUncheckedUpdateInput = {};
+    this.applyStage(applicant, { stage: "HIRED", trialSkipReason: input.trialSkipReason }, data, activities, base);
+
+    const hireDate = new Date(`${input.hireDate}T00:00:00.000Z`);
+    const today = new Date(schoolDate(new Date()));
+    const number = input.createOrder ? (await OrderService.getNextNumber("HIRE", today.getUTCFullYear())).number : null;
+
+    const orderId = await prisma.$transaction(async (tx) => {
+      const names = { lastName: input.lastName, firstName: input.firstName, middleName: input.middleName ?? null };
+      const employee = input.existingEmployeeId
+        ? await tx.employee.findUniqueOrThrow({ where: { id: input.existingEmployeeId } })
+        : await tx.employee.create({ data: { ...names, position: input.position, rate: input.rate, hireDate } });
+      // Условие employeeId: null защищает от двойного нажатия
+      const { count } = await tx.applicant.updateMany({ where: { id, employeeId: null }, data: { ...data, employeeId: employee.id } });
+      if (!count) throw new ConflictError("Сотрудник по этой карточке уже заведён");
+
+      const order = number
+        ? await tx.schoolOrder.create({
+            data: {
+              number,
+              title: `Приказ о приёме на работу: ${input.lastName} ${input.firstName}`,
+              type: "HIRE",
+              status: "DRAFT",
+              orderDate: today,
+              effectiveDate: hireDate,
+              content: hireOrderText(input),
+              basis: "Личное заявление",
+              employeeId: employee.id,
+              createdById: viewer.employeeId,
+            },
+          })
+        : null;
+      if (order) {
+        await tx.actionLog.create({
+          data: { userId: viewer.userId, action: "ORDER_CREATED", details: { orderId: order.id, number: order.number, type: "HIRE", status: "DRAFT", employeeId: employee.id } },
+        });
+      }
+      await tx.applicantActivity.createMany({
+        data: [
+          ...activities,
+          {
+            ...base,
+            type: "EDITED",
+            text: `${input.existingEmployeeId ? "Связан с сотрудником" : "Заведён сотрудник"}: ${input.position}${order ? ` · черновик приказа № ${order.number}` : ""}`,
+          },
+        ],
+      });
+      return order?.id ?? null;
+    });
+
+    const vacancy = applicant.vacancyId
+      ? await prisma.vacancy.findUnique({ where: { id: applicant.vacancyId }, select: { id: true, title: true, headcount: true, status: true } })
+      : null;
+    const hired = vacancy ? await prisma.applicant.count({ where: { vacancyId: vacancy.id, stage: "HIRED" } }) : 0;
+    return {
+      applicant: await this.get(id, viewer),
+      order: orderId ? { id: orderId, number } : null,
+      /** Мест больше нет — интерфейс предложит закрыть вакансию */
+      filledVacancy: vacancy && vacancy.status === "OPEN" && hired >= vacancy.headcount ? { id: vacancy.id, title: vacancy.title } : null,
+    };
   }
 
   // ───────────────────────── Свои дела в журнале ─────────────────────────
@@ -624,6 +764,7 @@ class ApplicantServiceClass {
 
   async removeMeeting(id: number, viewer: Viewer) {
     const meeting = await this.visibleMeeting(id, viewer);
+    if (meeting.outcome === "PLANNED") await this.announce("cancelled", id, meeting.interviewers.map((x) => x.id), viewer);
     await prisma.$transaction([
       prisma.applicantMeeting.delete({ where: { id } }),
       prisma.applicantActivity.create({
@@ -648,7 +789,7 @@ class ApplicantServiceClass {
           applicant: {
             select: {
               id: true, fullName: true, phone: true, phoneExtra: true, stage: true, closeReason: true,
-              doNotInvite: true, vacancyId: true, vacancy: vacancyBrief,
+              doNotInvite: true, employeeId: true, vacancyId: true, vacancy: vacancyBrief,
             },
           },
         },
@@ -707,37 +848,57 @@ class ApplicantServiceClass {
     });
   }
 
-  /** Уроки сотрудников по недельному расписанию; совместный урок нескольких классов — одна запись */
+  /** Уроки сотрудников по недельному расписанию */
   private async lessonsOf(employeeIds: number[]) {
+    const lessons = await this.loadLessons({ teacherId: { in: employeeIds } });
+    return lessons.map(({ dayOfWeek, startTime, endTime, subject, classes, teacher }) => ({
+      employeeId: teacher!.id, dayOfWeek, startTime, endTime, title: `${subject} ${classes.join(", ")}`.trim(),
+    }));
+  }
+
+  /** Вся учебная неделя: из неё выбирают урок для пробного */
+  weekLessons() {
+    return this.loadLessons({});
+  }
+
+  /** Совместный урок нескольких классов — одна запись, подгруппы — разные */
+  private async loadLessons(where: Prisma.ScheduleSlotWhereInput) {
     const slots = await prisma.scheduleSlot.findMany({
-      where: { teacherId: { in: employeeIds }, isActive: true },
-      include: { timeSlot: true, subject: { select: { name: true } } },
-      orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }],
+      where: { ...where, isActive: true },
+      include: { timeSlot: true, subject: { select: { name: true } }, room: { select: { name: true } } },
+      orderBy: [{ dayOfWeek: "asc" }, { timeSlot: { startTime: "asc" } }, { groupId: "asc" }, { subgroup: "asc" }],
     });
-    const groups = await prisma.group.findMany({
-      where: { id: { in: [...new Set(slots.map((s) => s.groupId))] } },
-      select: { id: true, name: true },
-    });
+    const [groups, teachers] = await Promise.all([
+      prisma.group.findMany({ where: { id: { in: [...new Set(slots.map((s) => s.groupId))] } }, select: { id: true, name: true } }),
+      prisma.employee.findMany({ where: { id: { in: [...new Set(slots.flatMap((s) => (s.teacherId ? [s.teacherId] : [])))] } }, ...person }),
+    ]);
     const groupName = new Map(groups.map((g) => [g.id, g.name]));
-    const merged = new Map<string, { employeeId: number; dayOfWeek: number; startTime: string; endTime: string; subject: string; classes: string[] }>();
+    const teacherOf = new Map(teachers.map((t) => [t.id, { id: t.id, name: employeeName(t) }]));
+    const merged = new Map<string, {
+      dayOfWeek: number; startTime: string; endTime: string; subject: string; classes: string[];
+      room: string | null; teacher: { id: number; name: string } | null;
+    }>();
     for (const slot of slots) {
-      const key = `${slot.teacherId}|${slot.dayOfWeek}|${slot.timeSlotId}|${slot.subject.name}`;
-      const name = groupName.get(slot.groupId) ?? "";
+      const name = `${groupName.get(slot.groupId) ?? ""}${slot.subgroup ? ` (${slot.subgroup} гр.)` : ""}`;
+      // Без учителя совместность видна только по jointKey, иначе это разные уроки
+      const who = slot.teacherId ?? slot.jointKey ?? `g${slot.groupId}`;
+      const key = [who, slot.dayOfWeek, slot.timeSlotId, slot.subject.name, slot.room?.name ?? ""].join("|");
       const entry = merged.get(key);
       if (entry) {
         if (!entry.classes.includes(name)) entry.classes.push(name);
       } else {
         merged.set(key, {
-          employeeId: slot.teacherId!,
           dayOfWeek: slot.dayOfWeek,
           startTime: slot.timeSlot.startTime,
           endTime: slot.timeSlot.endTime,
           subject: slot.subject.name,
           classes: [name],
+          room: slot.room?.name ?? null,
+          teacher: slot.teacherId ? teacherOf.get(slot.teacherId) ?? null : null,
         });
       }
     }
-    return [...merged.values()].map(({ subject, classes, ...rest }) => ({ ...rest, title: `${subject} ${classes.join(", ")}`.trim() }));
+    return [...merged.values()];
   }
 
   // ───────────────────────── Файлы ─────────────────────────
@@ -787,13 +948,16 @@ class ApplicantServiceClass {
 
   // ───────────────────────── Проверки ─────────────────────────
   private applyStage(
-    subject: Parameters<typeof planStageChange>[0],
+    subject: Parameters<typeof planStageChange>[0] & { employeeId: number | null },
     change: Parameters<typeof planStageChange>[1],
     data: Prisma.ApplicantUncheckedUpdateInput,
     activities: Prisma.ApplicantActivityCreateManyInput[],
-    base: { applicantId: number; authorId: number | null; via: "WEB" }
+    base: { applicantId: number; authorId: number | null; via: ActivityVia }
   ) {
     const plan = planStageChange(subject, change);
+    if (subject.employeeId && plan.stage !== "HIRED") {
+      throw new ConflictError("Человек уже заведён в «Сотрудниках». Если он не вышел на работу, сначала удалите его там");
+    }
     Object.assign(data, plan);
     if (plan.stage !== subject.stage) {
       const activity = stageActivity(subject.stage, plan.stage);
@@ -841,6 +1005,21 @@ class ApplicantServiceClass {
     const count = await prisma.employee.count({ where: { id: { in: ids } } });
     if (count !== new Set(ids).size) throw new ValidationError("Собеседующий не найден среди сотрудников");
   }
+}
+
+/** Дата по Ташкенту: «2026-12-22» */
+const schoolDate = (date: Date) => schoolDayKey(date).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+
+function hireOrderText(input: HireInput) {
+  const name = [input.lastName, input.firstName, input.middleName].filter(Boolean).join(" ");
+  const [year, month, day] = input.hireDate.split("-");
+  // Без склонения фамилии: автоматически оно ошибается
+  return [
+    `Принять на работу: ${name}.`,
+    `Должность: ${input.position}.`,
+    `Ставка: ${String(input.rate).replace(".", ",")}.`,
+    `Дата выхода на работу: ${day}.${month}.${year}.`,
+  ].join("\n");
 }
 
 const stageActivity = (from: ApplicantStage, to: ApplicantStage) => ({

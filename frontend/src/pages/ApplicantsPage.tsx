@@ -126,8 +126,9 @@ export default function ApplicantsPage() {
   useEffect(() => void loadItems(), [loadItems, refreshKey]);
 
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
-  const open = useCallback((id: number) => patchParams({ id: String(id) }), [patchParams]);
-  const close = useCallback(() => patchParams({ id: null }), [patchParams]);
+  const open = useCallback((id: number) => patchParams({ id: String(id), hire: null }), [patchParams]);
+  const hire = useCallback((id: number) => patchParams({ id: String(id), hire: "1" }), [patchParams]);
+  const close = useCallback(() => patchParams({ id: null, hire: null }), [patchParams]);
 
   /** Выгружаем всех, кто подходит под фильтры, с подписями вместо кодов */
   const exportCsv = async () => {
@@ -219,7 +220,7 @@ export default function ApplicantsPage() {
       />
 
       {view === "journal" && (
-        <ApplicantJournal vacancies={vacancies} refreshKey={refreshKey} newRowDay={newRowDay} onNewRow={setNewRowDay} onOpen={open} onNewVacancy={() => setVacancyModal("new")} onChanged={loadSummary} />
+        <ApplicantJournal vacancies={vacancies} refreshKey={refreshKey} newRowDay={newRowDay} onNewRow={setNewRowDay} onOpen={open} onHire={hire} onNewVacancy={() => setVacancyModal("new")} onChanged={loadSummary} />
       )}
 
       {view === "calendar" && <ApplicantCalendar meta={meta} refreshKey={refreshKey} onOpen={open} onCreateAt={(startsAt) => setCreate({ startsAt })} />}
@@ -280,7 +281,7 @@ export default function ApplicantsPage() {
         </div>
       )}
 
-      <ApplicantDrawer applicantId={openId} meta={meta} vacancies={vacancies} currentEmployeeId={currentEmployeeId} onClose={close} onChanged={refresh} onOpen={open} />
+      <ApplicantDrawer applicantId={openId} meta={meta} vacancies={vacancies} currentEmployeeId={currentEmployeeId} startHire={params.get("hire") === "1"} onClose={close} onChanged={refresh} onOpen={open} />
       <ApplicantCreateModal
         isOpen={create !== null}
         startsAt={create?.startsAt}

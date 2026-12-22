@@ -7,6 +7,7 @@ import { setTelegramApi } from "./notifier";
 import { setBotUsername } from "./link";
 import { registerStartHandlers } from "./handlers/start";
 import { registerLeadHandlers, subscribeLeadEvents } from "./handlers/leads";
+import { registerApplicantHandlers, subscribeApplicantEvents } from "./handlers/applicants";
 import { registerApprovalHandlers } from "./handlers/approvals";
 import { registerTodayHandlers } from "./handlers/today";
 import { registerSettingsHandlers } from "./handlers/settings";
@@ -24,6 +25,7 @@ const COMMANDS = [
   { command: "leads", description: "Новые заявки с сайта" },
   { command: "my", description: "Мои заявки в работе" },
   { command: "find", description: "Найти заявку по телефону или имени" },
+  { command: "hr", description: "Соискатели: встречи и итоги" },
   { command: "stats", description: "Отчёт по приёму за неделю" },
   { command: "settings", description: "Настройки уведомлений" },
   { command: "me", description: "Статус привязки" },
@@ -50,6 +52,7 @@ export function buildBot(token: string): Telegraf {
   registerReplyRouter(instance);
   registerStartHandlers(instance);
   registerLeadHandlers(instance);
+  registerApplicantHandlers(instance);
   registerApprovalHandlers(instance);
   registerTodayHandlers(instance);
   registerSettingsHandlers(instance);
@@ -87,6 +90,7 @@ export async function startTelegramBot(): Promise<void> {
     bot = instance;
     setTelegramApi(instance.telegram);
     subscribeLeadEvents();
+    subscribeApplicantEvents();
 
     if (telegramConfig.webhookUrl) {
       const secretToken = telegramConfig.webhookSecret || undefined;

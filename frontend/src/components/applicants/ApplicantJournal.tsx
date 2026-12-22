@@ -13,6 +13,8 @@ import { formatPhone, plural } from "../leads/leadMeta";
 import { KIND_LABELS } from "./applicantMeta";
 import { ConfirmCell, SelectCell, TextCell } from "./JournalCells";
 import { JournalNewRow } from "./JournalNewRow";
+import { LessonPicker } from "./LessonPicker";
+import { lessonDuration, lessonTopic } from "./lessonMeta";
 import { buildRows, dayKey, groupByDay, kindTag, matchesRow, nextKind, parseTime, resultChoices, rowStatus, timeOf, toIso, type JournalRow, type ResultChoice } from "./journalMeta";
 import { downloadCsv } from "./downloadCsv";
 
@@ -28,6 +30,8 @@ interface Props {
   newRowDay: string | null;
   onNewRow: (day: string | null) => void;
   onOpen: (applicantId: number) => void;
+  /** Открыть карточку сразу на приёме на работу */
+  onHire: (applicantId: number) => void;
   onNewVacancy: () => void;
   /** Данные раздела изменились: обновить счётчики */
   onChanged: () => void;
@@ -35,7 +39,7 @@ interface Props {
 
 type Filter = "all" | "awaiting" | "ahead";
 
-export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, onOpen, onNewVacancy, onChanged }: Props) {
+export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, onOpen, onHire, onNewVacancy, onChanged }: Props) {
   const [from, setFrom] = useState(() => monthStart(1));
   const [data, setData] = useState<{ meetings: CalendarMeeting[]; notes: AgendaNote[] } | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -52,7 +56,7 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
     const current = ++request.current;
     try {
       const next = await applicantsApi.calendar(from, new Date(new Date().getFullYear() + 1, new Date().getMonth(), 1));
-      if (current === request.current) setData(next);
+      if (current === request.current) setData({ meetings: next.meetings, notes: next.notes ?? [] });
     } catch (error) {
       toast.error("Не удалось загрузить журнал", { description: applicantError(error) });
       if (current === request.current) setData((known) => known ?? { meetings: [], notes: [] });
@@ -121,6 +125,13 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
 
   const choose = (meeting: CalendarMeeting, choice: ResultChoice) => {
     if (choice === "MOVE" || choice === "NEXT") return setFollow({ id: meeting.id, mode: choice, kind: choice === "MOVE" ? meeting.kind : nextKind(meeting) });
+    // Приём оформляют в карточке: нужны должность, ставка и дата. Саму встречу отмечаем сразу
+    if (choice === "HIRED") {
+      return quiet(async () => {
+        if (!(meeting.outcome === "ATTENDED" && meeting.verdict === "FIT")) await applicantsApi.quickResult(meeting.id, "FIT");
+        onHire(meeting.applicant.id);
+      });
+    }
     const result = choice === "CLEAR" ? null : (choice as QuickResult);
     quiet(async () => {
       await applicantsApi.quickResult(meeting.id, result);
@@ -194,6 +205,9 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
           </div>
           <div className="apj-c-name" role="cell">
             <TextCell col="name" label="Кандидат" multiline className="apj-input--name" value={applicant.fullName} onSave={(fullName) => person({ fullName })} />
+            {row.isLast && applicant.stage === "HIRED" && !applicant.employeeId && (
+              <p className="apj-tag"><button type="button" className="font-medium text-accent hover:underline" onClick={() => onHire(applicant.id)}>Оформить сотрудником</button></p>
+            )}
             {(tag || applicant.doNotInvite) && (
               <p className="apj-tag">
                 {tag}
@@ -348,6 +362,7 @@ function FollowUp({ meeting, follow, onCancel, onSave }: { meeting: CalendarMeet
   const [time, setTime] = useState(timeOf(meeting.startsAt));
   const [kind, setKind] = useState(follow.kind);
   const [topic, setTopic] = useState("");
+  const [lesson, setLesson] = useState<{ durationMin: number; place: string | null; interviewerIds: number[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const move = follow.mode === "MOVE";
 
@@ -359,7 +374,7 @@ function FollowUp({ meeting, follow, onCancel, onSave }: { meeting: CalendarMeet
     await onSave(() =>
       move
         ? applicantsApi.setResult(meeting.id, { outcome: "RESCHEDULED", newStartsAt: startsAt })
-        : applicantsApi.createMeeting(meeting.applicant.id, { kind, startsAt, durationMin: kind === "TRIAL_DAY" ? 480 : 40, topic: topic.trim() || null, interviewerIds: [] })
+        : applicantsApi.createMeeting(meeting.applicant.id, { kind, startsAt, topic: topic.trim() || null, ...(kind === "TRIAL_LESSON" && lesson ? lesson : { durationMin: kind === "TRIAL_DAY" ? 480 : 40, interviewerIds: [] }) })
     );
     setSaving(false);
   };
@@ -380,8 +395,21 @@ function FollowUp({ meeting, follow, onCancel, onSave }: { meeting: CalendarMeet
           {(Object.keys(KIND_LABELS) as MeetingKind[]).map((value) => <option key={value} value={value}>{KIND_LABELS[value]}</option>)}
         </select>
       )}
-      <input type="date" autoFocus className="mezon-field !h-9 !w-auto" value={day} min={dayKey(new Date())} onChange={(e) => setDay(e.target.value)} aria-label="Новая дата" />
-      <input className="mezon-field !h-9 !w-[76px] tabular-nums" inputMode="numeric" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => setTime(parseTime(time) ?? time)} aria-label="Новое время" />
+      {!move && kind === "TRIAL_LESSON" && (
+        <LessonPicker
+          className="mezon-field !h-9 min-w-[240px] flex-1"
+          vacancyTitle={meeting.applicant.vacancy?.title}
+          day={day}
+          onPick={(option) => {
+            setDay(option.day);
+            setTime(option.lesson.startTime);
+            setTopic(lessonTopic(option.lesson));
+            setLesson({ durationMin: lessonDuration(option.lesson), place: option.lesson.room, interviewerIds: option.lesson.teacher ? [option.lesson.teacher.id] : [] });
+          }}
+        />
+      )}
+      <input type="date" autoFocus className="mezon-field !h-9 !w-auto" value={day} min={dayKey(new Date())} onChange={(e) => { setDay(e.target.value); setLesson(null); }} aria-label="Новая дата" />
+      <input className="mezon-field !h-9 !w-[76px] tabular-nums" inputMode="numeric" value={time} onChange={(e) => { setTime(e.target.value); setLesson(null); }} onBlur={() => setTime(parseTime(time) ?? time)} aria-label="Новое время" />
       {!move && kind !== "INTERVIEW" && <input className="mezon-field !h-9 min-w-0 flex-1 lg:max-w-[260px]" placeholder={kind === "TRIAL_LESSON" ? "Класс, тема" : "Задачи на день"} maxLength={300} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="Подробности" />}
       <Button size="sm" type="submit" isLoading={saving}>{move ? "Перенести" : "Назначить"}</Button>
       <Button size="sm" type="button" variant="ghost" onClick={onCancel}>{move ? "Отмена" : "Не сейчас"}</Button>
