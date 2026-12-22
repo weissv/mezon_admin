@@ -2154,6 +2154,8 @@ model Vacancy {
   isPrivate     Boolean         @default(false) // Видят только директор и разработчик
   isPublic      Boolean         @default(false) // Показывать на странице «Работа у нас»
   publicText    String? // Описание для сайта
+  salaryText    String? // Оплата словами: «13–15 млн сум в месяц», показываем и на сайте
+  scheduleText  String? // График словами: «5/2, полный день»
   responsibleId Int?
   responsible   Employee?       @relation("VacancyResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
   notes         String?

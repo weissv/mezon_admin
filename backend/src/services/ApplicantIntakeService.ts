@@ -15,7 +15,7 @@ class ApplicantIntakeServiceClass {
   publicVacancies() {
     return prisma.vacancy.findMany({
       where: { status: "OPEN", isPublic: true, isPrivate: false },
-      select: { id: true, title: true, category: true, publicText: true },
+      select: { id: true, title: true, category: true, publicText: true, salaryText: true, scheduleText: true },
       orderBy: [{ category: "asc" }, { title: "asc" }],
     });
   }

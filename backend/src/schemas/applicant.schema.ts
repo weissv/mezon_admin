@@ -52,7 +52,9 @@ const vacancyFields = {
   headcount: z.coerce.number().int().min(1).max(50),
   isPrivate: z.boolean(),
   isPublic: z.boolean(),
-  publicText: optionalText(2000),
+  publicText: optionalText(3000),
+  salaryText: optionalText(120),
+  scheduleText: optionalText(120),
   responsibleId: nullableId,
   notes: optionalText(2000),
 };

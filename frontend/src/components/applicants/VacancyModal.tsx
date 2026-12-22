@@ -23,7 +23,7 @@ const defaultTrial = (category: VacancyCategory, title: string): TrialFormat =>
 
 export function VacancyModal({ vacancy, meta, canHide, currentEmployeeId, onClose, onSaved }: Props) {
   const editing = vacancy && vacancy !== "new" ? vacancy : null;
-  const [form, setForm] = useState({ title: "", category: "TEACHING" as VacancyCategory, trialFormat: "LESSON" as TrialFormat, headcount: 1, isPrivate: false, isPublic: false, publicText: "", responsibleId: "", notes: "" });
+  const [form, setForm] = useState({ title: "", category: "TEACHING" as VacancyCategory, trialFormat: "LESSON" as TrialFormat, headcount: 1, isPrivate: false, isPublic: false, publicText: "", salaryText: "", scheduleText: "", responsibleId: "", notes: "" });
   const [trialTouched, setTrialTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -32,8 +32,8 @@ export function VacancyModal({ vacancy, meta, canHide, currentEmployeeId, onClos
     setTrialTouched(vacancy !== "new");
     setForm(
       vacancy === "new"
-        ? { title: "", category: "TEACHING", trialFormat: "LESSON", headcount: 1, isPrivate: false, isPublic: false, publicText: "", notes: "", responsibleId: meta?.responsibles.some((x) => x.id === currentEmployeeId) ? String(currentEmployeeId) : "" }
-        : { ...vacancy, publicText: vacancy.publicText ?? "", notes: vacancy.notes ?? "", responsibleId: vacancy.responsibleId ? String(vacancy.responsibleId) : "" }
+        ? { title: "", category: "TEACHING", trialFormat: "LESSON", headcount: 1, isPrivate: false, isPublic: false, publicText: "", salaryText: "", scheduleText: "", notes: "", responsibleId: meta?.responsibles.some((x) => x.id === currentEmployeeId) ? String(currentEmployeeId) : "" }
+        : { ...vacancy, publicText: vacancy.publicText ?? "", salaryText: vacancy.salaryText ?? "", scheduleText: vacancy.scheduleText ?? "", notes: vacancy.notes ?? "", responsibleId: vacancy.responsibleId ? String(vacancy.responsibleId) : "" }
     );
   }, [vacancy, meta, currentEmployeeId]);
 
@@ -47,6 +47,7 @@ export function VacancyModal({ vacancy, meta, canHide, currentEmployeeId, onClos
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (form.title.trim().length < 2) return toast.error("Укажите должность");
+    if (form.isPublic && !form.isPrivate && !form.publicText.trim()) return toast.error("Добавьте текст для сайта", { description: "Без описания вакансия на сайте выглядит пустой" });
     setSaving(true);
     try {
       const payload = {
@@ -58,6 +59,8 @@ export function VacancyModal({ vacancy, meta, canHide, currentEmployeeId, onClos
         notes: form.notes.trim() || null,
         isPublic: form.isPublic && !form.isPrivate,
         publicText: form.publicText.trim() || null,
+        salaryText: form.salaryText.trim() || null,
+        scheduleText: form.scheduleText.trim() || null,
         ...(canHide ? { isPrivate: form.isPrivate } : {}),
       };
       if (editing) await applicantsApi.updateVacancy(editing.id, payload);
@@ -102,6 +105,14 @@ export function VacancyModal({ vacancy, meta, canHide, currentEmployeeId, onClos
             </select>
           </label>
           <label className="space-y-1.5">
+            <span className="mezon-form-label">Оплата</span>
+            <input className="mezon-field" value={form.salaryText} maxLength={120} placeholder="Например: 13–15 млн сум в месяц" onChange={(e) => set({ salaryText: e.target.value })} />
+          </label>
+          <label className="space-y-1.5">
+            <span className="mezon-form-label">График</span>
+            <input className="mezon-field" value={form.scheduleText} maxLength={120} placeholder="Например: 5/2, полный день" onChange={(e) => set({ scheduleText: e.target.value })} />
+          </label>
+          <label className="space-y-1.5">
             <span className="mezon-form-label">Сколько человек нужно</span>
             <input type="number" min={1} max={50} className="mezon-field" value={form.headcount} onChange={(e) => set({ headcount: Number(e.target.value) })} />
           </label>
@@ -122,18 +133,18 @@ export function VacancyModal({ vacancy, meta, canHide, currentEmployeeId, onClos
         </p>
         <label className="block space-y-1.5">
           <span className="mezon-form-label">Заметки для себя</span>
-          <textarea className="mezon-field min-h-[72px] resize-y" value={form.notes} maxLength={2000} placeholder="Нагрузка, график, ставка" onChange={(e) => set({ notes: e.target.value })} />
+          <textarea className="mezon-field min-h-[72px] resize-y" value={form.notes} maxLength={2000} placeholder="На сайт не попадают" onChange={(e) => set({ notes: e.target.value })} />
         </label>
         {!form.isPrivate && (
           <div className="space-y-3">
             <label className="flex items-start gap-2 text-[13px] text-text-secondary">
               <input type="checkbox" className="mt-0.5" checked={form.isPublic} onChange={(e) => set({ isPublic: e.target.checked })} />
-              <span>Показывать на странице «Работа у нас» на mezon.uz</span>
+              <span>Показывать на mezon.uz в «Работа у нас». Туда попадут должность, оплата, график и текст ниже</span>
             </label>
             {form.isPublic && (
               <label className="block space-y-1.5">
                 <span className="mezon-form-label">Текст для сайта</span>
-                <textarea className="mezon-field min-h-[96px] resize-y" value={form.publicText} maxLength={2000} placeholder="Чем предстоит заниматься, что важно уметь, график и условия. Этот текст увидят все" onChange={(e) => set({ publicText: e.target.value })} />
+                <textarea className="mezon-field min-h-[180px] resize-y" value={form.publicText} maxLength={3000} placeholder={"Одна-две фразы о работе.\n\nЧем предстоит заниматься\n• …\n• …\n\nЧто важно\n• …"} onChange={(e) => set({ publicText: e.target.value })} />
               </label>
             )}
           </div>
