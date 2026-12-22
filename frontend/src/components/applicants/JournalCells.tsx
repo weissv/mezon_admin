@@ -2,7 +2,7 @@
 // Ячейки журнала: правка на месте, Enter сохраняет и переводит на строку ниже, Esc возвращает как было
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import clsx from "clsx";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
 /** Та же колонка в соседней строке */
 export function focusBelow(element: HTMLElement, step: 1 | -1 = 1) {
@@ -116,6 +116,7 @@ export function SelectCell({ col, label, value, onChange, display, className, ch
   return (
     <span className={clsx("apj-select", className)}>
       {display}
+      <ChevronDown className="apj-select__caret" aria-hidden="true" />
       <select data-col={col} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {children}
       </select>

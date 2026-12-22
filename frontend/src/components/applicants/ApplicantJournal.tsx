@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import clsx from "clsx";
 import Papa from "papaparse";
 import { toast } from "sonner";
-import { Download, PanelRightOpen, Phone, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarCheck2, Download, PanelRightOpen, Phone, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { LoadingCard } from "../ui/LoadingState";
 import { applicantError, applicantsApi, notifyApplicantsChanged } from "../../lib/applicants-api";
@@ -56,10 +56,15 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
 
   const load = useCallback(async () => {
     const current = ++request.current;
-    applicantsApi.incoming().then((next) => current === request.current && setIncoming(next)).catch(() => undefined);
     try {
-      const next = await applicantsApi.calendar(from, new Date(new Date().getFullYear() + 1, new Date().getMonth(), 1));
-      if (current === request.current) setData({ meetings: next.meetings, notes: next.notes ?? [] });
+      // Отклики ждём вместе с журналом: от них зависит, куда прокрутить страницу при открытии
+      const [next, people] = await Promise.all([
+        applicantsApi.calendar(from, new Date(new Date().getFullYear() + 1, new Date().getMonth(), 1)),
+        applicantsApi.incoming().catch(() => null),
+      ]);
+      if (current !== request.current) return;
+      if (people) setIncoming(people);
+      setData({ meetings: next.meetings, notes: next.notes ?? [] });
     } catch (error) {
       toast.error("Не удалось загрузить журнал", { description: applicantError(error) });
       if (current === request.current) setData((known) => known ?? { meetings: [], notes: [] });
@@ -87,20 +92,28 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
     return groups.sort((a, b) => a.day.localeCompare(b.day));
   }, [rows, filtered, filter, today, newRowDay]);
 
+  const showToday = () => {
+    const list = box.current;
+    const target = list?.querySelector<HTMLElement>("[data-today]");
+    if (!list || !target) return;
+    if (list.scrollHeight > list.clientHeight + 1) list.scrollTop = Math.max(0, target.offsetTop - list.clientHeight * 0.55);
+    else if (target !== list.querySelector(".apj-day")) target.scrollIntoView();
+  };
+
   // Открываем на сегодняшнем дне, как закладку; при догрузке прошлого не сдвигаем то, на что смотрят
   useLayoutEffect(() => {
     if (!data || !box.current) return;
     if (!placed.current) {
       placed.current = true;
-      const target = box.current.querySelector<HTMLElement>("[data-today]");
-      if (target && target !== box.current.querySelector(".apj-day")) {
-        if (box.current.scrollHeight > box.current.clientHeight + 1) box.current.scrollTop = Math.max(0, target.offsetTop - box.current.clientHeight * 0.55);
-        else target.scrollIntoView();
-      }
+      // На телефоне прокручивается вся страница: если есть новые люди, остаёмся наверху, иначе их не заметят
+      const ownScroll = box.current.scrollHeight > box.current.clientHeight + 1;
+      if (ownScroll || !incoming.length) showToday();
     } else if (keepFrom.current !== null) {
       box.current.scrollTop += box.current.scrollHeight - keepFrom.current;
       keepFrom.current = null;
     }
+    // incoming приходит вместе с data
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
   /** Сохраняет правку и подтягивает связанные строки; ошибку показываем и возвращаем ячейке прежнее значение */
@@ -293,6 +306,7 @@ export function ApplicantJournal({ vacancies, refreshKey, newRowDay, onNewRow, o
           {chip("ahead", "С сегодня", ahead)}
           {chip("awaiting", "Без итога", awaiting, awaiting ? "danger" : undefined)}
         </div>
+        {!filtered && <Button size="sm" variant="ghost" onClick={showToday}><CalendarCheck2 className="h-4 w-4" /> К сегодня</Button>}
         <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
           <label className="mezon-input-shell min-w-0 flex-1 lg:w-[250px] lg:flex-none">
             <Search className="mezon-input-shell__icon h-4 w-4" />

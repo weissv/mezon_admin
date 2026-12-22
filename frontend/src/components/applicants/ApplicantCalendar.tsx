@@ -220,6 +220,9 @@ export function ApplicantCalendar({ meta, refreshKey, onOpen, onCreateAt }: Prop
         </div>
       </div>
 
+      {!loading && !data.meetings.length && !data.notes.length && (
+        <p className="hidden text-[13px] text-text-secondary lg:block">На этой неделе встреч нет. Нажмите на свободное время в сетке, чтобы назначить.</p>
+      )}
       <ul className="apl-legend" aria-label="Обозначения">
         {LEGEND.map(([className, label]) => <li key={label}><i className={clsx("apl-legend__dot", className)} />{label}</li>)}
       </ul>

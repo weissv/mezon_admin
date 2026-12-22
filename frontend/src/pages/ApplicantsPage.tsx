@@ -34,6 +34,7 @@ import "../styles/applicants.css";
 type View = "journal" | "calendar" | "list" | "vacancies" | "analytics";
 type StageFilter = "open" | "awaiting" | "all" | ApplicantStage;
 const PAGE_SIZE = 50;
+const STAGES: ApplicantStage[] = [...OPEN_STAGES, ...CLOSED_STAGES];
 
 const TABS = [
   { id: "journal", label: "Журнал", icon: Table2 },
@@ -96,7 +97,8 @@ export default function ApplicantsPage() {
       vacancyId: vacancyFilter ? Number(vacancyFilter) : undefined,
       responsible: responsible === "me" || responsible === "none" ? responsible : responsible ? Number(responsible) : undefined,
     };
-    if (stageFilter === "open") result.stage = OPEN_STAGES;
+    // Ищем человека по имени или телефону — среди всех, а не только тех, кто в работе
+    if (stageFilter === "open") result.stage = query ? undefined : OPEN_STAGES;
     else if (stageFilter === "awaiting") result.awaitingResult = true;
     else if (stageFilter !== "all") result.stage = [stageFilter];
     return result;
@@ -203,7 +205,7 @@ export default function ApplicantsPage() {
         title="Соискатели"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="mezon-tabs" role="tablist" aria-label="Вид">
+            <div className="mezon-tabs apl-tabs" role="tablist" aria-label="Вид">
               {TABS.map((tab) => (
                 <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} className={clsx("mezon-tab", view === tab.id && "mezon-tab--active")} onClick={() => patchParams({ view: tab.id === "journal" ? null : tab.id })}>
                   <tab.icon className="hidden sm:block" /> {tab.label}
@@ -241,27 +243,28 @@ export default function ApplicantsPage() {
 
       {view === "list" && (
         <div className="space-y-3">
-            <div className="mezon-filter-chips" role="group" aria-label="Этап">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="mezon-filter-chips" role="group" aria-label="Кого показать">
               {chip("open", "В работе", stats?.open)}
-              {chip("awaiting", "Ждут итога", stats?.awaitingResult, "danger")}
-              <span className="mezon-filter-chips__divider" aria-hidden="true" />
-              {OPEN_STAGES.map((stage) => chip(stage, STAGE_META[stage].chip, stats?.counts[stage], STAGE_META[stage].dot))}
-              <span className="mezon-filter-chips__divider" aria-hidden="true" />
-              {CLOSED_STAGES.map((stage) => chip(stage, STAGE_META[stage].chip, stats?.counts[stage], STAGE_META[stage].dot))}
-              <span className="mezon-filter-chips__divider" aria-hidden="true" />
+              {chip("awaiting", "Ждут итога", stats?.awaitingResult, stats?.awaitingResult ? "danger" : undefined)}
               {chip("all", "Все", stats?.total)}
             </div>
+            <select className="mezon-field !w-auto max-w-full" value={(STAGES as string[]).includes(stageFilter) ? stageFilter : ""} onChange={(e) => filter({ stage: e.target.value || null })} aria-label="Этап">
+              <option value="">Любой этап</option>
+              {STAGES.map((stage) => <option key={stage} value={stage}>{STAGE_META[stage].chip} ({stats?.counts[stage] ?? 0})</option>)}
+            </select>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="mezon-input-shell min-w-[240px] !basis-full lg:!basis-0 lg:max-w-[440px]">
               <Search className="mezon-input-shell__icon h-4 w-4" />
               <input className="mezon-field" placeholder="Имя или телефон" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Поиск соискателей" />
             </label>
             <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
-              <select className="mezon-field w-[220px]" value={vacancyFilter} onChange={(e) => filter({ vacancy: e.target.value })} aria-label="Вакансия">
+              <select className="mezon-field min-w-0 flex-1 sm:w-[220px] sm:flex-none" value={vacancyFilter} onChange={(e) => filter({ vacancy: e.target.value })} aria-label="Вакансия">
                 <option value="">Все вакансии</option>
                 {vacancies.map((v) => <option key={v.id} value={v.id}>{v.title}{v.status === "CLOSED" ? " (закрыта)" : ""}</option>)}
               </select>
-              <select className="mezon-field w-[196px]" value={responsible} onChange={(e) => filter({ responsible: e.target.value })} aria-label="Ответственный">
+              <select className="mezon-field min-w-0 flex-1 sm:w-[196px] sm:flex-none" value={responsible} onChange={(e) => filter({ responsible: e.target.value })} aria-label="Ответственный">
                 <option value="">Все ответственные</option>
                 <option value="me">Мои</option>
                 <option value="none">Без ответственного</option>
@@ -270,6 +273,29 @@ export default function ApplicantsPage() {
               {hasFilters && <Button variant="ghost" onClick={reset}><X className="h-4 w-4" /> Сбросить</Button>}
             </div>
           </div>
+          <ul className="apl-people md:hidden" aria-label="Соискатели">
+            {items.map((x) => (
+              <li key={x.id}>
+                <button type="button" onClick={() => open(x.id)}>
+                  <span className="flex items-start justify-between gap-3">
+                    <b>{x.fullName}</b>
+                    <Badge variant={STAGE_META[x.stage].badge}>{stageLabel(x.stage, x.vacancy)}</Badge>
+                  </span>
+                  <span className="text-[13px] text-text-secondary">{x.vacancy?.title ?? "Вакансия не указана"}</span>
+                  <ApplicantNextStep applicant={x} />
+                </button>
+              </li>
+            ))}
+            {!items.length && <li className="px-4 py-10 text-center text-text-secondary">{loading ? "Загружаем…" : "Никого не нашли"}</li>}
+          </ul>
+          {total > PAGE_SIZE && (
+            <div className="flex items-center justify-between md:hidden">
+              <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Назад</Button>
+              <span className="text-[13px] text-text-secondary">{page} из {Math.ceil(total / PAGE_SIZE)}</span>
+              <Button size="sm" variant="outline" disabled={page * PAGE_SIZE >= total} onClick={() => setPage(page + 1)}>Дальше</Button>
+            </div>
+          )}
+          <div className="hidden md:block">
           <DataTable
             columns={columns}
             data={items}
@@ -282,6 +308,7 @@ export default function ApplicantsPage() {
             onRowClick={(x: Applicant) => open(x.id)}
             emptyState={loading ? <LoadingCard message="Загружаем соискателей…" height={220} /> : <EmptyState title={hasFilters ? "Никого не нашли" : "Сейчас никого в работе"} description={hasFilters ? "Измените фильтры или этап." : "Добавьте соискателя или назначьте встречу в календаре."} className="py-10" />}
           />
+          </div>
         </div>
       )}
 
