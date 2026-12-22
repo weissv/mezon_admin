@@ -1,14 +1,14 @@
 // src/pages/ApplicantsPage.tsx
-// Соискатели: календарь встреч, доска подбора, список и вакансии
+// Соискатели: журнал собеседований, неделя, список людей и вакансии
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import Papa from "papaparse";
 import { toast } from "sonner";
-import { Briefcase, CalendarDays, Columns3, List, Plus, Search, X } from "lucide-react";
+import { Briefcase, CalendarDays, Plus, Search, Table2, Users, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { FULL_ACCESS_ROLES } from "../lib/modules";
-import { applicantError, applicantsApi, notifyApplicantsChanged } from "../lib/applicants-api";
+import { applicantError, applicantsApi } from "../lib/applicants-api";
 import { PageHeader, PageStack } from "../components/ui/page";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/button";
@@ -17,25 +17,27 @@ import { LoadingCard } from "../components/ui/LoadingState";
 import { DataTable } from "../components/DataTable/DataTable";
 import { PersonChip } from "../components/leads/LeadParts";
 import { formatPhone, formatRelative, shortPersonName } from "../components/leads/leadMeta";
-import { ApplicantBoard } from "../components/applicants/ApplicantBoard";
 import { ApplicantCalendar } from "../components/applicants/ApplicantCalendar";
 import { ApplicantCreateModal } from "../components/applicants/ApplicantCreateModal";
+import { ApplicantJournal } from "../components/applicants/ApplicantJournal";
 import { ApplicantDrawer } from "../components/applicants/ApplicantDrawer";
 import { ApplicantNextStep } from "../components/applicants/ApplicantNextStep";
 import { VacancyList } from "../components/applicants/VacancyList";
 import { VacancyModal } from "../components/applicants/VacancyModal";
+import { downloadCsv } from "../components/applicants/downloadCsv";
+import { dayKey } from "../components/applicants/journalMeta";
 import { CLOSED_STAGES, OPEN_STAGES, STAGE_META, nextStep, stageLabel } from "../components/applicants/applicantMeta";
 import type { Applicant, ApplicantFilters, ApplicantMeta, ApplicantStage, ApplicantStats, Vacancy } from "../types/applicant";
 import "../styles/applicants.css";
 
-type View = "calendar" | "board" | "list" | "vacancies";
+type View = "journal" | "calendar" | "list" | "vacancies";
 type StageFilter = "open" | "awaiting" | "all" | ApplicantStage;
 const PAGE_SIZE = 50;
 
 const TABS = [
-  { id: "calendar", label: "Календарь", icon: CalendarDays },
-  { id: "board", label: "Доска", icon: Columns3 },
-  { id: "list", label: "Список", icon: List },
+  { id: "journal", label: "Журнал", icon: Table2 },
+  { id: "calendar", label: "Неделя", icon: CalendarDays },
+  { id: "list", label: "Люди", icon: Users },
   { id: "vacancies", label: "Вакансии", icon: Briefcase },
 ] as const;
 
@@ -44,7 +46,7 @@ export default function ApplicantsPage() {
   const currentEmployeeId = user?.employee?.id;
   const canHide = Boolean(user && FULL_ACCESS_ROLES.includes(user.role));
   const [params, setParams] = useSearchParams();
-  const view = (params.get("view") as View) || "calendar";
+  const view: View = TABS.find((tab) => tab.id === params.get("view"))?.id ?? "journal";
   const stageFilter = (params.get("stage") as StageFilter) || "open";
   const vacancyFilter = params.get("vacancy") ?? "";
   const responsible = params.get("responsible") ?? "";
@@ -61,6 +63,7 @@ export default function ApplicantsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [create, setCreate] = useState<{ startsAt?: string } | null>(null);
+  const [newRowDay, setNewRowDay] = useState<string | null>(null);
   const [vacancyModal, setVacancyModal] = useState<Vacancy | "new" | null>(null);
 
   const patchParams = useCallback(
@@ -91,13 +94,11 @@ export default function ApplicantsPage() {
       vacancyId: vacancyFilter ? Number(vacancyFilter) : undefined,
       responsible: responsible === "me" || responsible === "none" ? responsible : responsible ? Number(responsible) : undefined,
     };
-    if (view === "list") {
-      if (stageFilter === "open") result.stage = OPEN_STAGES;
-      else if (stageFilter === "awaiting") result.awaitingResult = true;
-      else if (stageFilter !== "all") result.stage = [stageFilter];
-    }
+    if (stageFilter === "open") result.stage = OPEN_STAGES;
+    else if (stageFilter === "awaiting") result.awaitingResult = true;
+    else if (stageFilter !== "all") result.stage = [stageFilter];
     return result;
-  }, [query, vacancyFilter, responsible, stageFilter, view]);
+  }, [query, vacancyFilter, responsible, stageFilter]);
 
   const loadSummary = useCallback(() => {
     applicantsApi.stats().then(setStats).catch(() => undefined);
@@ -105,10 +106,10 @@ export default function ApplicantsPage() {
   }, []);
 
   const loadItems = useCallback(async () => {
-    if (view !== "board" && view !== "list") return;
+    if (view !== "list") return;
     setLoading(true);
     try {
-      const result = view === "board" ? await applicantsApi.list(filters, 1, 300) : await applicantsApi.list(filters, page, PAGE_SIZE);
+      const result = await applicantsApi.list(filters, page, PAGE_SIZE);
       setItems(result.items);
       setTotal(result.total);
     } catch (error) {
@@ -127,22 +128,6 @@ export default function ApplicantsPage() {
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
   const open = useCallback((id: number) => patchParams({ id: String(id) }), [patchParams]);
   const close = useCallback(() => patchParams({ id: null }), [patchParams]);
-
-  const move = async (applicant: Applicant, stage: ApplicantStage) => {
-    if ((stage === "DECISION" || stage === "HIRED") && applicant.trialPending) {
-      open(applicant.id);
-      toast.info("По вакансии нужен пробный этап. Проведите его или укажите причину в карточке");
-      return;
-    }
-    setItems((current) => current.map((x) => (x.id === applicant.id ? { ...x, stage } : x)));
-    try {
-      await applicantsApi.update(applicant.id, { stage });
-      notifyApplicantsChanged();
-    } catch (error) {
-      toast.error("Этап не изменён", { description: applicantError(error) });
-    }
-    refresh();
-  };
 
   /** Выгружаем всех, кто подходит под фильтры, с подписями вместо кодов */
   const exportCsv = async () => {
@@ -168,18 +153,13 @@ export default function ApplicantsPage() {
         }),
         { escapeFormulae: true }
       );
-      const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `соискатели-${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadCsv("соискатели", csv);
     } catch (error) {
       toast.error("Не удалось выгрузить", { description: applicantError(error) });
     }
   };
 
-  const hasFilters = Boolean(search || vacancyFilter || responsible || (view === "list" && stageFilter !== "open"));
+  const hasFilters = Boolean(search || vacancyFilter || responsible || stageFilter !== "open");
   const reset = () => {
     setSearch("");
     filter({ stage: null, vacancy: null, responsible: null });
@@ -192,15 +172,6 @@ export default function ApplicantsPage() {
       <span className="mezon-filter-chip__count">{count ?? 0}</span>
     </button>
   );
-
-  const missed = stats?.last30Days;
-  const tiles = [
-    { label: "Встреч сегодня", value: stats?.meetingsToday, hint: "собеседования и пробные", onClick: () => patchParams({ view: null }) },
-    { label: "Ждут итога", value: stats?.awaitingResult, hint: "встреча прошла, итога нет", tone: (stats?.awaitingResult ?? 0) > 0 ? "danger" : "", onClick: () => filter({ view: "list", stage: "awaiting" }) },
-    { label: "В работе", value: stats?.open, hint: "соискателей", onClick: () => filter({ view: "list", stage: null }) },
-    { label: "Не состоялось", value: missed ? (missed.meetings ? `${Math.round((missed.missed / missed.meetings) * 100)}%` : "—") : undefined, hint: missed ? `${missed.missed} из ${missed.meetings} встреч за 30 дней` : "за 30 дней" },
-    { label: "Открыто вакансий", value: stats?.openVacancies, hint: "ищем сейчас", onClick: () => patchParams({ view: "vacancies" }) },
-  ];
 
   const columns = [
     {
@@ -227,18 +198,19 @@ export default function ApplicantsPage() {
     <PageStack>
       <PageHeader
         title="Соискатели"
-        description="Подбор сотрудников: кто придёт, чем закончилась встреча и что дальше."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="mezon-tabs" role="tablist" aria-label="Вид">
               {TABS.map((tab) => (
-                <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} className={clsx("mezon-tab", view === tab.id && "mezon-tab--active")} onClick={() => patchParams({ view: tab.id === "calendar" ? null : tab.id })}>
+                <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} className={clsx("mezon-tab", view === tab.id && "mezon-tab--active")} onClick={() => patchParams({ view: tab.id === "journal" ? null : tab.id })}>
                   <tab.icon className="hidden sm:block" /> {tab.label}
                 </button>
               ))}
             </div>
             {view === "vacancies" ? (
               <Button onClick={() => setVacancyModal("new")}><Plus className="h-4 w-4" /> Новая вакансия</Button>
+            ) : view === "journal" ? (
+              <Button onClick={() => setNewRowDay(dayKey(new Date()))}><Plus className="h-4 w-4" /> Новая строка</Button>
             ) : (
               <Button onClick={() => setCreate({})}><Plus className="h-4 w-4" /> Новый соискатель</Button>
             )}
@@ -246,27 +218,9 @@ export default function ApplicantsPage() {
         }
       />
 
-      <dl className="mezon-stats mezon-stats--grid !grid-cols-2 md:!grid-cols-3 xl:!grid-cols-5">
-        {tiles.map((tile) => (
-          <div
-            key={tile.label}
-            role={tile.onClick ? "button" : undefined}
-            tabIndex={tile.onClick ? 0 : undefined}
-            className={clsx("mezon-stat", tile.tone && `mezon-stat--${tile.tone}`, tile.onClick && "mezon-stat--interactive")}
-            onClick={tile.onClick}
-            onKeyDown={(event) => {
-              if (tile.onClick && (event.key === "Enter" || event.key === " ")) {
-                event.preventDefault();
-                tile.onClick();
-              }
-            }}
-          >
-            <dt className="mezon-stat__label">{tile.label}</dt>
-            <dd className="mezon-stat__value">{tile.value ?? "—"}</dd>
-            <dd className="mezon-stat__hint">{tile.hint}</dd>
-          </div>
-        ))}
-      </dl>
+      {view === "journal" && (
+        <ApplicantJournal vacancies={vacancies} refreshKey={refreshKey} newRowDay={newRowDay} onNewRow={setNewRowDay} onOpen={open} onNewVacancy={() => setVacancyModal("new")} onChanged={loadSummary} />
+      )}
 
       {view === "calendar" && <ApplicantCalendar meta={meta} refreshKey={refreshKey} onOpen={open} onCreateAt={(startsAt) => setCreate({ startsAt })} />}
 
@@ -280,9 +234,8 @@ export default function ApplicantsPage() {
         />
       )}
 
-      {(view === "board" || view === "list") && (
+      {view === "list" && (
         <div className="space-y-3">
-          {view === "list" && (
             <div className="mezon-filter-chips" role="group" aria-label="Этап">
               {chip("open", "В работе", stats?.open)}
               {chip("awaiting", "Ждут итога", stats?.awaitingResult, "danger")}
@@ -293,7 +246,6 @@ export default function ApplicantsPage() {
               <span className="mezon-filter-chips__divider" aria-hidden="true" />
               {chip("all", "Все", stats?.total)}
             </div>
-          )}
           <div className="flex flex-wrap items-center gap-2">
             <label className="mezon-input-shell min-w-[240px] !basis-full lg:!basis-0 lg:max-w-[440px]">
               <Search className="mezon-input-shell__icon h-4 w-4" />
@@ -313,27 +265,18 @@ export default function ApplicantsPage() {
               {hasFilters && <Button variant="ghost" onClick={reset}><X className="h-4 w-4" /> Сбросить</Button>}
             </div>
           </div>
-          {view === "list" ? (
-            <DataTable
-              columns={columns}
-              data={items}
-              page={page}
-              pageSize={PAGE_SIZE}
-              total={total}
-              onPageChange={setPage}
-              density="compact"
-              onExport={exportCsv}
-              onRowClick={(x: Applicant) => open(x.id)}
-              emptyState={loading ? <LoadingCard message="Загружаем соискателей…" height={220} /> : <EmptyState title={hasFilters ? "Никого не нашли" : "Сейчас никого в работе"} description={hasFilters ? "Измените фильтры или этап." : "Добавьте соискателя или назначьте встречу в календаре."} className="py-10" />}
-            />
-          ) : loading && !items.length ? (
-            <LoadingCard message="Загружаем доску…" height={220} />
-          ) : (
-            <>
-              <ApplicantBoard applicants={items} onOpen={open} onMove={move} />
-              <p className="text-[12.5px] text-text-tertiary">Кто не подошёл или отказался, есть в «Списке».</p>
-            </>
-          )}
+          <DataTable
+            columns={columns}
+            data={items}
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            onPageChange={setPage}
+            density="compact"
+            onExport={exportCsv}
+            onRowClick={(x: Applicant) => open(x.id)}
+            emptyState={loading ? <LoadingCard message="Загружаем соискателей…" height={220} /> : <EmptyState title={hasFilters ? "Никого не нашли" : "Сейчас никого в работе"} description={hasFilters ? "Измените фильтры или этап." : "Добавьте соискателя или назначьте встречу в календаре."} className="py-10" />}
+          />
         </div>
       )}
 

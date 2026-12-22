@@ -125,3 +125,230 @@
 /* Чипы-варианты без счётчика: одинаковые отступы по краям */
 .apl-chips .mezon-filter-chip { padding-inline: 12px; }
 .apl-chip--tag { gap: 6px; padding-inline: 12px 8px; }
+
+/* ───────── Журнал ─────────
+   Раскладка зависит от ширины самого журнала, а не экрана: меню слева может быть открыто или скрыто */
+.apj-wrap { container-type: inline-size; }
+.apj {
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  background: var(--surface-primary);
+  box-shadow: var(--shadow-card);
+  font-size: 13.5px;
+}
+.apj-head { display: none; }
+.apj-earlier {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--separator);
+}
+.apj-earlier:hover { color: var(--accent); background: var(--fill-quaternary); }
+.apj-empty { padding: 36px 20px; text-align: center; color: var(--text-secondary); }
+
+.apj-day { scroll-margin-top: 84px; }
+.apj-day__title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 10px 3px 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--surface-primary));
+  border-bottom: 1px solid var(--separator);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.apj-day__title > span:first-child::first-letter { text-transform: uppercase; }
+.apj-day--today .apj-day__title { background: color-mix(in srgb, var(--accent) 13%, var(--surface-primary)); color: var(--accent); }
+.apj-day__now { padding: 1px 8px; border-radius: 99px; background: var(--accent); color: var(--text-on-accent); font-size: 11.5px; }
+.apj-day__count { font-weight: 400; font-size: 12px; color: var(--text-tertiary); }
+.apj-day__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.apj-day__add:hover { background: var(--accent-tint-strong); }
+
+/* На телефоне строка — карточка */
+.apj-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "time name actions"
+    ". phone confirm"
+    ". vacancy result"
+    ". comment comment";
+  align-items: start;
+  column-gap: 4px;
+  padding: 8px 10px 8px 8px;
+  border-bottom: 1px solid var(--separator);
+  box-shadow: inset 3px 0 0 var(--apj-tone, transparent);
+}
+.apj-row:focus-within { background: var(--accent-tint); }
+.apj-c-time { grid-area: time; }
+.apj-c-name { grid-area: name; }
+.apj-c-phone { grid-area: phone; }
+.apj-c-vacancy { grid-area: vacancy; }
+.apj-c-confirm { grid-area: confirm; justify-self: end; }
+.apj-c-result { grid-area: result; justify-self: end; }
+.apj-c-comment { grid-area: comment; }
+.apj-c-actions { grid-area: actions; display: flex; justify-content: flex-end; }
+.apj-row > div { min-width: 0; }
+
+.apj-row--await { --apj-tone: var(--color-orange); background: color-mix(in srgb, var(--color-orange) 6%, transparent); }
+.apj-row--good { --apj-tone: var(--color-green); }
+.apj-row--maybe { --apj-tone: var(--color-yellow); }
+.apj-row--bad { --apj-tone: color-mix(in srgb, var(--color-red) 65%, transparent); }
+.apj-row--off { --apj-tone: var(--fill-primary); }
+.apj-row--off .apj-c-name .apj-input,
+.apj-row--off .apj-c-time .apj-input { color: var(--text-tertiary); }
+.apj-row--note { background: repeating-linear-gradient(135deg, var(--fill-quaternary) 0 6px, transparent 6px 12px); }
+
+/* Ячейка выглядит как текст, а при наведении и правке — как поле */
+.apj-input {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 18px;
+}
+.apj-input:hover:not(:disabled) { border-color: var(--border-field); }
+.apj-input:focus { outline: none; border-color: var(--accent); background: var(--surface-primary); box-shadow: 0 0 0 3px var(--accent-tint-strong); }
+.apj-input::placeholder { color: transparent; }
+.apj-row:hover .apj-input::placeholder,
+.apj-input:focus::placeholder,
+.apj-input--box::placeholder { color: var(--text-tertiary); }
+.apj-input--box { border-color: var(--border-field); background: var(--surface-primary); }
+.apj-input--name { font-weight: 600; }
+.apj-input--saving { opacity: 0.55; }
+
+.apj-grow { display: grid; }
+.apj-grow > *, .apj-grow::after { grid-area: 1 / 1; min-width: 0; }
+.apj-grow::after {
+  content: attr(data-value);
+  visibility: hidden;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 18px;
+}
+.apj-grow:has(.apj-input--name)::after { font-weight: 600; }
+.apj-grow textarea { resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.apj-tag { padding: 0 8px 3px; font-size: 12px; line-height: 16px; color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.apj-select { position: relative; display: block; min-height: 30px; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; line-height: 18px; }
+.apj-select:hover { border-color: var(--border-field); }
+.apj-select:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint-strong); }
+.apj-select--box { border-color: var(--border-field); background: var(--surface-primary); padding: 5px 8px; }
+.apj-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.apj-c-result .apj-select { padding: 4px 5px; }
+.apj-own { font-size: 12.5px; color: var(--text-tertiary); }
+
+.apj-status { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 500; line-height: 18px; white-space: nowrap; background: var(--fill-tertiary); color: var(--text-secondary); }
+.apj-status--plan { background: transparent; box-shadow: inset 0 0 0 1px var(--border-field); color: var(--text-tertiary); }
+.apj-status--await { background: var(--color-orange); color: #fff; }
+.apj-status--good { background: color-mix(in srgb, var(--color-green) 14%, transparent); color: var(--text-success); }
+.apj-status--maybe { background: color-mix(in srgb, var(--color-yellow) 22%, transparent); color: var(--text-warning); }
+.apj-status--bad { background: color-mix(in srgb, var(--color-red) 11%, transparent); color: var(--text-danger); }
+
+.apj-check { display: grid; place-items: center; width: 22px; height: 22px; margin: 4px; border: 1.5px solid var(--border-field); border-radius: 6px; background: var(--surface-primary); color: transparent; }
+.apj-check:hover { border-color: var(--color-green); }
+.apj-check--on { background: var(--color-green); border-color: var(--color-green); color: #fff; }
+
+.apj-new { border-bottom: 1px solid var(--separator); background: var(--accent-tint); }
+.apj-new .apj-row { border-bottom: 0; row-gap: 6px; }
+.apj-new__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 2px 12px 10px; font-size: 12.5px; color: var(--text-secondary); }
+.apj-new__hint { flex: 1 1 240px; }
+.apj-related { margin: 0 12px 10px; padding: 8px 12px; border-radius: 9px; background: color-mix(in srgb, var(--color-orange) 12%, var(--surface-primary)); font-size: 13px; }
+.apj-related li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.apj-follow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 66px; background: var(--accent-tint); border-bottom: 1px solid var(--separator); }
+
+@container (max-width: 659px) {
+  .apj-day__title { position: static; }
+  .apj-day__count { display: none; }
+  /* 16px — чтобы iPhone не увеличивал страницу при правке */
+  .apj-input { font-size: 16px; line-height: 20px; }
+  .apj-grow::after { font-size: 16px; line-height: 20px; }
+  .apj-c-phone .apj-input, .apj-c-comment .apj-input, .apj-c-comment .apj-grow::after { color: var(--text-secondary); }
+  .apj-input::placeholder { color: var(--text-quaternary); }
+  .apj-c-phone { max-width: 190px; }
+  .apj-row--note { grid-template-areas: "time name actions" ". comment confirm"; }
+  .apj-row--note .apj-c-phone,
+  .apj-row--note .apj-c-vacancy,
+  .apj-row--note .apj-c-result { display: none; }
+  .apj-new .apj-row { grid-template-areas: "time name confirm" "phone phone phone" "vacancy vacancy vacancy" "comment comment comment"; }
+  .apj-new .apj-c-phone { max-width: none; }
+  .apj-follow { padding-left: 12px; }
+}
+
+/* Пока комментарий на своей строке, пустое место подписываем */
+@container (max-width: 939px) {
+  .apj-c-comment .apj-input::placeholder { color: var(--text-quaternary); }
+}
+
+/* Своя прокрутка, как у листа таблицы: фильтры всегда на месте */
+@media (min-width: 1024px) {
+  .apj { max-height: calc(100dvh - 224px); min-height: 360px; overflow: auto; }
+}
+
+/* Средняя ширина: комментарий второй строкой, зато целиком */
+@container (min-width: 660px) {
+  .apj { --apj-cols: 62px minmax(150px, 1.4fr) 146px minmax(110px, 1fr) 58px 132px 40px; }
+  .apj-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: var(--apj-cols);
+    column-gap: 4px;
+    padding: 0 10px 0 8px;
+    height: 34px;
+    align-items: center;
+    background: var(--surface-primary);
+    border-bottom: 1px solid var(--separator-opaque);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .apj-head > span { padding-inline: 8px; }
+  .apj-head__comment { display: none; }
+  .apj-day__title { top: 34px; }
+  .apj-row {
+    grid-template-columns: var(--apj-cols);
+    grid-template-areas:
+      "time name phone vacancy confirm result actions"
+      ". comment comment comment comment comment comment";
+    padding-block: 2px;
+  }
+  .apj-c-confirm { justify-self: center; }
+  .apj-c-result { justify-self: start; }
+  .apj-new .apj-row { padding-block: 10px 6px; }
+  .apj-call { display: none; }
+}
+
+/* Во всю ширину: одна строка — одна встреча */
+@container (min-width: 940px) {
+  .apj { --apj-cols: 62px minmax(160px, 1.35fr) 146px minmax(120px, 1fr) 58px 134px minmax(180px, 2.1fr) 40px; }
+  .apj-head__comment { display: block; }
+  .apj-row { grid-template-areas: "time name phone vacancy confirm result comment actions"; }
+  .apj-new .apj-c-comment { grid-column: 6 / -1; }
+}

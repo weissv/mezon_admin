@@ -2,6 +2,7 @@
 // Валидация раздела «Соискатели»
 import { z } from "zod";
 import { normalizePhone } from "../utils/phone";
+import { QUICK_RESULTS } from "../services/applicantRules";
 
 export const APPLICANT_STAGES = [
   "NEW", "CONTACTED", "INTERVIEW", "TRIAL", "DECISION", "HIRED", "REJECTED", "DECLINED", "RESERVE",
@@ -64,6 +65,27 @@ export const updateVacancyBody = z.object({ ...vacancyFields, status: z.enum(["O
 export type CreateVacancyInput = z.infer<typeof createVacancyBody>;
 export type UpdateVacancyInput = z.infer<typeof updateVacancyBody>;
 
+// ───────── Встречи ─────────
+const meetingFields = {
+  kind: z.enum(MEETING_KINDS),
+  startsAt: z.coerce.date(),
+  durationMin: z.coerce.number().int().min(10).max(600),
+  place: optionalText(120),
+  topic: optionalText(300),
+  confirmed: z.boolean(),
+  interviewerIds: z.array(id).max(10),
+  summary: optionalText(2000),
+};
+export const createMeetingBody = z.object({
+  ...meetingFields,
+  durationMin: meetingFields.durationMin.default(40),
+  confirmed: meetingFields.confirmed.default(false),
+  interviewerIds: meetingFields.interviewerIds.default([]),
+});
+export const updateMeetingBody = z.object(meetingFields).partial();
+export type CreateMeetingInput = z.infer<typeof createMeetingBody>;
+export type UpdateMeetingInput = z.infer<typeof updateMeetingBody>;
+
 // ───────── Соискатели ─────────
 export const createApplicantBody = z.object({
   fullName,
@@ -73,6 +95,10 @@ export const createApplicantBody = z.object({
   source: source.default("Другое"),
   responsibleId: nullableId,
   comment: optionalText(2000),
+  /** Сразу со встречей — одной записью, как строка журнала */
+  meeting: createMeetingBody.optional(),
+  /** Своё дело из журнала, которое оказалось соискателем: удаляется вместе с созданием карточки */
+  fromNoteId: id.optional(),
 });
 export type CreateApplicantInput = z.infer<typeof createApplicantBody>;
 
@@ -106,26 +132,7 @@ export const listApplicantsQuery = z.object({
 });
 export type ListApplicantsQuery = z.infer<typeof listApplicantsQuery>;
 
-// ───────── Встречи ─────────
-const meetingFields = {
-  kind: z.enum(MEETING_KINDS),
-  startsAt: z.coerce.date(),
-  durationMin: z.coerce.number().int().min(10).max(600),
-  place: optionalText(120),
-  topic: optionalText(300),
-  confirmed: z.boolean(),
-  interviewerIds: z.array(id).max(10),
-};
-export const createMeetingBody = z.object({
-  ...meetingFields,
-  durationMin: meetingFields.durationMin.default(40),
-  confirmed: meetingFields.confirmed.default(false),
-  interviewerIds: meetingFields.interviewerIds.default([]),
-});
-export const updateMeetingBody = z.object(meetingFields).partial();
-export type CreateMeetingInput = z.infer<typeof createMeetingBody>;
-export type UpdateMeetingInput = z.infer<typeof updateMeetingBody>;
-
+// ───────── Итоги и календарь ─────────
 export const meetingResultBody = z
   .object({
     outcome: z.enum(["ATTENDED", "NO_SHOW", "CANCELLED", "RESCHEDULED"]),
@@ -149,11 +156,29 @@ export const meetingResultBody = z
   });
 export type MeetingResultInput = z.infer<typeof meetingResultBody>;
 
-const MAX_RANGE_DAYS = 62;
+export const quickResultBody = z.object({ result: z.enum(QUICK_RESULTS).nullable() });
+
+const noteFields = {
+  title: z.string().trim().min(2, "Напишите, что это за дело").max(200),
+  startsAt: z.coerce.date(),
+  durationMin: z.coerce.number().int().min(10).max(600),
+  confirmed: z.boolean(),
+  comment: optionalText(2000),
+};
+export const createNoteBody = z.object({
+  ...noteFields,
+  durationMin: noteFields.durationMin.default(40),
+  confirmed: noteFields.confirmed.default(false),
+});
+export const updateNoteBody = z.object(noteFields).partial();
+export type CreateNoteInput = z.infer<typeof createNoteBody>;
+export type UpdateNoteInput = z.infer<typeof updateNoteBody>;
+
+const MAX_RANGE_DAYS = 800;
 export const calendarQuery = z
   .object({ from: z.coerce.date(), to: z.coerce.date(), employeeId: id.optional() })
   .refine((q) => q.to > q.from && q.to.getTime() - q.from.getTime() <= MAX_RANGE_DAYS * 86_400_000, {
-    message: "Период календаря — до двух месяцев",
+    message: "Слишком большой период",
     path: ["to"],
   });
 export type CalendarQuery = z.infer<typeof calendarQuery>;
@@ -181,6 +206,9 @@ export const applicantRequests = {
   createMeeting: z.object({ params: idParams, body: createMeetingBody }),
   updateMeeting: z.object({ params: idParams, body: updateMeetingBody }),
   meetingResult: z.object({ params: idParams, body: meetingResultBody }),
+  quickResult: z.object({ params: idParams, body: quickResultBody }),
+  createNote: z.object({ body: createNoteBody }),
+  updateNote: z.object({ params: idParams, body: updateNoteBody }),
   createVacancy: z.object({ body: createVacancyBody }),
   updateVacancy: z.object({ params: idParams, body: updateVacancyBody }),
 };

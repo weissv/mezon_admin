@@ -25,20 +25,24 @@ import {
   VERDICT_LABELS,
   awaitsResult,
   overlapsLesson,
+  planQuickResult,
   planStageChange,
   stageAfterScheduling,
   trialPending,
+  type QuickResult,
 } from "./applicantRules";
 import type {
   AvailabilityQuery,
   CalendarQuery,
   CreateApplicantInput,
   CreateMeetingInput,
+  CreateNoteInput,
   CreateVacancyInput,
   ListApplicantsQuery,
   MeetingResultInput,
   UpdateApplicantInput,
   UpdateMeetingInput,
+  UpdateNoteInput,
   UpdateVacancyInput,
 } from "../schemas/applicant.schema";
 
@@ -309,22 +313,46 @@ class ApplicantServiceClass {
     if (input.vacancyId) await this.visibleVacancy(input.vacancyId, viewer);
     if (input.responsibleId) await this.assertResponsible(input.responsibleId);
     const base = { authorId: viewer.employeeId, via: "WEB" as const };
-    return prisma.applicant.create({
-      data: {
-        fullName: input.fullName,
-        phone: input.phone ?? null,
-        phoneExtra: input.phoneExtra ?? null,
-        vacancyId: input.vacancyId ?? null,
-        source: input.source,
-        responsibleId: input.responsibleId ?? null,
-        activities: {
-          create: [
-            { ...base, type: "CREATED", text: `Карточка создана · ${input.source}` },
-            ...(input.comment ? [{ ...base, type: "COMMENT" as const, text: input.comment }] : []),
-          ],
+    const { meeting } = input;
+    const { interviewerIds = [], ...meetingFields } = meeting ?? {};
+    if (meeting) await this.assertEmployees(meeting.interviewerIds);
+    const stage = meeting ? stageAfterScheduling("NEW", meeting.kind) : "NEW";
+    return prisma.$transaction(async (tx) => {
+      if (input.fromNoteId) {
+        const { count } = await tx.applicantAgendaNote.deleteMany({ where: { id: input.fromNoteId } });
+        if (!count) throw new ConflictError("Эту строку уже изменили. Обновите журнал");
+      }
+      return tx.applicant.create({
+        data: {
+          fullName: input.fullName,
+          phone: input.phone ?? null,
+          phoneExtra: input.phoneExtra ?? null,
+          vacancyId: input.vacancyId ?? null,
+          source: input.source,
+          stage,
+          responsibleId: input.responsibleId ?? null,
+          ...(meeting
+            ? {
+                meetings: {
+                  create: {
+                    ...(meetingFields as Omit<CreateMeetingInput, "interviewerIds">),
+                    interviewers: { connect: interviewerIds.map((id) => ({ id })) },
+                  },
+                },
+              }
+            : {}),
+          activities: {
+            create: [
+              { ...base, type: "CREATED", text: `Карточка создана · ${input.source}` },
+              ...(input.comment ? [{ ...base, type: "COMMENT" as const, text: input.comment }] : []),
+              ...(meeting
+                ? [{ ...base, type: "MEETING_SET" as const, text: `${MEETING_KIND_LABELS[meeting.kind]}: ${formatSchoolDateTime(meeting.startsAt)}` }]
+                : []),
+            ],
+          },
         },
-      },
-      include: listInclude,
+        include: listInclude,
+      });
     });
   }
 
@@ -441,7 +469,9 @@ class ApplicantServiceClass {
     const { interviewerIds, ...fields } = input;
     if (interviewerIds) await this.assertEmployees(interviewerIds);
     const moved = input.startsAt && input.startsAt.getTime() !== current.startsAt.getTime();
-    if (current.outcome !== "PLANNED" && (moved || (input.kind && input.kind !== current.kind))) {
+    // Опечатку во времени можно поправить и после итога, а другой день — это уже новая встреча
+    const otherDay = moved && startOfSchoolDay(input.startsAt!).getTime() !== startOfSchoolDay(current.startsAt).getTime();
+    if (current.outcome !== "PLANNED" && (otherDay || (input.kind && input.kind !== current.kind))) {
       throw new ConflictError("По встрече уже есть итог. Для нового времени назначьте новую встречу");
     }
     const [meeting] = await prisma.$transaction([
@@ -541,6 +571,57 @@ class ApplicantServiceClass {
     return this.get(applicant.id, viewer);
   }
 
+  /** Итог одним выбором в журнале: этап человека подстраивается сам */
+  async setQuickResult(id: number, result: QuickResult | null, viewer: Viewer) {
+    const meeting = await this.visibleMeeting(id, viewer);
+    if (meeting.outcome === "RESCHEDULED") throw new ConflictError("Встречу перенесли. Итог ставьте в новой строке");
+    const applicant = await this.visibleApplicant(meeting.applicantId, viewer);
+    const now = new Date();
+    const plan = planQuickResult(applicant, id, result, now);
+    const base = { applicantId: applicant.id, authorId: viewer.employeeId, via: "WEB" as const };
+    const label = result === null ? "итог убран" : [MEETING_OUTCOME_LABELS[plan.outcome], plan.verdict && VERDICT_LABELS[plan.verdict]].filter(Boolean).join(" · ").toLowerCase();
+    const activities: Prisma.ApplicantActivityCreateManyInput[] = [
+      { ...base, type: "MEETING_RESULT", text: `${MEETING_KIND_LABELS[meeting.kind]} ${formatSchoolDateTime(meeting.startsAt)}: ${label}` },
+    ];
+    const data: Prisma.ApplicantUncheckedUpdateInput = { updatedAt: now };
+    if (plan.change) {
+      const meetings = applicant.meetings.map((m) => (m.id === id ? { ...m, outcome: plan.outcome } : m));
+      this.applyStage({ ...applicant, meetings }, plan.change, data, activities, base);
+    }
+    await prisma.$transaction([
+      prisma.applicantMeeting.update({
+        where: { id },
+        data: {
+          outcome: plan.outcome,
+          verdict: plan.verdict,
+          resultAt: result === null ? null : now,
+          ...(plan.outcome === "ATTENDED" ? {} : { scores: Prisma.DbNull }),
+        },
+      }),
+      prisma.applicant.update({ where: { id: applicant.id }, data }),
+      prisma.applicantActivity.createMany({ data: activities }),
+    ]);
+  }
+
+  // ───────────────────────── Свои дела в журнале ─────────────────────────
+  createNote(input: CreateNoteInput, viewer: Viewer) {
+    return prisma.applicantAgendaNote.create({ data: { ...input, authorId: viewer.employeeId } });
+  }
+
+  async updateNote(id: number, input: UpdateNoteInput) {
+    await this.assertNote(id);
+    return prisma.applicantAgendaNote.update({ where: { id }, data: input });
+  }
+
+  async removeNote(id: number) {
+    await this.assertNote(id);
+    await prisma.applicantAgendaNote.delete({ where: { id } });
+  }
+
+  private async assertNote(id: number) {
+    if (!(await prisma.applicantAgendaNote.count({ where: { id } }))) throw new NotFoundError("Запись");
+  }
+
   async removeMeeting(id: number, viewer: Viewer) {
     const meeting = await this.visibleMeeting(id, viewer);
     await prisma.$transaction([
@@ -559,15 +640,23 @@ class ApplicantServiceClass {
   async calendar(query: CalendarQuery, viewer: Viewer) {
     const range = { startsAt: { gte: query.from, lt: query.to } };
     const own = query.employeeId ? { interviewers: { some: { id: query.employeeId } } } : {};
-    const meetings = await prisma.applicantMeeting.findMany({
-      where: { ...range, ...own, applicant: visibleTo(viewer) },
-      include: {
-        ...meetingInclude,
-        applicant: { select: { id: true, fullName: true, phone: true, stage: true, vacancy: vacancyBrief } },
-      },
-      orderBy: { startsAt: "asc" },
-    });
-    if (!query.employeeId) return { meetings, busy: [], lessons: [] };
+    const [meetings, notes] = await Promise.all([
+      prisma.applicantMeeting.findMany({
+        where: { ...range, ...own, applicant: visibleTo(viewer) },
+        include: {
+          ...meetingInclude,
+          applicant: {
+            select: {
+              id: true, fullName: true, phone: true, phoneExtra: true, stage: true, closeReason: true,
+              doNotInvite: true, vacancyId: true, vacancy: vacancyBrief,
+            },
+          },
+        },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      }),
+      prisma.applicantAgendaNote.findMany({ where: range, orderBy: [{ startsAt: "asc" }, { id: "asc" }] }),
+    ]);
+    if (!query.employeeId) return { meetings, notes, busy: [], lessons: [] };
 
     const seen = new Set(meetings.map((m) => m.id));
     const [all, lessons] = await Promise.all([
@@ -579,6 +668,7 @@ class ApplicantServiceClass {
     ]);
     return {
       meetings,
+      notes,
       // Встречи по закрытым вакансиям: видно, что время занято, но не с кем
       busy: all.filter((m) => !seen.has(m.id)).map(({ startsAt, durationMin }) => ({ startsAt, durationMin })),
       lessons,

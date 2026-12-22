@@ -85,11 +85,39 @@ router.post(
   validate(schema.meetingResult),
   asyncHandler(async (req, res) => ApiResponse.updated(res, await ApplicantService.setResult(idOf(req), req.body, viewer(req))))
 );
+router.put(
+  "/meetings/:id/quick-result",
+  validate(schema.quickResult),
+  asyncHandler(async (req, res) => {
+    await ApplicantService.setQuickResult(idOf(req), req.body.result, viewer(req));
+    return ApiResponse.updated(res, { id: idOf(req) });
+  })
+);
 router.delete(
   "/meetings/:id",
   validate(schema.id),
   asyncHandler(async (req, res) => {
     await ApplicantService.removeMeeting(idOf(req), viewer(req));
+    return ApiResponse.deleted(res);
+  })
+);
+
+// ───────── Свои дела в журнале ─────────
+router.post(
+  "/notes",
+  validate(schema.createNote),
+  asyncHandler(async (req, res) => ApiResponse.created(res, await ApplicantService.createNote(req.body, viewer(req))))
+);
+router.patch(
+  "/notes/:id",
+  validate(schema.updateNote),
+  asyncHandler(async (req, res) => ApiResponse.updated(res, await ApplicantService.updateNote(idOf(req), req.body)))
+);
+router.delete(
+  "/notes/:id",
+  validate(schema.id),
+  asyncHandler(async (req, res) => {
+    await ApplicantService.removeNote(idOf(req));
     return ApiResponse.deleted(res);
   })
 );

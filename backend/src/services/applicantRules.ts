@@ -145,6 +145,56 @@ export function stageAfterScheduling(current: ApplicantStage, kind: ApplicantMee
   return OPEN_STAGES.indexOf(target) > OPEN_STAGES.indexOf(current) ? target : current;
 }
 
+/** Итоги, которые ставятся одним выбором в журнале */
+export const QUICK_RESULTS = ["FIT", "UNSURE", "NOT_FIT", "NO_SHOW", "CANCELLED", "DECLINED", "HIRED"] as const;
+export type QuickResult = (typeof QUICK_RESULTS)[number];
+
+export interface QuickMeeting {
+  id: number;
+  kind: ApplicantMeetingKind;
+  outcome: ApplicantMeetingOutcome;
+  startsAt: Date;
+}
+
+/**
+ * Что записать, если в журнале выбрали только итог (null — итог убрали).
+ * Этап человека меняет лишь его последняя встреча: правка старой строки не откатывает воронку.
+ */
+export function planQuickResult(
+  subject: Omit<StageSubject, "meetings"> & { meetings: QuickMeeting[] },
+  meetingId: number,
+  result: QuickResult | null,
+  now = new Date()
+): { outcome: ApplicantMeetingOutcome; verdict: ApplicantVerdict | null; change: StageChange | null } {
+  const meeting = subject.meetings.find((m) => m.id === meetingId)!;
+  const future = meeting.startsAt > now;
+  if (future && result && result !== "CANCELLED" && result !== "DECLINED") {
+    throw new ValidationError("Встреча ещё не началась: пока можно только отменить её или перенести");
+  }
+
+  const outcome: ApplicantMeetingOutcome =
+    result === null ? "PLANNED"
+    : result === "NO_SHOW" || result === "CANCELLED" ? result
+    : result === "DECLINED" && future ? "CANCELLED"
+    : "ATTENDED";
+  const verdict = result === "FIT" || result === "UNSURE" || result === "NOT_FIT" ? result : result === "HIRED" ? "FIT" : null;
+
+  // «Принят» и «отказался» — решение о человеке, а не только о встрече
+  const decides = result === "HIRED" || result === "DECLINED";
+  const isLast = !subject.meetings.some((m) => m.id !== meetingId && m.startsAt > meeting.startsAt);
+  if (!isLast && !decides) return { outcome, verdict, change: null };
+
+  const meetings = subject.meetings.map((m) => (m.id === meetingId ? { ...m, outcome } : m));
+  const back: ApplicantStage = isTrial(meeting.kind) ? "TRIAL" : "INTERVIEW";
+  const change: StageChange =
+    result === "HIRED" ? { stage: "HIRED" }
+    : result === "NOT_FIT" ? { stage: "REJECTED", closeReason: "Не подошёл по итогам встречи" }
+    : result === "DECLINED" ? { stage: "DECLINED", closeReason: "Без объяснения" }
+    : result === "FIT" ? { stage: trialPending({ ...subject, meetings }) ? "TRIAL" : "DECISION" }
+    : { stage: back };
+  return { outcome, verdict, change };
+}
+
 /** Встреча закончилась, а итог не внесён */
 export function awaitsResult(meeting: { outcome: ApplicantMeetingOutcome; startsAt: Date; durationMin: number }, now = new Date()) {
   return meeting.outcome === "PLANNED" && meeting.startsAt.getTime() + meeting.durationMin * 60_000 <= now.getTime();
