@@ -10,6 +10,7 @@ import { b, esc, lines } from "./format";
 import { notify, notifyUser, sendToChat } from "./notifier";
 import { isCategoryEnabled } from "./prefs";
 import { buildLeadCard } from "./handlers/leads";
+import { askApplicantResults, remindApplicantMeetings } from "./handlers/applicants";
 import { buildDaySummary } from "./handlers/today";
 import { buildLeadsReport } from "./handlers/reports";
 import { OPEN_LEAD_STATUSES } from "../../services/LeadService";
@@ -161,6 +162,11 @@ export function startTelegramCron() {
       await remindUnassignedLeads();
       await remindUpcomingMeetings();
       await remindDueNextActions();
+    }), options),
+    // Отдельно от заявок: сбой в одном не глушит другое
+    cron.schedule("*/5 * * * *", safe("соискатели", async () => {
+      await remindApplicantMeetings();
+      await askApplicantResults();
     }), options),
     cron.schedule("0 9 * * 1", safe("отчёт", sendWeeklyReport), options),
     cron.schedule("30 8 * * 1-6", safe("дайджест", () => sendMorningDigest()), options),

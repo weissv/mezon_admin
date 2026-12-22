@@ -215,18 +215,18 @@ enum AgeGroup {
 }
 
 model User {
-  id             Int       @id @default(autoincrement())
-  email          String    @unique
-  passwordHash   String
-  role           Role
-  employeeId     Int       @unique
-  employee       Employee  @relation(fields: [employeeId], references: [id])
+  id                Int       @id @default(autoincrement())
+  email             String    @unique
+  passwordHash      String
+  role              Role
+  employeeId        Int       @unique
+  employee          Employee  @relation(fields: [employeeId], references: [id])
   telegramChatId    String?   @unique // Telegram Chat ID для уведомлений (в личке = Telegram user id)
   telegramUsername  String?
   telegramLinkedAt  DateTime?
   telegramBlockedAt DateTime? // Бот не может писать пользователю (не запущен / заблокирован)
   telegramPrefs     Json? // Категории уведомлений: { leads: true, maintenance: false, ... }
-  deletedAt      DateTime?
+  deletedAt         DateTime?
 
   telegramLinkTokens    TelegramLinkToken[]
   actionLogs            ActionLog[]
@@ -286,6 +286,7 @@ model Employee {
   // Соискатели
   responsibleVacancies        Vacancy[]              @relation("VacancyResponsible")
   responsibleApplicants       Applicant[]            @relation("ApplicantResponsible")
+  hiredFrom                   Applicant[]            @relation("ApplicantEmployee")
   applicantMeetings           ApplicantMeeting[]     @relation("ApplicantMeetingInterviewers")
   applicantActivities         ApplicantActivity[]    @relation("ApplicantActivityAuthor")
   // Приказы, посещаемость и выдача ТМЦ
@@ -313,9 +314,9 @@ model Child {
   birthCertificateNumber String? // Номер метрики
 
   // Contracts
-  contractNumber String? // @deprecated — use studentContracts relation
-  contractDate   DateTime? // @deprecated — use studentContracts relation
-  contracts      ChildContract[]
+  contractNumber   String? // @deprecated — use studentContracts relation
+  contractDate     DateTime? // @deprecated — use studentContracts relation
+  contracts        ChildContract[]
   studentContracts StudentContract[]
 
   // Invoices & Billing
@@ -354,15 +355,15 @@ model Child {
 }
 
 model ChildContract {
-  id        Int      @id @default(autoincrement())
-  childId   Int
-  child     Child    @relation(fields: [childId], references: [id])
-  number    String
-  date      DateTime
-  isActive  Boolean  @default(true)
+  id         Int      @id @default(autoincrement())
+  childId    Int
+  child      Child    @relation(fields: [childId], references: [id])
+  number     String
+  date       DateTime
+  isActive   Boolean  @default(true)
   documentId Int?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([childId])
 }
@@ -518,22 +519,22 @@ model FinanceTransaction {
 }
 
 model InventoryItem {
-  id           Int           @id @default(autoincrement())
-  externalId   String?       @unique // Ref_Key из 1С (Catalog_Номенклатура)
-  name         String
-  quantity     Float
-  unit         String // "кг", "шт", "л"
-  minQuantity  Float         @default(0) // Минимальный остаток (для уведомлений)
-  price        Decimal       @default(0) @db.Decimal(12, 2)
-  expiryDate   DateTime?
-  type         InventoryType
-  
+  id          Int           @id @default(autoincrement())
+  externalId  String?       @unique // Ref_Key из 1С (Catalog_Номенклатура)
+  name        String
+  quantity    Float
+  unit        String // "кг", "шт", "л"
+  minQuantity Float         @default(0) // Минимальный остаток (для уведомлений)
+  price       Decimal       @default(0) @db.Decimal(12, 2)
+  expiryDate  DateTime?
+  type        InventoryType
+
   // КБЖУ (для продуктов питания)
-  calories       Float         @default(0) // per unit
-  protein        Float         @default(0) // per unit
-  fat            Float         @default(0) // per unit
-  carbs          Float         @default(0) // per unit
-  nutritionApiId String?       @unique // ID из внешнего API (e.g. Edamam/OpenFoodFacts)
+  calories       Float   @default(0) // per unit
+  protein        Float   @default(0) // per unit
+  fat            Float   @default(0) // per unit
+  carbs          Float   @default(0) // per unit
+  nutritionApiId String? @unique // ID из внешнего API (e.g. Edamam/OpenFoodFacts)
 
   // Связи
   transactions       InventoryTransaction[]
@@ -761,7 +762,6 @@ model StaffingTable {
 }
 
 // --- 3. ПИТАНИЕ И ЗАКУПКИ ---
-
 
 model Dish {
   id              Int              @id @default(autoincrement())
@@ -1127,8 +1127,8 @@ model TeacherSubject {
   subjectId  Int
   isPrimary  Boolean @default(false) // Основной предмет учителя
 
-  employee   Employee @relation(fields: [employeeId], references: [id])
-  subject    Subject  @relation(fields: [subjectId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id])
+  subject  Subject  @relation(fields: [subjectId], references: [id])
 
   @@unique([employeeId, subjectId])
   @@index([employeeId])
@@ -1561,8 +1561,8 @@ model StudentContract {
   fileUrl        String?
 
   invoices  Invoice[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([childId])
   @@index([status])
@@ -1580,7 +1580,7 @@ model Invoice {
   issueDate   DateTime?
   dueDate     DateTime?
   status      InvoiceStatus    @default(PENDING)
-  period      String?          // "2026-09"
+  period      String? // "2026-09"
   description String?
 
   createdAt DateTime @default(now())
@@ -2003,14 +2003,14 @@ enum ActivityVia {
 }
 
 model Lead {
-  id         Int         @id @default(autoincrement())
-  externalId String      @unique // Идемпотентный ключ отправки (UUID с лендинга)
-  parentName String
-  phone      String // Нормализованный: +998XXXXXXXXX
-  childName  String?
-  grade      Int? // Класс поступления 1–11
-  source     String // "Hero Screen", "Final Conversion Hub", "Звонок", ...
-  channel    LeadChannel @default(WEBSITE)
+  id            Int         @id @default(autoincrement())
+  externalId    String      @unique // Идемпотентный ключ отправки (UUID с лендинга)
+  parentName    String
+  phone         String // Нормализованный: +998XXXXXXXXX
+  childName     String?
+  grade         Int? // Класс поступления 1–11
+  source        String // "Hero Screen", "Final Conversion Hub", "Звонок", ...
+  channel       LeadChannel @default(WEBSITE)
   contactMethod String? // Как удобнее связаться: call | telegram | whatsapp
 
   // Квиз «Подходит ли Mezon вашей семье?»
@@ -2178,6 +2178,8 @@ model Applicant {
   trialSkipReason   String? // Почему решили без пробного этапа, если он нужен по вакансии
   doNotInvite       Boolean        @default(false)
   doNotInviteReason String?
+  employeeId        Int? // Сотрудник, которым человек стал после приёма
+  employee          Employee?      @relation("ApplicantEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
 
   meetings   ApplicantMeeting[]
   files      ApplicantFile[]
@@ -2190,26 +2192,29 @@ model Applicant {
   @@index([phoneExtra])
   @@index([vacancyId])
   @@index([responsibleId])
+  @@index([employeeId])
 }
 
 model ApplicantMeeting {
-  id           Int                     @id @default(autoincrement())
-  applicantId  Int
-  applicant    Applicant               @relation(fields: [applicantId], references: [id], onDelete: Cascade)
-  kind         ApplicantMeetingKind    @default(INTERVIEW)
-  startsAt     DateTime
-  durationMin  Int                     @default(40)
-  place        String? // Кабинет, онлайн
-  topic        String? // Для пробного урока: класс, предмет, тема; для пробного дня: задачи
-  confirmed    Boolean                 @default(false) // Соискатель подтвердил, что придёт
-  interviewers Employee[]              @relation("ApplicantMeetingInterviewers")
-  outcome      ApplicantMeetingOutcome @default(PLANNED)
-  verdict      ApplicantVerdict?
-  scores       Json? // { критерий: 1..5 }
-  summary      String?
-  resultAt     DateTime?
-  createdAt    DateTime                @default(now())
-  updatedAt    DateTime                @updatedAt
+  id            Int                     @id @default(autoincrement())
+  applicantId   Int
+  applicant     Applicant               @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  kind          ApplicantMeetingKind    @default(INTERVIEW)
+  startsAt      DateTime
+  durationMin   Int                     @default(40)
+  place         String? // Кабинет, онлайн
+  topic         String? // Для пробного урока: класс, предмет, тема; для пробного дня: задачи
+  confirmed     Boolean                 @default(false) // Соискатель подтвердил, что придёт
+  interviewers  Employee[]              @relation("ApplicantMeetingInterviewers")
+  outcome       ApplicantMeetingOutcome @default(PLANNED)
+  verdict       ApplicantVerdict?
+  scores        Json? // { критерий: 1..5 }
+  summary       String?
+  resultAt      DateTime?
+  reminderAt    DateTime? // Когда бот напомнил о встрече
+  resultAskedAt DateTime? // Когда бот спросил об итоге
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
 
   @@index([startsAt])
   @@index([applicantId, startsAt])

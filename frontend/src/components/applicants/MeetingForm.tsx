@@ -7,6 +7,8 @@ import { applicantsApi } from "../../lib/applicants-api";
 import type { ApplicantMeta, BusyInterviewer, Meeting, MeetingKind, MeetingPayload, VacancyBrief } from "../../types/applicant";
 import { toLocalInputValue } from "../leads/leadMeta";
 import { DEFAULT_DURATION, KIND_LABELS } from "./applicantMeta";
+import { LessonPicker } from "./LessonPicker";
+import { lessonDuration, lessonTopic } from "./lessonMeta";
 
 export interface MeetingDraft {
   kind: MeetingKind;
@@ -89,6 +91,11 @@ export function MeetingForm({ draft, onChange, meta, vacancy, excludeMeetingId }
   const kinds: MeetingKind[] = ["INTERVIEW"];
   if (vacancy?.trialFormat === "LESSON" || draft.kind === "TRIAL_LESSON" || !vacancy) kinds.push("TRIAL_LESSON");
   if (vacancy?.trialFormat !== "LESSON" || draft.kind === "TRIAL_DAY") kinds.push("TRIAL_DAY");
+  // Пробный идёт на уроке самого учителя: это не накладка
+  const ownLesson = draft.kind === "TRIAL_LESSON" ? `урок ${draft.startsAt.slice(11, 16)}` : null;
+  const conflicts = busy
+    .map((item) => ({ ...item, messages: item.messages.filter((text) => !ownLesson || !text.startsWith(ownLesson)) }))
+    .filter((item) => item.messages.length);
   const past = draft.startsAt && new Date(draft.startsAt).getTime() < Date.now();
 
   return (
@@ -107,6 +114,19 @@ export function MeetingForm({ draft, onChange, meta, vacancy, excludeMeetingId }
           </button>
         ))}
       </div>
+      {draft.kind === "TRIAL_LESSON" && (
+        <label className="block space-y-1.5">
+          <span className="mezon-form-label">Урок из расписания</span>
+          <LessonPicker
+            vacancyTitle={vacancy?.title}
+            day={draft.startsAt.slice(0, 10)}
+            onPick={({ day, lesson }) =>
+              set({ startsAt: `${day}T${lesson.startTime}`, durationMin: lessonDuration(lesson), topic: lessonTopic(lesson), place: lesson.room ?? "", interviewerIds: lesson.teacher ? [lesson.teacher.id] : draft.interviewerIds })
+            }
+          />
+          <span className="block text-[12px] text-text-tertiary">Подставятся время, класс, кабинет и учитель. Каникулы в расписании не учтены</span>
+        </label>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5">
           <span className="mezon-form-label">Когда *</span>
@@ -157,9 +177,9 @@ export function MeetingForm({ draft, onChange, meta, vacancy, excludeMeetingId }
           </select>
         </div>
       </div>
-      {busy.length > 0 && (
+      {conflicts.length > 0 && (
         <div className="rounded-lg bg-tint-orange px-3 py-2.5 text-[13px] text-[var(--text-warning)]" role="status">
-          {busy.map((item) => (
+          {conflicts.map((item) => (
             <p key={item.employeeId} className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{item.name}: {item.messages.join("; ")}</span>

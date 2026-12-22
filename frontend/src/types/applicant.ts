@@ -70,6 +70,8 @@ export interface Applicant {
   trialSkipReason: string | null;
   doNotInvite: boolean;
   doNotInviteReason: string | null;
+  /** Сотрудник, которым человек стал после приёма */
+  employeeId: number | null;
   meetings: MeetingBrief[];
   trialPending: boolean;
   createdAt: string;
@@ -106,6 +108,7 @@ export interface RelatedApplicant {
 
 export interface ApplicantDetail extends Omit<Applicant, "meetings"> {
   meetings: Meeting[];
+  employee: Person | null;
   files: ApplicantFile[];
   activities: ApplicantActivity[];
   related: RelatedApplicant[];
@@ -139,7 +142,7 @@ export interface ApplicantFilters {
 }
 
 export interface CalendarMeeting extends Meeting {
-  applicant: Pick<Applicant, "id" | "fullName" | "phone" | "phoneExtra" | "stage" | "closeReason" | "doNotInvite" | "vacancyId" | "vacancy">;
+  applicant: Pick<Applicant, "id" | "fullName" | "phone" | "phoneExtra" | "stage" | "closeReason" | "doNotInvite" | "employeeId" | "vacancyId" | "vacancy">;
 }
 
 /** Своё дело в журнале: урок, делегация. Занимает время, к соискателям не относится */
@@ -152,6 +155,36 @@ export interface AgendaNote {
   comment: string | null;
 }
 export type AgendaNotePayload = Partial<Pick<AgendaNote, "title" | "startsAt" | "durationMin" | "confirmed" | "comment">>;
+
+/** Урок недельного расписания: на нём можно провести пробный */
+export interface WeekLesson {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  subject: string;
+  classes: string[];
+  room: string | null;
+  teacher: { id: number; name: string } | null;
+}
+
+export interface HirePayload {
+  lastName: string;
+  firstName: string;
+  middleName: string | null;
+  position: string;
+  rate: number;
+  hireDate: string;
+  createOrder: boolean;
+  trialSkipReason?: string;
+  existingEmployeeId?: number;
+  allowNamesake?: boolean;
+}
+
+export interface HireResult {
+  applicant: ApplicantDetail;
+  order: { id: number; number: string } | null;
+  filledVacancy: { id: number; title: string } | null;
+}
 
 /** Итог одним выбором в журнале */
 export type QuickResult = "FIT" | "UNSURE" | "NOT_FIT" | "NO_SHOW" | "CANCELLED" | "DECLINED" | "HIRED";

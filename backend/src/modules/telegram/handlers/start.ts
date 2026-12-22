@@ -10,7 +10,7 @@ import { b, esc, fullName, lines } from "../format";
 import { SCHOOL_CONTACTS } from "../context";
 
 export function mainKeyboard(role: Role): ReplyKeyboardMarkup {
-  const first = [{ text: "☀️ Мой день" }, ...(hasRole({ role }, LEAD_ROLES) ? [{ text: "📋 Заявки" }] : [])];
+  const first = [{ text: "☀️ Мой день" }, ...(hasRole({ role }, LEAD_ROLES) ? [{ text: "📋 Заявки" }, { text: "👥 Соискатели" }] : [])];
   return {
     keyboard: [first, [{ text: "⚙️ Настройки" }, { text: "❓ Помощь" }]],
     resize_keyboard: true,
@@ -28,12 +28,14 @@ function helpText(staff: StaffUser): string {
     leads ? "/leads — новые и неразобранные заявки с сайта" : null,
     leads ? "/my — мои заявки в работе" : null,
     leads ? "/find 90 123 — найти заявку, когда звонит родитель" : null,
+    leads ? "/hr — соискатели: ближайшие встречи и те, что ждут итога" : null,
     leads ? "/stats — отчёт по приёму за неделю (/stats 30 — за месяц)" : null,
     "/settings — какие уведомления получать",
     "/me — статус привязки",
     "/unlink — отвязать Telegram от ERP",
     "",
     leads ? "💡 Ответьте на карточку заявки текстом — это сохранится комментарием в ERP." : null,
+    leads ? "💡 После собеседования бот спросит об итоге. Ответ текстом на это сообщение попадёт в журнал комментарием." : null,
     leads ? "💡 В карточке: «📅 Встреча» — выбрать день и время, «⏰ Напомнить» — бот напомнит перезвонить." : null,
     "🌙 С 22:00 до 08:00 уведомления приходят без звука.",
     approver ? "💡 Заявки и закупки можно одобрять и отклонять прямо кнопками в уведомлении." : null

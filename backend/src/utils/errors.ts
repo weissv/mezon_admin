@@ -82,8 +82,8 @@ export class NotFoundError extends AppError {
  * Ошибка - ресурс уже существует (конфликт)
  */
 export class ConflictError extends AppError {
-  constructor(message: string = MESSAGES.ALREADY_EXISTS) {
-    super(message, HTTP_STATUS.CONFLICT, 'CONFLICT');
+  constructor(message: string = MESSAGES.ALREADY_EXISTS, details?: unknown) {
+    super(message, HTTP_STATUS.CONFLICT, 'CONFLICT', details);
   }
 }
 

@@ -13,6 +13,8 @@ import type {
   ApplicantStats,
   BusyInterviewer,
   CalendarData,
+  HirePayload,
+  HireResult,
   Meeting,
   MeetingPayload,
   MeetingResultPayload,
@@ -20,6 +22,7 @@ import type {
   RelatedApplicant,
   Vacancy,
   VacancyPayload,
+  WeekLesson,
 } from "../types/applicant";
 
 const BASE = "/api/applicants";
@@ -43,6 +46,8 @@ export const applicantsApi = {
     api.get<CalendarData>(`${BASE}/calendar`, { from: from.toISOString(), to: to.toISOString(), employeeId }),
   availability: (startsAt: string, durationMin: number, interviewerIds: number[], excludeMeetingId?: number) =>
     api.get<BusyInterviewer[]>(`${BASE}/availability`, { startsAt, durationMin, interviewerIds: interviewerIds.join(","), excludeMeetingId }),
+  lessons: () => api.get<WeekLesson[]>(`${BASE}/lessons`),
+  hire: (id: number, payload: HirePayload) => api.post<HireResult>(`${BASE}/${id}/hire`, payload),
   lookup: (phone: string, excludeId?: number) => api.get<RelatedApplicant[]>(`${BASE}/lookup`, { phone, excludeId }),
 
   get: (id: number) => api.get<ApplicantDetail>(`${BASE}/${id}`),

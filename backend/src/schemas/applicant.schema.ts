@@ -156,6 +156,22 @@ export const meetingResultBody = z
   });
 export type MeetingResultInput = z.infer<typeof meetingResultBody>;
 
+export const hireBody = z.object({
+  lastName: z.string().trim().min(2, "Укажите фамилию").max(80),
+  firstName: z.string().trim().min(2, "Укажите имя").max(80),
+  middleName: optionalText(80),
+  position: z.string().trim().min(2, "Укажите должность").max(150),
+  rate: z.coerce.number().positive("Ставка должна быть больше нуля").max(3, "Ставка не больше 3"),
+  hireDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Укажите дату выхода").refine((v) => !Number.isNaN(Date.parse(v)), "Некорректная дата"),
+  createOrder: z.boolean().default(true),
+  trialSkipReason: optionalText(300),
+  /** Такой сотрудник уже есть: связать с ним, а не заводить второго */
+  existingEmployeeId: id.optional(),
+  /** Полный тёзка — всё равно завести нового */
+  allowNamesake: z.boolean().default(false),
+});
+export type HireInput = z.infer<typeof hireBody>;
+
 export const quickResultBody = z.object({ result: z.enum(QUICK_RESULTS).nullable() });
 
 const noteFields = {
@@ -207,6 +223,7 @@ export const applicantRequests = {
   updateMeeting: z.object({ params: idParams, body: updateMeetingBody }),
   meetingResult: z.object({ params: idParams, body: meetingResultBody }),
   quickResult: z.object({ params: idParams, body: quickResultBody }),
+  hire: z.object({ params: idParams, body: hireBody }),
   createNote: z.object({ body: createNoteBody }),
   updateNote: z.object({ params: idParams, body: updateNoteBody }),
   createVacancy: z.object({ body: createVacancyBody }),

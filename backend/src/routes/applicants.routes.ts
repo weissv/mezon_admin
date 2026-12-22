@@ -30,6 +30,7 @@ router.get(
   "/awaiting-count",
   asyncHandler(async (req, res) => ApiResponse.success(res, { count: await ApplicantService.awaitingCount(viewer(req)) }))
 );
+router.get("/lessons", asyncHandler(async (_req, res) => ApiResponse.success(res, await ApplicantService.weekLessons())));
 router.get(
   "/calendar",
   validate(schema.calendar),
@@ -203,6 +204,11 @@ router.post(
   "/:id/meetings",
   validate(schema.createMeeting),
   asyncHandler(async (req, res) => ApiResponse.created(res, await ApplicantService.createMeeting(idOf(req), req.body, viewer(req))))
+);
+router.post(
+  "/:id/hire",
+  validate(schema.hire),
+  asyncHandler(async (req, res) => ApiResponse.updated(res, await ApplicantService.hire(idOf(req), req.body, viewer(req))))
 );
 router.post(
   "/:id/files",

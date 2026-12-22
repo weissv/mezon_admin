@@ -5,6 +5,7 @@ import type { Prisma, Role } from "@prisma/client";
 export type NotificationCategory =
   | "leads"
   | "leadReminders"
+  | "applicants"
   | "approvals"
   | "myRequests"
   | "warehouse"
@@ -25,6 +26,11 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
     label: "Напоминания по заявкам",
     description: "Неразобранные заявки и встречи с родителями",
     roles: LEADS,
+  },
+  applicants: {
+    label: "Соискатели",
+    description: "Встречи, которые вы проводите: напоминание за час и вопрос об итоге",
+    roles: ALL,
   },
   approvals: {
     label: "Согласования",
