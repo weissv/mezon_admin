@@ -29,7 +29,7 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
   },
   applicants: {
     label: "Соискатели",
-    description: "Встречи, которые вы проводите: напоминание за час и вопрос об итоге",
+    description: "Отклики с сайта и встречи: напоминание за час и вопрос об итоге",
     roles: ALL,
   },
   approvals: {

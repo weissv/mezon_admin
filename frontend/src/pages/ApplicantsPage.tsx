@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import Papa from "papaparse";
 import { toast } from "sonner";
-import { Briefcase, CalendarDays, Plus, Search, Table2, Users, X } from "lucide-react";
+import { BarChart3, Briefcase, CalendarDays, Plus, Search, Table2, Users, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { FULL_ACCESS_ROLES } from "../lib/modules";
 import { applicantError, applicantsApi } from "../lib/applicants-api";
@@ -17,6 +17,7 @@ import { LoadingCard } from "../components/ui/LoadingState";
 import { DataTable } from "../components/DataTable/DataTable";
 import { PersonChip } from "../components/leads/LeadParts";
 import { formatPhone, formatRelative, shortPersonName } from "../components/leads/leadMeta";
+import { AnalyticsView } from "../components/applicants/AnalyticsView";
 import { ApplicantCalendar } from "../components/applicants/ApplicantCalendar";
 import { ApplicantCreateModal } from "../components/applicants/ApplicantCreateModal";
 import { ApplicantJournal } from "../components/applicants/ApplicantJournal";
@@ -30,7 +31,7 @@ import { CLOSED_STAGES, OPEN_STAGES, STAGE_META, nextStep, stageLabel } from "..
 import type { Applicant, ApplicantFilters, ApplicantMeta, ApplicantStage, ApplicantStats, Vacancy } from "../types/applicant";
 import "../styles/applicants.css";
 
-type View = "journal" | "calendar" | "list" | "vacancies";
+type View = "journal" | "calendar" | "list" | "vacancies" | "analytics";
 type StageFilter = "open" | "awaiting" | "all" | ApplicantStage;
 const PAGE_SIZE = 50;
 
@@ -39,6 +40,7 @@ const TABS = [
   { id: "calendar", label: "Неделя", icon: CalendarDays },
   { id: "list", label: "Люди", icon: Users },
   { id: "vacancies", label: "Вакансии", icon: Briefcase },
+  { id: "analytics", label: "Сводка", icon: BarChart3 },
 ] as const;
 
 export default function ApplicantsPage() {
@@ -224,6 +226,8 @@ export default function ApplicantsPage() {
       )}
 
       {view === "calendar" && <ApplicantCalendar meta={meta} refreshKey={refreshKey} onOpen={open} onCreateAt={(startsAt) => setCreate({ startsAt })} />}
+
+      {view === "analytics" && <AnalyticsView vacancies={vacancies} refreshKey={refreshKey} />}
 
       {view === "vacancies" && (
         <VacancyList

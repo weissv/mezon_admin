@@ -3,6 +3,7 @@
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from "telegraf/types";
 import type { MeetingCard } from "../../../services/ApplicantService";
 import { MEETING_KIND_LABELS, MEETING_OUTCOME_LABELS, VERDICT_LABELS, type QuickResult } from "../../../services/applicantRules";
+import type { ResponseCard } from "../handlers/applicants";
 import { formatPhone } from "../../../utils/phone";
 import { formatSchoolTime, startOfSchoolDay } from "../../../utils/time";
 import { erpLink } from "../config";
@@ -63,6 +64,29 @@ export function renderMeeting(meeting: MeetingCard, options: { headline?: string
     nextLine(meeting)
   );
   return { text, keyboard: meetingKeyboard(meeting, now) };
+}
+
+/** Отклик со страницы «Работа у нас» */
+export function renderResponse(card: ResponseCard, options: { repeated?: boolean } = {}): OutgoingMessage {
+  const isNew = card.stage === "NEW";
+  const note = card.activities[0]?.text;
+  const text = lines(
+    `🆕 <b>${options.repeated ? "Повторный отклик с сайта" : "Отклик с сайта"}</b>`,
+    "",
+    `👤 ${b(card.fullName)}`,
+    card.vacancy ? `💼 ${esc(card.vacancy.title)}` : null,
+    card.phone ? `📞 ${esc(formatPhone(card.phone))}` : null,
+    note ? `💬 ${i(note.length > 700 ? `${note.slice(0, 700)}…` : note)}` : null,
+    card._count.files ? "📎 Есть резюме, откройте карточку в ERP" : null,
+    card.doNotInvite ? "⛔️ <b>Стоит отметка «не приглашать»</b>" : null,
+    "",
+    isNew ? "⏳ <b>Ещё не связались</b>" : "📞 Уже в работе"
+  );
+  const url = erpLink(`/applicants?id=${card.id}`);
+  return {
+    text,
+    keyboard: { inline_keyboard: [...(isNew ? [[{ text: "📞 Связались", callback_data: `ap:ct:${card.id}` }]] : []), ...(url ? [[{ text: "Открыть в ERP", url }]] : [])] },
+  };
 }
 
 /** Для собеседующего без доступа к разделу (например, учителя, на чьём уроке пробный): без телефона и заметок */

@@ -42,6 +42,7 @@ import permissionsRoutes from "./routes/permissions.routes";
 import examsRoutes from "./routes/exams.routes";
 import publicExamsRoutes from "./routes/public-exams.routes";
 import publicLeadsRoutes from "./routes/public-leads.routes";
+import publicApplicantsRoutes from "./routes/public-applicants.routes";
 import leadsRoutes from "./routes/leads.routes";
 import applicantsRoutes from "./routes/applicants.routes";
 import telegramRoutes from "./routes/telegram.routes";
@@ -106,6 +107,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/public/exams", publicExamsRoutes); // Публичный доступ к контрольным для студентов
 // Приём заявок и read-only выгрузка. Оба маршрута со своими ключами, до JWT.
 app.use("/api/public/leads", publicLeadsRoutes);
+app.use("/api/public/applicants", publicApplicantsRoutes); // «Работа у нас» на сайте
 app.post(WEBHOOK_PATH, telegramWebhookMiddleware); // Вебхук Telegram (проверка secret_token внутри)
 
 // Загруженные файлы (сканы документов, приказы) — только после входа: раньше они открывались

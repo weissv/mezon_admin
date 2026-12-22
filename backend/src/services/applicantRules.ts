@@ -46,6 +46,7 @@ export const OPEN_STAGES: ApplicantStage[] = ["NEW", "CONTACTED", "INTERVIEW", "
 export const CLOSED_STAGES: ApplicantStage[] = ["HIRED", "REJECTED", "DECLINED", "RESERVE"];
 
 export const APPLICANT_SOURCES = [
+  "Сайт",
   "Telegram",
   "hh.uz",
   "OLX",

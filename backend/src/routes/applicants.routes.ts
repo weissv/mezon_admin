@@ -13,6 +13,7 @@ import { ValidationError } from "../utils/errors";
 import { APPLICANT_ROLES, ApplicantService, viewerOf } from "../services/ApplicantService";
 import {
   applicantRequests as schema,
+  type AnalyticsQuery,
   type AvailabilityQuery,
   type CalendarQuery,
   type ListApplicantsQuery,
@@ -28,7 +29,13 @@ router.get("/meta", asyncHandler(async (_req, res) => ApiResponse.success(res, a
 router.get("/stats", asyncHandler(async (req, res) => ApiResponse.success(res, await ApplicantService.stats(viewer(req)))));
 router.get(
   "/awaiting-count",
-  asyncHandler(async (req, res) => ApiResponse.success(res, { count: await ApplicantService.awaitingCount(viewer(req)) }))
+  asyncHandler(async (req, res) => ApiResponse.success(res, await ApplicantService.attention(viewer(req))))
+);
+router.get("/incoming", asyncHandler(async (req, res) => ApiResponse.success(res, await ApplicantService.incoming(viewer(req)))));
+router.get(
+  "/analytics",
+  validate(schema.analytics),
+  asyncHandler(async (req, res) => ApiResponse.success(res, await ApplicantService.analytics(req.query as unknown as AnalyticsQuery, viewer(req))))
 );
 router.get("/lessons", asyncHandler(async (_req, res) => ApiResponse.success(res, await ApplicantService.weekLessons())));
 router.get(

@@ -141,8 +141,8 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
                     {l.path === "/applicants" && awaitingResults > 0 && (
                       <span
                         className="mezon-nav-badge"
-                        aria-label={`${awaitingResults} без итога`}
-                        title={`Встреч без итога: ${awaitingResults}`}
+                        aria-label={`${awaitingResults} ждут внимания`}
+                        title={`Новые соискатели и встречи без итога: ${awaitingResults}`}
                       >
                         {awaitingResults > 99 ? "99+" : awaitingResults}
                       </span>
