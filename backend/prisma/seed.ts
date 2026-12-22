@@ -29,12 +29,12 @@ async function main() {
     },
     {
       role: Role.DEPUTY,
-      modules: ["dashboard", "leads", "children", "groups", "employees", "menu", "recipes", "maintenance", "documents", "calendar", "security", "lms", "exams", "knowledge-base"],
+      modules: ["dashboard", "tasks", "leads", "children", "groups", "employees", "menu", "recipes", "maintenance", "documents", "calendar", "security", "lms", "exams", "knowledge-base"],
       canCreate: true, canEdit: true, canDelete: false, canExport: true
     },
     {
       role: Role.ADMIN,
-      modules: ["dashboard", "leads", "children", "groups", "employees", "finance", "inventory", "menu", "recipes", "maintenance", "procurement", "documents", "calendar", "security", "actionlog", "lms", "exams", "knowledge-base", "permissions"],
+      modules: ["dashboard", "tasks", "leads", "children", "groups", "employees", "finance", "inventory", "menu", "recipes", "maintenance", "procurement", "documents", "calendar", "security", "actionlog", "lms", "exams", "knowledge-base", "permissions"],
       canCreate: true, canEdit: true, canDelete: true, canExport: true
     },
     {
@@ -44,12 +44,12 @@ async function main() {
     },
     {
       role: Role.ACCOUNTANT,
-      modules: ["dashboard", "children", "finance", "inventory", "procurement", "documents"],
+      modules: ["dashboard", "tasks", "children", "finance", "inventory", "procurement", "documents"],
       canCreate: true, canEdit: true, canDelete: false, canExport: true
     },
     {
       role: Role.ZAVHOZ,
-      modules: ["dashboard", "inventory", "maintenance", "procurement", "calendar", "notifications"],
+      modules: ["dashboard", "tasks", "inventory", "maintenance", "procurement", "calendar", "notifications"],
       canCreate: true,
       canEdit: true,
       canDelete: true,

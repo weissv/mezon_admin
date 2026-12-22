@@ -11,6 +11,7 @@ import { notify, notifyUser, sendToChat } from "./notifier";
 import { isCategoryEnabled } from "./prefs";
 import { buildLeadCard } from "./handlers/leads";
 import { askApplicantResults, remindApplicantMeetings } from "./handlers/applicants";
+import { remindTasks, sendTaskDigests } from "./handlers/tasks";
 import { buildDaySummary } from "./handlers/today";
 import { buildLeadsReport } from "./handlers/reports";
 import { OPEN_LEAD_STATUSES } from "../../services/LeadService";
@@ -168,6 +169,9 @@ export function startTelegramCron() {
       await remindApplicantMeetings();
       await askApplicantResults();
     }), options),
+    // Несколько попыток за утро: повтор не дублирует, а перезапуск в 9:00 не оставит без напоминаний
+    cron.schedule("*/30 9-11 * * 1-6", safe("сроки поручений", () => remindTasks()), options),
+    cron.schedule("0 18 * * 1-6", safe("итог дня по поручениям", () => sendTaskDigests()), options),
     cron.schedule("0 9 * * 1", safe("отчёт", sendWeeklyReport), options),
     cron.schedule("30 8 * * 1-6", safe("дайджест", () => sendMorningDigest()), options),
     cron.schedule("15 3 * * *", safe("уборка", cleanup), options),

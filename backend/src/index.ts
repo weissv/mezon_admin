@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 import { AiService } from "./services/AiService";
 import { startTelegramBot, stopTelegramBot } from "./modules/telegram/bot";
 import { startMetaLeads, stopMetaLeads } from "./modules/meta-leads/poller";
+import { startTaskSchedule, stopTaskSchedule } from "./services/taskSchedule";
 import { ScheduleImportExportService } from "./services/ScheduleImportExportService";
 
 // Интервал синхронизации Google Drive (30 минут)
@@ -79,6 +80,7 @@ const server = app.listen(config.port, () => {
 
   // Забираем заявки из форм Facebook/Instagram (выключено, пока не заданы переменные)
   startMetaLeads();
+  startTaskSchedule();
   
   // Запускаем синхронизацию Google Drive через 5 секунд после старта
   // чтобы дать время для инициализации базы данных
@@ -134,6 +136,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     stopTelegramBot(signal);
     stopMetaLeads();
+    stopTaskSchedule();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   });

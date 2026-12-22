@@ -8,6 +8,7 @@ import { setBotUsername } from "./link";
 import { registerStartHandlers } from "./handlers/start";
 import { registerLeadHandlers, subscribeLeadEvents } from "./handlers/leads";
 import { registerApplicantHandlers, subscribeApplicantEvents } from "./handlers/applicants";
+import { registerTaskHandlers, subscribeTaskEvents } from "./handlers/tasks";
 import { registerApprovalHandlers } from "./handlers/approvals";
 import { registerTodayHandlers } from "./handlers/today";
 import { registerSettingsHandlers } from "./handlers/settings";
@@ -22,6 +23,7 @@ const ALLOWED_UPDATES = ["message", "callback_query"] as const;
 
 const COMMANDS = [
   { command: "today", description: "Мой день" },
+  { command: "tasks", description: "Мои поручения" },
   { command: "leads", description: "Новые заявки с сайта" },
   { command: "my", description: "Мои заявки в работе" },
   { command: "find", description: "Найти заявку по телефону или имени" },
@@ -53,6 +55,7 @@ export function buildBot(token: string): Telegraf {
   registerStartHandlers(instance);
   registerLeadHandlers(instance);
   registerApplicantHandlers(instance);
+  registerTaskHandlers(instance);
   registerApprovalHandlers(instance);
   registerTodayHandlers(instance);
   registerSettingsHandlers(instance);
@@ -102,6 +105,7 @@ export async function startTelegramBot(attempt = 0): Promise<void> {
     setTelegramApi(instance.telegram);
     subscribeLeadEvents();
     subscribeApplicantEvents();
+    subscribeTaskEvents();
 
     if (telegramConfig.webhookUrl) {
       const secretToken = telegramConfig.webhookSecret || undefined;

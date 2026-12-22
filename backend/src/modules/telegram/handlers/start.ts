@@ -4,6 +4,7 @@ import type { Context, Telegraf } from "telegraf";
 import type { ReplyKeyboardMarkup } from "telegraf/types";
 import type { Role } from "@prisma/client";
 import { LEAD_ROLES } from "../../../services/LeadService";
+import { TASK_ROLES } from "../../../services/TaskService";
 import { consumeLinkToken, unlinkTelegram } from "../link";
 import { findStaffByTelegramId, hasRole, ROLE_LABELS, type StaffUser } from "../auth";
 import { b, esc, fullName, lines } from "../format";
@@ -12,7 +13,7 @@ import { SCHOOL_CONTACTS } from "../context";
 export function mainKeyboard(role: Role): ReplyKeyboardMarkup {
   const first = [{ text: "☀️ Мой день" }, ...(hasRole({ role }, LEAD_ROLES) ? [{ text: "📋 Заявки" }, { text: "👥 Соискатели" }] : [])];
   return {
-    keyboard: [first, [{ text: "⚙️ Настройки" }, { text: "❓ Помощь" }]],
+    keyboard: [first, [...(hasRole({ role }, TASK_ROLES) ? [{ text: "📌 Поручения" }] : []), { text: "⚙️ Настройки" }, { text: "❓ Помощь" }]],
     resize_keyboard: true,
     is_persistent: true,
   };
@@ -20,11 +21,13 @@ export function mainKeyboard(role: Role): ReplyKeyboardMarkup {
 
 function helpText(staff: StaffUser): string {
   const leads = hasRole(staff, LEAD_ROLES);
+  const tasks = hasRole(staff, TASK_ROLES);
   const approver = hasRole(staff, ["DEPUTY"]);
   return lines(
     "📖 <b>Что умеет бот</b>",
     "",
     "/today — мой день: уроки, встречи, что ждёт решения",
+    tasks ? "/tasks — мои поручения и то, что ждёт моей приёмки" : null,
     leads ? "/leads — новые и неразобранные заявки с сайта" : null,
     leads ? "/my — мои заявки в работе" : null,
     leads ? "/find 90 123 — найти заявку, когда звонит родитель" : null,
@@ -37,6 +40,7 @@ function helpText(staff: StaffUser): string {
     leads ? "💡 Ответьте на карточку заявки текстом — это сохранится комментарием в ERP." : null,
     leads ? "💡 После собеседования бот спросит об итоге. Ответ текстом на это сообщение попадёт в журнал комментарием." : null,
     leads ? "💡 В карточке: «📅 Встреча» — выбрать день и время, «⏰ Напомнить» — бот напомнит перезвонить." : null,
+    tasks ? "💡 Поручение подтверждают, сдают и переносят кнопками под сообщением. Ответ текстом станет комментарием." : null,
     "🌙 С 22:00 до 08:00 уведомления приходят без звука.",
     approver ? "💡 Заявки и закупки можно одобрять и отклонять прямо кнопками в уведомлении." : null
   );

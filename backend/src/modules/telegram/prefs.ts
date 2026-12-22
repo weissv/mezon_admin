@@ -6,6 +6,8 @@ export type NotificationCategory =
   | "leads"
   | "leadReminders"
   | "applicants"
+  | "tasks"
+  | "taskDigest"
   | "approvals"
   | "myRequests"
   | "warehouse"
@@ -14,6 +16,7 @@ export type NotificationCategory =
   | "reports";
 
 const ALL: Role[] = ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "TEACHER", "ACCOUNTANT", "ZAVHOZ"];
+const TASKS: Role[] = ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN", "ACCOUNTANT", "ZAVHOZ"];
 const LEADS: Role[] = ["DEVELOPER", "DIRECTOR", "DEPUTY", "ADMIN"];
 
 export const CATEGORY_META: Record<NotificationCategory, { label: string; description: string; roles: Role[] }> = {
@@ -31,6 +34,16 @@ export const CATEGORY_META: Record<NotificationCategory, { label: string; descri
     label: "Соискатели",
     description: "Отклики с сайта и встречи: напоминание за час и вопрос об итоге",
     roles: ALL,
+  },
+  tasks: {
+    label: "Поручения",
+    description: "Новые поручения, напоминания о сроке, переносы и сдача результата",
+    roles: TASKS,
+  },
+  taskDigest: {
+    label: "Итог дня по поручениям",
+    description: "В 18:00: что из порученного вами просрочено, перенесено, сдано",
+    roles: TASKS,
   },
   approvals: {
     label: "Согласования",

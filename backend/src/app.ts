@@ -44,6 +44,7 @@ import publicExamsRoutes from "./routes/public-exams.routes";
 import publicLeadsRoutes from "./routes/public-leads.routes";
 import publicApplicantsRoutes from "./routes/public-applicants.routes";
 import leadsRoutes from "./routes/leads.routes";
+import tasksRoutes from "./routes/tasks.routes";
 import applicantsRoutes from "./routes/applicants.routes";
 import telegramRoutes from "./routes/telegram.routes";
 import { telegramWebhookMiddleware } from "./modules/telegram/bot";
@@ -171,6 +172,7 @@ app.use("/api/analytics", analyticsRoutes);
 app.use("/api/ingredients", ingredientsRoutes);
 app.use("/api/leads", leadsRoutes); // Заявки с сайта
 app.use("/api/applicants", applicantsRoutes); // Соискатели
+app.use("/api/tasks", tasksRoutes); // Поручения
 app.use("/api/telegram", telegramRoutes); // Привязка Telegram и настройки уведомлений
 
 // Обработчик ошибок
