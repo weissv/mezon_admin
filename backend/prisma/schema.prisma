@@ -283,6 +283,11 @@ model Employee {
   // Заявки с сайта
   assignedLeads               Lead[]                 @relation("LeadAssignee")
   leadActivities              LeadActivity[]         @relation("LeadActivityAuthor")
+  // Соискатели
+  responsibleVacancies        Vacancy[]              @relation("VacancyResponsible")
+  responsibleApplicants       Applicant[]            @relation("ApplicantResponsible")
+  applicantMeetings           ApplicantMeeting[]     @relation("ApplicantMeetingInterviewers")
+  applicantActivities         ApplicantActivity[]    @relation("ApplicantActivityAuthor")
   // Приказы, посещаемость и выдача ТМЦ
   orders                      SchoolOrder[]          @relation("EmployeeOrders")
   createdOrders               SchoolOrder[]          @relation("OrderCreator")
@@ -2070,6 +2075,176 @@ model LeadActivity {
   createdAt DateTime         @default(now())
 
   @@index([leadId, createdAt])
+}
+
+// ══════════════════════════════════════════════════════════════
+// СОИСКАТЕЛИ (подбор сотрудников)
+// ══════════════════════════════════════════════════════════════
+
+/// Воронка: новый → связались → собеседование → пробный этап → решение → принят.
+/// Исходы: не подошёл / отказался сам / резерв. Неявка — итог встречи, а не этап человека.
+enum ApplicantStage {
+  NEW
+  CONTACTED
+  INTERVIEW
+  TRIAL
+  DECISION
+  HIRED
+  REJECTED // Не подошёл нам
+  DECLINED // Отказался сам
+  RESERVE
+}
+
+enum VacancyStatus {
+  OPEN
+  CLOSED
+}
+
+enum VacancyCategory {
+  TEACHING // Учителя, воспитатели, тренеры
+  STAFF // Администраторы, инженеры, медсёстры, бухгалтерия и др.
+}
+
+/// Как проверяем на деле: учителю — пробный урок, администратору — пробный день,
+/// а медсестре или бухгалтеру пробный этап обычно не нужен.
+enum TrialFormat {
+  NONE
+  LESSON
+  DAY
+}
+
+enum ApplicantMeetingKind {
+  INTERVIEW
+  TRIAL_LESSON
+  TRIAL_DAY
+}
+
+enum ApplicantMeetingOutcome {
+  PLANNED
+  ATTENDED
+  NO_SHOW // Не пришёл и не предупредил
+  CANCELLED // Предупредил, что не придёт
+  RESCHEDULED // Перенесли на другое время
+}
+
+enum ApplicantVerdict {
+  FIT
+  UNSURE
+  NOT_FIT
+}
+
+enum ApplicantActivityType {
+  CREATED
+  STAGE_CHANGED
+  COMMENT
+  MEETING_SET
+  MEETING_RESULT
+  EDITED
+  FILE
+  FLAG
+}
+
+model Vacancy {
+  id            Int             @id @default(autoincrement())
+  title         String
+  category      VacancyCategory @default(TEACHING)
+  trialFormat   TrialFormat     @default(NONE)
+  headcount     Int             @default(1) // Сколько человек нужно
+  status        VacancyStatus   @default(OPEN)
+  isPrivate     Boolean         @default(false) // Видят только директор и разработчик
+  responsibleId Int?
+  responsible   Employee?       @relation("VacancyResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+  notes         String?
+  closedAt      DateTime?
+  applicants    Applicant[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([status])
+}
+
+model Applicant {
+  id                Int            @id @default(autoincrement())
+  fullName          String
+  phone             String? // Нормализованный: +998XXXXXXXXX
+  phoneExtra        String?
+  vacancyId         Int?
+  vacancy           Vacancy?       @relation(fields: [vacancyId], references: [id], onDelete: Restrict)
+  source            String         @default("Другое")
+  stage             ApplicantStage @default(NEW)
+  responsibleId     Int?
+  responsible       Employee?      @relation("ApplicantResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+  closeReason       String? // Причина исхода (не подошёл / отказался / резерв)
+  trialSkipReason   String? // Почему решили без пробного этапа, если он нужен по вакансии
+  doNotInvite       Boolean        @default(false)
+  doNotInviteReason String?
+
+  meetings   ApplicantMeeting[]
+  files      ApplicantFile[]
+  activities ApplicantActivity[]
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  @@index([stage, updatedAt])
+  @@index([phone])
+  @@index([phoneExtra])
+  @@index([vacancyId])
+  @@index([responsibleId])
+}
+
+model ApplicantMeeting {
+  id           Int                     @id @default(autoincrement())
+  applicantId  Int
+  applicant    Applicant               @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  kind         ApplicantMeetingKind    @default(INTERVIEW)
+  startsAt     DateTime
+  durationMin  Int                     @default(40)
+  place        String? // Кабинет, онлайн
+  topic        String? // Для пробного урока: класс, предмет, тема; для пробного дня: задачи
+  confirmed    Boolean                 @default(false) // Соискатель подтвердил, что придёт
+  interviewers Employee[]              @relation("ApplicantMeetingInterviewers")
+  outcome      ApplicantMeetingOutcome @default(PLANNED)
+  verdict      ApplicantVerdict?
+  scores       Json? // { критерий: 1..5 }
+  summary      String?
+  resultAt     DateTime?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  @@index([startsAt])
+  @@index([applicantId, startsAt])
+  @@index([outcome, startsAt])
+}
+
+/// Резюме и другие файлы соискателя. Хранятся в базе и отдаются только через проверку прав:
+/// папка uploads в контейнере не переживает деплой и видна всем сотрудникам.
+model ApplicantFile {
+  id           Int       @id @default(autoincrement())
+  applicantId  Int
+  applicant    Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  name         String
+  mimeType     String
+  size         Int
+  data         Bytes
+  uploadedById Int?
+  createdAt    DateTime  @default(now())
+
+  @@index([applicantId])
+}
+
+model ApplicantActivity {
+  id          Int                   @id @default(autoincrement())
+  applicantId Int
+  applicant   Applicant             @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  type        ApplicantActivityType
+  authorId    Int?
+  author      Employee?             @relation("ApplicantActivityAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  via         ActivityVia           @default(WEB)
+  text        String?
+  payload     Json?
+  createdAt   DateTime              @default(now())
+
+  @@index([applicantId, createdAt])
 }
 
 // ══════════════════════════════════════════════════════════════

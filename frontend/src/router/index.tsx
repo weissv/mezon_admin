@@ -36,6 +36,7 @@ const GroupsPage = lazy(() => import("../pages/GroupsPage"));
 const StaffingPage = lazy(() => import("../pages/StaffingPage"));
 const SchedulePage = lazy(() => import("../pages/SchedulePage"));
 const LeadsPage = lazy(() => import("../pages/LeadsPage"));
+const ApplicantsPage = lazy(() => import("../pages/ApplicantsPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 
 // LMS Pages (Lazy)
@@ -176,9 +177,10 @@ export default function Router() {
                 <Route path="action-log" element={<ActionLogPage />} />
               </Route>
 
-              {/* Заявки с сайта — директор, завуч, администратор (DEVELOPER/DIRECTOR — всегда) */}
+              {/* Заявки с сайта и соискатели — директор, завуч, администратор (DEVELOPER/DIRECTOR — всегда) */}
               <Route element={<RoleBasedRoute roles={["DEPUTY", "ADMIN"]} />}>
                 <Route path="leads" element={<LeadsPage />} />
+                <Route path="applicants" element={<ApplicantsPage />} />
               </Route>
 
               <Route element={<RoleBasedRoute roles={["ADMIN"]} />}>

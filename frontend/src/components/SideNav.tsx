@@ -7,7 +7,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useNavLinks } from "../hooks/useNavLinks";
 import { getModuleIcon } from "../lib/moduleIcons";
 import { ROLE_LABELS } from "../types/auth";
-import { useLeadsBadge } from "../hooks/useLeadsBadge";
+import { useApplicantsBadge, useLeadsBadge } from "../hooks/useLeadsBadge";
 import { TelegramSettingsModal } from "./telegram/TelegramSettingsModal";
 
 const getInitials = (name: string) =>
@@ -27,6 +27,7 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
   const { user, logout } = useAuth();
   const { groups: groupedLinks, links, role, permissionsLoading } = useNavLinks();
   const newLeads = useLeadsBadge(links.some((link) => link.path === "/leads"));
+  const awaitingResults = useApplicantsBadge(links.some((link) => link.path === "/applicants"));
   const [telegramOpen, setTelegramOpen] = useState(false);
   const loc = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -135,6 +136,15 @@ export default function SideNav({ collapsed = false }: SideNavProps) {
                         title={`Новых заявок: ${newLeads}`}
                       >
                         {newLeads > 99 ? "99+" : newLeads}
+                      </span>
+                    )}
+                    {l.path === "/applicants" && awaitingResults > 0 && (
+                      <span
+                        className="mezon-nav-badge"
+                        aria-label={`${awaitingResults} без итога`}
+                        title={`Встреч без итога: ${awaitingResults}`}
+                      >
+                        {awaitingResults > 99 ? "99+" : awaitingResults}
                       </span>
                     )}
                   </Link>

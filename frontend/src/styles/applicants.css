@@ -1,0 +1,127 @@
+/* Раздел «Соискатели»: календарь встреч и мелкие элементы карточки */
+
+.apl-score {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-field);
+  background: var(--surface-primary);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.apl-score:hover { border-color: var(--accent-border); }
+.apl-score--on { background: var(--accent-tint-strong); border-color: var(--accent-border); color: var(--accent); }
+
+.apl-week { display: none; }
+@media (min-width: 1024px) {
+  .apl-week { display: block; }
+  .apl-agenda { display: none; }
+}
+
+.apl-week__head,
+.apl-week__body {
+  display: grid;
+  grid-template-columns: 52px repeat(var(--apl-days), minmax(0, 1fr));
+}
+.apl-week__head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface-primary);
+  border-bottom: 1px solid var(--separator);
+}
+.apl-week__day {
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.apl-week__day--today { color: var(--accent); }
+.apl-week__hours { position: relative; }
+.apl-week__hour {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+.apl-week__col {
+  position: relative;
+  border-left: 1px solid var(--separator);
+  background-image: linear-gradient(to bottom, var(--separator) 1px, transparent 1px);
+  background-size: 100% var(--apl-hour);
+}
+.apl-week__col--today { background-color: var(--accent-tint); }
+.apl-week__slot {
+  position: absolute;
+  inset-inline: 0;
+  width: 100%;
+  background: transparent;
+}
+.apl-week__slot:hover,
+.apl-week__slot:focus-visible { background: var(--accent-tint-strong); outline: none; }
+.apl-week__now {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  height: 0;
+  border-top: 2px solid var(--color-red);
+  pointer-events: none;
+}
+.apl-week__lesson {
+  position: absolute;
+  inset-inline: 2px;
+  padding: 3px 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: repeating-linear-gradient(135deg, var(--fill-tertiary) 0 6px, var(--fill-quaternary) 6px 12px);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.apl-event {
+  --tone: var(--color-indigo);
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: 4px 7px 4px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border-left: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 11%, var(--surface-primary));
+  text-align: left;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+.apl-event:hover,
+.apl-event:focus-visible { z-index: 4; outline: none; box-shadow: var(--shadow-floating); }
+.apl-event b { display: block; flex-shrink: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+.apl-event span { display: block; flex-shrink: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apl-event--row { position: static; width: 100%; padding: 9px 12px; font-size: 12.5px; }
+.apl-event--row b { font-size: 14px; }
+.apl-event--trial { --tone: #0F766E; }
+.apl-event--await { --tone: var(--color-orange); }
+.apl-event--done { --tone: var(--color-green); }
+.apl-event--missed { --tone: var(--color-red); }
+.apl-event--off { --tone: #8A8692; opacity: 0.72; }
+.apl-event--off b { text-decoration: line-through; }
+
+.apl-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-secondary); }
+.apl-legend li { display: flex; align-items: center; gap: 6px; }
+.apl-legend__dot { --tone: var(--color-indigo); width: 10px; height: 10px; border-radius: 3px; background: var(--tone); }
+.apl-legend__dot.apl-event--trial { --tone: #0F766E; }
+.apl-legend__dot.apl-event--await { --tone: var(--color-orange); }
+.apl-legend__dot.apl-event--done { --tone: var(--color-green); }
+.apl-legend__dot.apl-event--missed { --tone: var(--color-red); }
+/* Чипы-варианты без счётчика: одинаковые отступы по краям */
+.apl-chips .mezon-filter-chip { padding-inline: 12px; }
+.apl-chip--tag { gap: 6px; padding-inline: 12px 8px; }

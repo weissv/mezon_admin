@@ -43,6 +43,7 @@ import examsRoutes from "./routes/exams.routes";
 import publicExamsRoutes from "./routes/public-exams.routes";
 import publicLeadsRoutes from "./routes/public-leads.routes";
 import leadsRoutes from "./routes/leads.routes";
+import applicantsRoutes from "./routes/applicants.routes";
 import telegramRoutes from "./routes/telegram.routes";
 import { telegramWebhookMiddleware } from "./modules/telegram/bot";
 import { WEBHOOK_PATH } from "./modules/telegram/config";
@@ -107,17 +108,20 @@ app.use("/api/public/exams", publicExamsRoutes); // Публичный дост�
 app.use("/api/public/leads", publicLeadsRoutes);
 app.post(WEBHOOK_PATH, telegramWebhookMiddleware); // Вебхук Telegram (проверка secret_token внутри)
 
-// Статика для загруженных файлов с защитными заголовками (поддерживаем /uploads и /api/uploads)
+// Загруженные файлы (сканы документов, приказы) — только после входа: раньше они открывались
+// по прямой ссылке кому угодно. Браузер сам присылает cookie сессии при просмотре и скачивании.
 const UPLOADS_DIR = path.resolve(process.cwd(), "uploads");
 const uploadsMiddleware = [
+  authMiddleware,
   (_req: express.Request, res: express.Response, next: express.NextFunction) => {
     res.setHeader(
       "Content-Security-Policy",
       "default-src 'self' data: blob:; object-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors *"
     );
+    res.setHeader("Cache-Control", "private, no-store");
     next();
   },
-  express.static(UPLOADS_DIR),
+  express.static(UPLOADS_DIR, { cacheControl: false }),
 ];
 app.use("/uploads", ...uploadsMiddleware);
 app.use("/api/uploads", ...uploadsMiddleware);
@@ -164,6 +168,7 @@ app.use("/api/knowledge-base", knowledgeBaseRoutes); // База знаний
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/ingredients", ingredientsRoutes);
 app.use("/api/leads", leadsRoutes); // Заявки с сайта
+app.use("/api/applicants", applicantsRoutes); // Соискатели
 app.use("/api/telegram", telegramRoutes); // Привязка Telegram и настройки уведомлений
 
 // Обработчик ошибок
