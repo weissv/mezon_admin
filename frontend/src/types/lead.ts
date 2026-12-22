@@ -10,7 +10,7 @@ export type LeadStatus =
   | "LOST"
   | "SPAM";
 
-export type LeadChannel = "WEBSITE" | "MANUAL";
+export type LeadChannel = "WEBSITE" | "MANUAL" | "META";
 
 export type ContactMethod = "call" | "telegram" | "whatsapp";
 
@@ -33,6 +33,8 @@ export interface Lead {
   quizScore: number | null;
   quizMax: number | null;
   quizTier: string | null;
+  /** Ответы на вопросы формы Meta одной строкой */
+  formAnswers: string | null;
   pageUrl: string | null;
   referrer: string | null;
   utmSource: string | null;

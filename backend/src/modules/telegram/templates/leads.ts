@@ -1,7 +1,7 @@
 // src/modules/telegram/templates/leads.ts
 // Карточка заявки с сайта в Telegram и её клавиатуры
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from "telegraf/types";
-import type { LeadStatus } from "@prisma/client";
+import type { LeadChannel, LeadStatus } from "@prisma/client";
 import {
   CONTACT_METHOD_LABELS,
   LEAD_STATUS_LABELS,
@@ -24,6 +24,12 @@ export const LEAD_STATUS_ICONS: Record<LeadStatus, string> = {
   ENROLLED: "🎉",
   LOST: "❌",
   SPAM: "🚫",
+};
+
+const NEW_LEAD_TITLES: Record<LeadChannel, string> = {
+  WEBSITE: "Новая заявка с сайта",
+  META: "Новая заявка из рекламы",
+  MANUAL: "Новая заявка",
 };
 
 const CONTACT_ICONS: Record<string, string> = { call: "📞", telegram: "✈️", whatsapp: "💬" };
@@ -84,7 +90,7 @@ function nextActionLine(lead: LeadView): string | null {
 export function renderLeadCard(lead: LeadView, context: LeadCardContext = {}): OutgoingMessage {
   const isNew = lead.status === "NEW";
   const title = isNew
-    ? `🔔 <b>${lead.channel === "WEBSITE" ? "Новая заявка с сайта" : "Новая заявка"}</b> · #${lead.id}`
+    ? `🔔 <b>${NEW_LEAD_TITLES[lead.channel]}</b> · #${lead.id}`
     : `${LEAD_STATUS_ICONS[lead.status]} <b>Заявка #${lead.id}</b> · ${esc(LEAD_STATUS_LABELS[lead.status])}`;
 
   const quiz =
@@ -106,6 +112,7 @@ export function renderLeadCard(lead: LeadView, context: LeadCardContext = {}): O
     `📞 ${esc(formatPhone(lead.phone))}`,
     contact,
     lead.grade ? `🎓 ${lead.grade} класс` : null,
+    lead.formAnswers ? `📝 ${esc(lead.formAnswers)}` : null,
     `📍 ${esc(leadSourceLabel(lead.source))}${quiz ? ` · ${quiz}` : ""}`,
     utm ? `🏷 ${esc(utm)}` : null,
     `🕒 ${formatSchoolDateTime(lead.createdAt)}`,

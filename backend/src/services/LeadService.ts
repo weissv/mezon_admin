@@ -1,10 +1,10 @@
 // src/services/LeadService.ts
-// Бизнес-логика заявок с сайта. Единственная точка изменения заявок —
+// Бизнес-логика заявок (сайт, реклама Meta, вручную). Единственная точка изменения заявок —
 // её вызывают и HTTP-роуты ERP, и Telegram-бот.
-import { Prisma, LeadStatus, ActivityVia, Role } from "@prisma/client";
+import { Prisma, LeadChannel, LeadStatus, ActivityVia, Role } from "@prisma/client";
 import { prisma } from "../prisma";
 import { NotFoundError, ValidationError } from "../utils/errors";
-import { formatPhone } from "../utils/phone";
+import { formatPhone, normalizePhone } from "../utils/phone";
 import { startOfSchoolDay, formatSchoolDateTime, schoolDayOfWeek } from "../utils/time";
 import { leadEvents } from "./leadEvents";
 import type {
@@ -27,6 +27,12 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   SPAM: "Спам",
 };
 
+export const LEAD_CHANNEL_LABELS: Record<LeadChannel, string> = {
+  WEBSITE: "Сайт",
+  MANUAL: "Вручную",
+  META: "Реклама Meta",
+};
+
 /** Человеческие названия форм лендинга (data-form-source) */
 export const LEAD_SOURCE_LABELS: Record<string, string> = {
   "Hero Screen": "Первый экран сайта",
@@ -47,6 +53,19 @@ export interface LeadActor {
   userId?: number | null;
   via: ActivityVia;
   name?: string;
+}
+
+/** Подпись ответа о классе в formAnswers: по нему отличаем заявки на разных детей */
+export const CLASS_ANSWER_LABEL = "Класс";
+
+/** Дополнения к заявке, которых нет в публичной форме сайта */
+export interface IntakeExtras {
+  channel?: Extract<LeadChannel, "WEBSITE" | "META">;
+  /** Когда родитель отправил форму (иначе — сейчас) */
+  submittedAt?: Date;
+  formAnswers?: string | null;
+  /** Не рассылать уведомления (загрузка давних заявок) */
+  quiet?: boolean;
 }
 
 export const SYSTEM_ACTOR: LeadActor = { employeeId: null, via: "SYSTEM" };
@@ -77,9 +96,12 @@ export function employeeName(employee?: { firstName: string; lastName: string } 
 
 class LeadServiceClass {
   // ─────────────────────────────────────────────────────────────
-  // Приём заявки с сайта (идемпотентно по externalId)
+  // Приём заявки с сайта или из рекламы (идемпотентно по externalId)
   // ─────────────────────────────────────────────────────────────
-  async intake(input: PublicLeadInput): Promise<{ lead: LeadView; duplicate: boolean; merged: boolean }> {
+  async intake(
+    input: PublicLeadInput,
+    extras: IntakeExtras = {}
+  ): Promise<{ lead: LeadView; duplicate: boolean; merged: boolean }> {
     const existing = await prisma.lead.findUnique({ where: { externalId: input.externalId }, include: leadInclude });
     if (existing) return { lead: existing, duplicate: true, merged: false };
 
@@ -92,13 +114,18 @@ class LeadServiceClass {
 
     // Родитель оставил заявку ещё раз, пока прошлая в работе — не плодим дубли,
     // а дописываем повтор в открытую заявку (если это тот же ребёнок/класс)
-    const openSame = await this.findOpenForRepeat(input.phone, input.grade ?? null);
+    // Нераспознанный номер ничего не говорит о человеке — по нему не объединяем
+    const phoneKnown = normalizePhone(input.phone) !== null;
+    const openSame = phoneKnown
+      ? await this.findOpenForRepeat(input.phone, { grade: input.grade ?? null, formAnswers: extras.formAnswers ?? null })
+      : null;
     if (openSame) {
-      const lead = await this.mergeRepeat(openSame, input);
+      const lead = await this.mergeRepeat(openSame, input, extras);
       return { lead, duplicate: false, merged: true };
     }
 
-    const previousLeads = await this.findByPhone(input.phone);
+    const previousLeads = phoneKnown ? await this.findByPhone(input.phone) : [];
+    const channel = extras.channel ?? "WEBSITE";
 
     let lead: LeadView;
     try {
@@ -110,7 +137,7 @@ class LeadServiceClass {
           childName: input.childName ?? null,
           grade: input.grade ?? null,
           source: input.source,
-          channel: "WEBSITE",
+          channel,
           contactMethod: input.contactMethod ?? null,
           quizScore: input.quiz?.score ?? null,
           quizMax: input.quiz?.max ?? null,
@@ -124,8 +151,12 @@ class LeadServiceClass {
           utmTerm: input.utm?.term ?? null,
           userAgent: input.userAgent ?? null,
           ip: input.ip ?? null,
-          consentAt: input.consent ? new Date() : null,
-          activities: { create: { type: "CREATED", via: "SYSTEM", text: "Заявка с сайта" } },
+          consentAt: input.consent ? extras.submittedAt ?? new Date() : null,
+          formAnswers: extras.formAnswers ?? null,
+          ...(extras.submittedAt ? { createdAt: extras.submittedAt } : {}),
+          activities: {
+            create: { type: "CREATED", via: "SYSTEM", text: channel === "META" ? "Заявка из рекламы Meta" : "Заявка с сайта" },
+          },
         },
         include: leadInclude,
       });
@@ -138,11 +169,11 @@ class LeadServiceClass {
       throw error;
     }
 
-    leadEvents.emit("created", { lead, previousLeads });
+    if (!extras.quiet) leadEvents.emit("created", { lead, previousLeads });
     return { lead, duplicate: false, merged: false };
   }
 
-  private async findOpenForRepeat(phone: string, grade: number | null) {
+  private async findOpenForRepeat(phone: string, child: GradeInfo) {
     const since = new Date(Date.now() - REPEAT_MERGE_DAYS * 24 * 3600 * 1000);
     const candidates = await prisma.lead.findMany({
       where: { phone, status: { in: OPEN_LEAD_STATUSES }, createdAt: { gte: since } },
@@ -151,11 +182,12 @@ class LeadServiceClass {
       take: 5,
     });
     // Другой класс — скорее всего, другой ребёнок: это отдельная заявка
-    return candidates.find((lead) => grade === null || lead.grade === null || lead.grade === grade) ?? null;
+    return candidates.find((lead) => sameGrade(lead, child)) ?? null;
   }
 
-  private async mergeRepeat(lead: LeadView, input: PublicLeadInput): Promise<LeadView> {
-    const now = new Date();
+  private async mergeRepeat(lead: LeadView, input: PublicLeadInput, extras: IntakeExtras): Promise<LeadView> {
+    const submittedAt = extras.submittedAt ?? new Date();
+    const lastRepeatAt = lead.lastRepeatAt && lead.lastRepeatAt > submittedAt ? lead.lastRepeatAt : submittedAt;
     const fill: Prisma.LeadUncheckedUpdateInput = {};
     if (lead.grade === null && input.grade) fill.grade = input.grade;
     if (!lead.contactMethod && input.contactMethod) fill.contactMethod = input.contactMethod;
@@ -164,16 +196,23 @@ class LeadServiceClass {
       fill.quizMax = input.quiz.max;
       fill.quizTier = input.quiz.tier ?? null;
     }
+    if (!lead.formAnswers && extras.formAnswers) fill.formAnswers = extras.formAnswers;
     if (!lead.utmSource && input.utm?.source) {
       fill.utmSource = input.utm.source ?? null;
       fill.utmMedium = input.utm.medium ?? null;
       fill.utmCampaign = input.utm.campaign ?? null;
+      fill.utmContent = input.utm.content ?? null;
     }
+    const text = [
+      extras.channel === "META" ? "Повторная заявка из рекламы Meta" : `Повторная заявка с сайта (${leadSourceLabel(input.source)})`,
+      input.parentName !== lead.parentName ? `имя: ${input.parentName}` : null,
+      extras.formAnswers,
+    ];
 
     const [updated] = await prisma.$transaction([
       prisma.lead.update({
         where: { id: lead.id },
-        data: { ...fill, repeatCount: { increment: 1 }, lastRepeatAt: now },
+        data: { ...fill, repeatCount: { increment: 1 }, lastRepeatAt },
         include: leadInclude,
       }),
       prisma.leadActivity.create({
@@ -181,7 +220,7 @@ class LeadServiceClass {
           leadId: lead.id,
           type: "REPEAT",
           via: "SYSTEM",
-          text: `Повторная заявка с сайта (${leadSourceLabel(input.source)})${input.parentName !== lead.parentName ? ` · имя: ${input.parentName}` : ""}`,
+          text: text.filter(Boolean).join(" · "),
           payload: {
             externalId: input.externalId,
             source: input.source,
@@ -193,7 +232,7 @@ class LeadServiceClass {
       }),
     ]);
 
-    leadEvents.emit("repeated", { lead: updated, source: input.source });
+    if (!extras.quiet) leadEvents.emit("repeated", { lead: updated, source: input.source });
     return updated;
   }
 
@@ -325,7 +364,7 @@ class LeadServiceClass {
         _count: { _all: true },
       }),
       prisma.lead.findMany({
-        where: { createdAt: { gte: monthAgo }, firstResponseAt: { not: null }, channel: "WEBSITE" },
+        where: { createdAt: { gte: monthAgo }, firstResponseAt: { not: null }, channel: { not: "MANUAL" } },
         select: { createdAt: true, firstResponseAt: true },
       }),
       prisma.lead.count({ where: { status: { in: OPEN_LEAD_STATUSES }, nextActionAt: { lt: now } } }),
@@ -456,7 +495,7 @@ class LeadServiceClass {
     }
 
     const responseMinutes = real
-      .filter((lead) => lead.channel === "WEBSITE" && lead.firstResponseAt)
+      .filter((lead) => lead.channel !== "MANUAL" && lead.firstResponseAt)
       .map((lead) => (lead.firstResponseAt!.getTime() - lead.createdAt.getTime()) / 60000)
       .filter((minutes) => minutes >= 0)
       .sort((a, b) => a - b);
@@ -670,7 +709,7 @@ class LeadServiceClass {
 
     const header = [
       "ID", "Дата", "Родитель", "Телефон", "Ребёнок", "Класс", "Статус", "Ответственный",
-      "Встреча", "Причина отказа", "Источник", "Канал", "Квиз", "UTM source", "UTM medium", "UTM campaign",
+      "Встреча", "Причина отказа", "Источник", "Канал", "Квиз", "UTM source", "UTM medium", "UTM campaign", "Ответы формы",
     ];
     const rows = items.map((lead) => [
       lead.id,
@@ -684,11 +723,12 @@ class LeadServiceClass {
       lead.meetingAt ? formatSchoolDateTime(lead.meetingAt) : "",
       lead.lostReason ?? "",
       leadSourceLabel(lead.source),
-      lead.channel === "WEBSITE" ? "Сайт" : "Вручную",
+      LEAD_CHANNEL_LABELS[lead.channel],
       lead.quizScore !== null && lead.quizMax ? `${lead.quizScore}/${lead.quizMax}` : "",
       lead.utmSource ?? "",
       lead.utmMedium ?? "",
       lead.utmCampaign ?? "",
+      lead.formAnswers ?? "",
     ]);
 
     // BOM + «;» — чтобы Excel с русской локалью открыл файл корректно
@@ -742,6 +782,23 @@ class LeadServiceClass {
     }
     return where;
   }
+}
+
+type GradeInfo = Pick<LeadView, "grade" | "formAnswers">;
+
+/** Класс заявки: точный или диапазон из ответа формы («1–4 класс» → [1, 4]) */
+function gradeRange({ grade, formAnswers }: GradeInfo): [number, number] | null {
+  if (grade) return [grade, grade];
+  const answer = formAnswers?.split(" · ").find((part) => part.startsWith(`${CLASS_ANSWER_LABEL}: `));
+  const numbers = (answer?.match(/\d+/g) ?? []).map(Number);
+  return numbers.length ? [Math.min(...numbers), Math.max(...numbers)] : null;
+}
+
+/** Классы не противоречат друг другу (или один из них неизвестен) */
+function sameGrade(a: GradeInfo, b: GradeInfo): boolean {
+  const left = gradeRange(a);
+  const right = gradeRange(b);
+  return !left || !right || (left[0] <= right[1] && right[0] <= left[1]);
 }
 
 function sameTime(a: Date | null | undefined, b: Date | null | undefined) {

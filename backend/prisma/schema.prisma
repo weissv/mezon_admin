@@ -1983,6 +1983,7 @@ enum LeadStatus {
 enum LeadChannel {
   WEBSITE // Форма на лендинге
   MANUAL // Внесена вручную (звонок, визит)
+  META // Форма в рекламе Facebook/Instagram
 }
 
 enum LeadActivityType {
@@ -2017,6 +2018,9 @@ model Lead {
   quizScore Int?
   quizMax   Int?
   quizTier  String?
+
+  // Ответы на вопросы формы Meta одной строкой: «Класс: 1–4 класс · Переход: С 18 января»
+  formAnswers String?
 
   // Маркетинговые метаданные
   pageUrl     String?
@@ -2075,6 +2079,15 @@ model LeadActivity {
   createdAt DateTime         @default(now())
 
   @@index([leadId, createdAt])
+}
+
+/// Лиды Meta, которые уже забраны. Без персональных данных: только номера.
+/// Запись остаётся и после удаления заявки, чтобы удалённая не загрузилась снова.
+model MetaLeadImport {
+  metaLeadId String   @id
+  formId     String
+  leadId     Int? // Без внешнего ключа: заявку могли удалить
+  importedAt DateTime @default(now())
 }
 
 // ══════════════════════════════════════════════════════════════
