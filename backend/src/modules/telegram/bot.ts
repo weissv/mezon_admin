@@ -61,8 +61,18 @@ export function buildBot(token: string): Telegraf {
   return instance;
 }
 
-/** Запуск бота. Никогда не бросает — ERP работает и без Telegram. */
-export async function startTelegramBot(): Promise<void> {
+/** Паузы между попытками подключиться; последняя повторяется, пока связь не появится */
+const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 300_000];
+let retryTimer: NodeJS.Timeout | null = null;
+// Меняется при каждой остановке: опоздавший запуск не должен оживить уже остановленного бота
+let generation = 0;
+
+/**
+ * Запуск бота. Никогда не бросает — ERP работает и без Telegram.
+ * Если сеть подвела при старте, пробуем снова: иначе уведомлений не будет до следующего перезапуска.
+ */
+export async function startTelegramBot(attempt = 0): Promise<void> {
+  const current = generation;
   const token = telegramConfig.token;
   if (!token) {
     console.warn("⚠️ TELEGRAM_BOT_TOKEN не задан — Telegram-бот отключён");
@@ -76,6 +86,7 @@ export async function startTelegramBot(): Promise<void> {
   try {
     const instance = buildBot(token);
     const me = await instance.telegram.getMe();
+    if (current !== generation) return;
     instance.botInfo = me;
     setBotUsername(me.username);
 
@@ -125,13 +136,20 @@ export async function startTelegramBot(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     if (/401|unauthorized/i.test(message)) {
       console.warn("⚠️ TELEGRAM_BOT_TOKEN недействителен — Telegram-бот отключён");
-    } else {
-      console.error("❌ Ошибка запуска Telegram-бота:", message);
+    } else if (current === generation) {
+      const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+      // Адрес запроса содержит токен: в журнал его не пишем
+      console.error(`❌ Telegram-бот не запустился, попробуем через ${delay / 1000} с:`, message.replace(/bot\d+:[\w-]+/g, "bot***"));
+      retryTimer = setTimeout(() => void startTelegramBot(attempt + 1), delay);
+      retryTimer.unref();
     }
   }
 }
 
 export function stopTelegramBot(reason = "shutdown") {
+  generation += 1;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
   stopTelegramCron();
   if (bot && !webhookHandler) {
     try {
